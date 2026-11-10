@@ -211,7 +211,8 @@ For group size `G` and gate pass probability `p`, a group is dead with probabili
 | 0.10 | 65.6% | 43.0% | 18.5% |
 | 0.05 | 81.5% | 66.3% | 44.0% |
 
-At the measured best-of-N pass rates, at the published group size of 8, dead-group rates
+At the measured best-of-N pass rates, at a group size of 8 (this project's planned
+setting and the TRL default; DeepSeekMath itself uses 64), dead-group rates
 run from 0.0% (CHEMBL3648123, p=0.92) to **36.0%** (CHEMBL5950534, p=0.12), averaging
 8.6% across the ten leads. So at a floor tight enough to bind, more than a third of
 updates would carry no gradient at all for the hardest lead.

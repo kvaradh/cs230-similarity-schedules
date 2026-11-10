@@ -54,7 +54,9 @@ explore first and then constrain. Closest in setting is RePO \citep{repo2026}, w
 optimizes molecules with an LLM under \emph{static} similarity constraints and reports
 beating vanilla GRPO. Our control is therefore a baseline that stronger methods are
 known to beat; we adopt it deliberately, because it is the matched comparison that
-isolates the single variable of interest rather than the strongest optimizer available. Since the proposal, the primary metric became
+isolates the single variable of interest rather than the strongest optimizer available.
+
+Since the proposal, the primary metric became
 agreement-conditioned rank improvement rather than raw docking deltas, because docking
 rank-orders congeneric analogs poorly \citep{warren2006critical}; the surrogate became a
 five-member ensemble with an uncertainty-penalized reward, a published overoptimization
@@ -69,9 +71,10 @@ and free for academic use. IC50 and Ki are kept as \textbf{separate endpoints}: 
 depends on assay conditions while Ki is closer to a thermodynamic constant, so pooling
 injects label noise. Curation in RDKit \citep{rdkit} strips salts, neutralizes charges,
 canonicalizes tautomers, deduplicates by InChIKey with median aggregation, and converts
-to pActivity. The policy weights \citep{safegpt} are CC BY-NC 4.0, research use only,
-which this project is. Censored records (relation $\neq$ ``='') are dropped, as they cannot become a regression
-target without inventing information (Table~\ref{tab:data}).
+to pActivity. Censored records (relation $\neq$ ``='') are dropped, as they cannot
+become a regression target without inventing information (Table~\ref{tab:data}). The
+pretrained policy weights \citep{safegpt} are CC BY-NC 4.0, research use only, which
+this project is.
 
 The split is \textbf{scaffold-disjoint} on Bemis--Murcko frameworks
 \citep{bemis1996properties}, so held-out error measures generalization to unfamiliar
@@ -120,8 +123,9 @@ with $x_k$ the uncertainty-penalized predicted activity, QED \citep{bickerton201
 and inverted synthetic accessibility \citep{ertl2009sa}; $T$ is ECFP4 Tanimoto to lead
 $\ell$ and $\tau$ the floor. The mean is geometric so that any component near zero
 collapses the score: every property must be acceptable, not just the average.
-\textbf{Only $\tau$ moves, and only in the curriculum arm.} The second indicator was
-added after Section~\ref{sec:hack}.
+\textbf{Only $\tau$ moves, and only in the curriculum arm.} The second indicator is a
+validity gate added in response to the hackability result in
+Section~\ref{sec:results}.
 
 \paragraph{Policy and arms.} \texttt{datamol-io/safe-gpt} \citep{safegpt}, 87M
 parameters, LoRA rank 16. GRPO samples a group of $G$ decorations per lead and uses the
@@ -212,9 +216,7 @@ $\sigma$-quintile is $0.52,0.70,0.69,0.69,0.96$, flat except in the top bin
 (\texttt{results/surrogate\_phase2}). We replaced the linear penalty with a
 \textbf{threshold} penalty engaging only above the top quintile.
 
-\paragraph{The reward was exploitable; found, fixed, verified.}
-\label{sec:hack}
-We ran best-of-N at $N{=}100$ across ten leads (\texttt{results/bestofn\_phase4}), the
+\paragraph{The reward was exploitable; found, fixed, verified.} We ran best-of-N at $N{=}100$ across ten leads (\texttt{results/bestofn\_phase4}), the
 first arm, then scored five hand-built implausible decorations per lead. \textbf{Four of
 twenty beat their lead's sampled median, three of them Michael acceptors.} Reweighting cannot fix this: the surrogate read the conjugation as potency, SA correctly
 rated a vinyl ketone easy to make and QED tolerated it, so every component independently
@@ -244,12 +246,14 @@ Brenk & \textbf{0} & 15.9\% & 1 \\
 \paragraph{Why the curriculum should help, as a number.} With group size $G$ and gate
 pass probability $p$, a GRPO group is \emph{dead} --- every member fails, every advantage
 zero, no gradient --- with probability $(1-p)^G$. At the measured best-of-N pass rates
-and the published $G{=}8$, dead-group rates run from 0.0\% for the easiest lead
+and $G{=}8$ --- this project's planned group size, and the TRL default, though
+\citet{shao2024deepseekmath} themselves use $G{=}64$ --- dead-group rates run from
+0.0\% for the easiest lead
 ($p{=}0.92$) to \textbf{36.0\%} for the hardest ($p{=}0.12$), averaging 8.6\% over ten
 leads (\texttt{results/bestofn\_phase4}). A fixed tight floor pays this for the whole run; a floor starting loose does not --- a
 stronger case for the schedule than exploration alone, and checkable rather than
 asserted. \citet{repo2026} independently report that RLVR receives sparse feedback
-under similarity constraints; the table above quantifies that effect for our setting.
+under similarity constraints; the rates above quantify that effect for our setting.
 
 \paragraph{Limitations.} (i) The surrogate is not reproducible: retraining with identical
 config and seeds moved test RMSE by up to 0.04 and flipped the sign of the near-lead
