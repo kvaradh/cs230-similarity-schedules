@@ -180,6 +180,25 @@ So core size alone does not determine whether the constraint binds. "Start small
 out to be the wrong instinct: the smallest cores are the ones that kill the experiment,
 by making every sample fail the gate rather than by making the gate toothless.
 
+### CHEMBL211514 is disqualified; replacement pending
+
+The structural-alert gate adopted in `docs/01` change 5 rejects CHEMBL211514 for an
+alpha-aminonitrile (Brenk reports it as "cyanamide"; the group is actually N-CH2-C#N).
+A lead the reward rejects cannot clear its own reward and so cannot host the experiment.
+
+It is **retained for the Nov 10 milestone**, where the lead set is not load-bearing and
+the tables are about tested assumptions rather than final results. Its replacement from
+`configs/evaluation_leads_backups.txt` (22 candidates) is **pending**.
+
+**Deadline: before phase 4+ training runs begin.** A swap is nearly free until then -- it
+costs a core probe, a split rerun and a best-of-N rerun. Once arms train against the
+lead set, it is not free, because every run keys to it.
+
+This is also the second independent check to flag this lead. It was questioned on
+chemistry grounds when selected, since by the standard that dropped two imine indoles and
+a Michael-acceptor chromone a covalent warhead is hard to defend in a starting lead. Two
+unrelated criteria pointing at the same compound is the signal, not a coincidence.
+
 ### Fragility on record before cores are committed
 
 **CHEMBL101801 yields only ONE distinct core.** Its scaffold occupies enough of the

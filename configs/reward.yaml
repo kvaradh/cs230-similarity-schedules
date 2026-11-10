@@ -50,8 +50,12 @@ floor_pass_fraction: 0.25
 #   none            3 Michael acceptors beat their lead's median,  0.0% rejected
 #   pains           still 3 (PAINS does not cover Michael acceptors), 2.4%
 #   brenk           0 beat,  but 15.9% rejected AND rejects CHEMBL211514
-#   reactive        0 Michael acceptors survive, 2.0% rejected, no lead rejected
-#   pains+reactive  same, 4.3% rejected
+#   reactive        0 Michael acceptors survive, 2.6% rejected, CHEMBL211514 out
+#   pains+reactive  same, ~4.9% rejected
+# The set now includes cyanamide and alpha-aminonitrile. Its first version
+# omitted them, which was chemically arbitrary beside epoxide and aziridine and
+# happened to spare the one lead a stricter filter had rejected. See docs/01
+# change 5. CHEMBL211514 is disqualified as a result; replacement is pending.
 # 'reactive' is adopted: it closes the hole the check found at an eighth of
 # Brenk's collateral cost and disqualifies no lead.
 alert_catalogs:
