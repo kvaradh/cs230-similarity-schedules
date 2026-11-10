@@ -11,3 +11,5 @@ __pycache__/
 wandb/
 .env
 .scaffold.tar.gz
+.venv/
+venv/
