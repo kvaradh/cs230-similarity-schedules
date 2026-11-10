@@ -56,6 +56,16 @@ def main() -> int:
         subset=["lead", "core_label", "core_hac"], keep="last"
     )
     per_sample = pd.concat(samples, ignore_index=True) if samples else None
+    # Resolve samples by CORE SIZE, not by label. A core re-probed at a
+    # different target fraction gets a different core_label for the same
+    # physical core, so matching on the label silently found nothing and the
+    # lead fell back to the default floor while its data sat on disk.
+    if per_sample is not None:
+        label_to_hac = (res[["lead", "core_label", "core_hac"]]
+                        .drop_duplicates()
+                        .set_index(["lead", "core_label"])["core_hac"])
+        per_sample["core_hac"] = per_sample.set_index(
+            ["lead", "core_label"]).index.map(label_to_hac)
 
     leads = [l.strip() for l in args.leads.read_text().splitlines() if l.strip()]
     chosen, unusable = {}, []
@@ -93,9 +103,8 @@ def main() -> int:
         # The floor is defined as a quantile of the frozen policy's similarity
         # distribution (docs/01 change 4), so the numeric value is per lead.
         if per_sample is not None:
-            s = per_sample[(per_sample.lead == cid)]
-            if "core_label" in s.columns:
-                s = s[s.core_label == best.core_label]
+            s = per_sample[(per_sample.lead == cid)
+                           & (per_sample.core_hac == best.core_hac)]
             if len(s):
                 entry["floor_by_pass_fraction"] = {
                     f"{q:.2f}": float(round(np.quantile(s.tanimoto, 1 - q), 4))
