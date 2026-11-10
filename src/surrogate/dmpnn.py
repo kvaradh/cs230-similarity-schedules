@@ -150,6 +150,34 @@ def train_ensemble(
     return members
 
 
+def save_ensemble(members, out_dir) -> list:
+    """Persist the frozen reward model.
+
+    CLAUDE.md: the surrogate is trained once and then frozen forever. If it is
+    retrained every time something needs to score a molecule, "frozen" is a
+    claim rather than a fact, and the reward silently changes between runs.
+    """
+    from pathlib import Path
+    out = Path(out_dir); out.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for i, m in enumerate(members):
+        p = out / f"member_{i}.pt"
+        torch.save(m, p)
+        paths.append(p)
+    return paths
+
+
+def load_ensemble(out_dir) -> list:
+    from pathlib import Path
+    paths = sorted(Path(out_dir).glob("member_*.pt"))
+    if not paths:
+        raise FileNotFoundError(f"no ensemble members in {out_dir}")
+    members = [torch.load(p, weights_only=False) for p in paths]
+    for m in members:
+        m.eval()
+    return members
+
+
 def predict_ensemble(
     members, smiles: list[str], accelerator: str = "cpu"
 ) -> tuple[np.ndarray, np.ndarray]:

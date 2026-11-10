@@ -97,6 +97,9 @@ def main() -> int:
     ap.add_argument("--max-rounds", type=int, default=8)
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--fractions", default=None,
+                    help="comma-separated core fractions, e.g. 0.697; "
+                         "default is the bracketing set in decompose")
     ap.add_argument("--skip-done", action="store_true",
                     help="skip (lead, core) pairs already in probe_results.csv")
     args = ap.parse_args()
@@ -136,7 +139,10 @@ def main() -> int:
         lead_smi = D.loc[cid, "smiles"]
         lead_mol = Chem.MolFromSmiles(lead_smi)
         lead_fp = gen.GetFingerprint(lead_mol)
-        cores = decompose.cores_for_lead(lead_smi)
+        cores = (decompose.cores_for_lead(
+                     lead_smi,
+                     fractions=tuple(float(x) for x in args.fractions.split(",")))
+                 if args.fractions else decompose.cores_for_lead(lead_smi))
         print(f"\n[{li}/{len(lead_ids)}] {cid}  leadHAC={lead_mol.GetNumHeavyAtoms()}  "
               f"{len(cores)} distinct core(s)", flush=True)
 
@@ -208,7 +214,16 @@ def main() -> int:
         raise SystemExit("no configurations produced results")
     res.to_csv(out_dir / "probe_results.csv", index=False)
     if per_sample:
-        pd.concat(per_sample).to_csv(out_dir / "per_sample_tanimoto.csv", index=False)
+        # Merge with anything a previous pass wrote. Overwriting here silently
+        # discarded earlier configurations' samples on a resumed run.
+        ps_path = out_dir / "per_sample_tanimoto.csv"
+        new = pd.concat(per_sample)
+        if ps_path.exists():
+            old = pd.read_csv(ps_path)
+            keep = old[~old.set_index(["lead", "core_label"]).index.isin(
+                new.set_index(["lead", "core_label"]).index)]
+            new = pd.concat([keep, new], ignore_index=True)
+        new.to_csv(ps_path, index=False)
 
     # A floor is usable for a (lead, core) when it neither admits nearly
     # everything nor rejects nearly everything.

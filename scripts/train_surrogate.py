@@ -156,6 +156,11 @@ def main() -> int:
     for r in rows[-2:]:
         print(f"    {r['method']:<24} RMSE {r['rmse']:.3f}  Spearman {r['spearman']:.3f}")
 
+    # Persist the frozen reward model so phase 4 scores with THIS surrogate
+    # rather than retraining a different one.
+    dmpnn.save_ensemble(members, results_dir / "members")
+    print(f"    saved {ens_size} members to {results_dir.name}/members/")
+
     # ---- calibration --------------------------------------------------------
     print("\n[3/3] uncertainty calibration")
     cal = evaluate.calibration_table(ys["test"], mean, std)

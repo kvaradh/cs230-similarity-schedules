@@ -42,12 +42,34 @@ thing that must not happen is the surrogate having seen the lead's own measured
 activity, because the reward would then be partly recall of a label rather than a
 prediction. Excluding the lead row alone achieves that.
 
-Consequence to keep in view: predicted activity near a lead is interpolation within a
-known series, not extrapolation, so surrogate error there will be *lower* than the
-scaffold-disjoint test RMSE reported in phase 2. The held-out test number is the honest
-estimate for unfamiliar chemistry; it is not the error bar that applies at the leads.
-This matters for the overoptimization framing and belongs in the writeup rather than
-being discovered later.
+Consequence expected when this was written: predicted activity near a lead is
+interpolation within a known series, so surrogate error there should be *lower* than the
+scaffold-disjoint test RMSE.
+
+**MEASURED 2026-11-09, and this prediction was wrong.** On the near-lead set the
+5-member ensemble reaches RMSE 0.963 against 0.952 on the scaffold-disjoint test split —
+no better, slightly worse. The surrogate is **no more accurate inside a lead's own
+series than on unfamiliar chemistry**.
+
+This is a substantive finding for this project rather than a footnote. The whole
+hypothesis concerns a policy exploiting surrogate error, and the result says the reward
+model is roughly as wrong where the policy will operate as where it was benchmarked. So
+overoptimization pressure here is a measured condition, not a hypothetical one, and the
+scaffold-disjoint RMSE is a reasonable error bar at the leads after all — not the
+optimistic one it was assumed to be.
+
+**Likely mechanism: activity cliffs.** Within a congeneric series, small structural
+changes can move potency by orders of magnitude, and those are exactly the pairs a
+graph model trained on MSE smooths over. The near-lead analogs were deliberately chosen
+to span each family's full activity range (spans of 1.90 to 4.73 log units), so the set
+is enriched for cliff pairs rather than for the easy middle of a series. "Same
+chemotype" therefore does not imply "easy to predict": a 4.73-log spread inside one
+scaffold family is a cliff-dense neighbourhood by construction.
+
+Caveats to state with it: n = 30, and the paired bootstrap on model comparisons at this
+size is inconclusive in every direction, so the claim is "no better", not "worse". A
+larger near-lead set, or a cliff-pair analysis (matched-pair activity differences versus
+predicted differences), would test the mechanism directly and is remaining work.
 
 ### The ten compounds (decided 2026-11-09)
 
@@ -142,6 +164,34 @@ null that says nothing about curricula.
 
 Start small: a deliberately minimal core with two or three attachment points. Verify
 empirically in phase 3 before committing.
+
+### Measured rule from the phase 3 probe (2026-11-09)
+
+23 core configurations across all ten leads, 2000 samples each:
+
+* core fraction **<= 0.66** -> no signal. Zero samples clear any floor from 0.35 up, so
+  every reward is zero and every GRPO advantage within a group is zero.
+* core fraction **>= 0.69 with >= 2 attachment points** -> usable.
+* **exactly 1 attachment point** -> the floor never binds, whatever the fraction. All
+  three never-binds configurations sit at fractions 0.77-0.79, inside the usable band,
+  and are separated from usable configurations only by attachment-point count.
+
+So core size alone does not determine whether the constraint binds. "Start small" turns
+out to be the wrong instinct: the smallest cores are the ones that kill the experiment,
+by making every sample fail the gate rather than by making the gate toothless.
+
+### Fragility on record before cores are committed
+
+**CHEMBL101801 yields only ONE distinct core.** Its scaffold occupies enough of the
+molecule that the 0.45 and 0.62 fraction targets both clamp to the same atom set. That
+single core is usable (floors 0.40-0.55, median Tanimoto 0.456), so the lead is viable
+today — but it is the only lead in the set with **no alternative decomposition**. If the
+committed core choice changes, or if that core turns out to behave differently at
+best-of-N scale, there is nothing to fall back to short of replacing the lead from
+`configs/evaluation_leads_backups.txt`.
+
+Recorded here deliberately, before cores are committed, so this is a known risk rather
+than a surprise discovered in phase 4.
 
 **Decision:**
 **Date:**
