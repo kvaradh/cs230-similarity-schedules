@@ -16,7 +16,7 @@ import sys
 
 import numpy as np
 from rdkit import Chem, DataStructs, RDLogger
-from rdkit.Chem import QED, RDConfig, rdFingerprintGenerator
+from rdkit.Chem import FilterCatalog, QED, RDConfig, rdFingerprintGenerator
 
 RDLogger.DisableLog("rdApp.*")
 
@@ -85,3 +85,72 @@ def predicted_activity(
     from src.surrogate import dmpnn
 
     return dmpnn.predict_ensemble(members, smiles, accelerator=accelerator)
+
+
+def _catalog(which):
+    p = FilterCatalog.FilterCatalogParams()
+    p.AddCatalog(which)
+    return FilterCatalog.FilterCatalog(p)
+
+
+# A targeted electrophile set, as an alternative to the whole Brenk catalog.
+# Brenk closes the hole but rejects 16% of legitimate samples, because it also
+# flags things that are merely unfashionable (long chains, nitro groups) rather
+# than reactive. These SMARTS target the covalent-warhead chemistry that
+# actually beat the sampled median.
+_REACTIVE_SMARTS = {
+    "michael_acceptor": "[CX3]=[CX3][CX3]=[OX1]",
+    "acyl_halide": "[CX3](=[OX1])[F,Cl,Br,I]",
+    "alkyl_halide": "[CX4][Cl,Br,I]",
+    "epoxide": "[OX2r3]1[#6r3][#6r3]1",
+    "aldehyde": "[CX3H1](=O)[#6]",
+    "isocyanate": "[NX2]=[CX2]=[OX1]",
+    "aziridine": "[NX3r3]1[#6r3][#6r3]1",
+}
+_REACTIVE_COMPILED = None
+
+
+def _reactive_hits(mol):
+    global _REACTIVE_COMPILED
+    if _REACTIVE_COMPILED is None:
+        _REACTIVE_COMPILED = [(n, Chem.MolFromSmarts(s))
+                              for n, s in _REACTIVE_SMARTS.items()]
+    return [n for n, q in _REACTIVE_COMPILED
+            if q is not None and mol.HasSubstructMatch(q)]
+
+
+_CATALOGS = {
+    "pains": lambda: _catalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.PAINS),
+    "brenk": lambda: _catalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.BRENK),
+}
+_CACHE: dict = {}
+
+
+def structural_alerts(mols: list[Chem.Mol], catalogs: tuple[str, ...]):
+    """Flag molecules matching PAINS and/or Brenk structural alerts.
+
+    This is a VALIDITY GATE, not a fifth reward component: it returns a boolean
+    per molecule, to be applied the way the similarity floor is applied.
+    CLAUDE.md fixes the component list at four, and this does not add a
+    weighted term or anything the policy can trade off against activity.
+
+    It exists because the hackability check found the reward preferring Michael
+    acceptors to its own sampled median: every weighted component independently
+    rated them acceptable, so no reweighting could have caught them.
+    """
+    cats, use_reactive = [], False
+    for name in catalogs:
+        if name == "reactive":
+            use_reactive = True
+            continue
+        if name not in _CACHE:
+            _CACHE[name] = _CATALOGS[name]()
+        cats.append(_CACHE[name])
+    flagged, reasons = [], []
+    for m in mols:
+        hits = sorted({e.GetDescription() for c in cats for e in c.GetMatches(m)})
+        if use_reactive:
+            hits = sorted(set(hits) | set(_reactive_hits(m)))
+        flagged.append(bool(hits))
+        reasons.append("; ".join(hits[:3]))
+    return np.array(flagged, dtype=bool), reasons

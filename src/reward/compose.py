@@ -46,6 +46,11 @@ class RewardConfig:
         default_factory=lambda: {"activity": 3.0, "qed": 1.0, "sa": 1.0}
     )
     similarity_floor: float = 0.45
+    # Structural-alert catalogs applied as a validity gate, like the similarity
+    # floor. Empty tuple = off, which is the behaviour before the hackability
+    # check. See components.structural_alerts for why this is a gate and not a
+    # fifth weighted component.
+    alert_catalogs: tuple = ()
 
     @classmethod
     def from_yaml(cls, cfg: dict) -> "RewardConfig":
@@ -61,6 +66,7 @@ class RewardConfig:
             sa_hard=float(s["hard"]),
             weights=dict(cfg["weights"]),
             similarity_floor=float(cfg["similarity_floor"]),
+            alert_catalogs=tuple(cfg.get("alert_catalogs") or ()),
         )
 
 
@@ -124,7 +130,12 @@ def score(
 
     combined = weighted_geometric_mean(parts, cfg.weights)
     gate = tan >= cfg.similarity_floor
-    reward = np.where(gate & valid, combined, 0.0)
+    if cfg.alert_catalogs:
+        flagged, reasons = components.structural_alerts(safe, cfg.alert_catalogs)
+    else:
+        flagged = np.zeros(len(safe), dtype=bool)
+        reasons = [""] * len(safe)
+    reward = np.where(gate & valid & ~flagged, combined, 0.0)
 
     return {
         "valid": valid,
@@ -134,5 +145,7 @@ def score(
         "passes_gate": gate,
         **{f"component_{k}": v for k, v in parts.items()},
         "combined_ungated": combined,
+        "structural_alert": flagged,
+        "alert_reason": np.array(reasons, dtype=object),
         "reward": reward,
     }

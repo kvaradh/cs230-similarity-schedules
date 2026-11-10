@@ -209,3 +209,34 @@ CHEMBL211514  & Lipophilic chain  & 0.165 & 0.000 & pass \\
 % (activity 3, QED 1, SA 1). Open question 6 requires these be derived from the
 % component distributions in Table 4's run rather than guessed; that is
 % remaining work.
+
+% ---------------------------------------------------------------- Table 6 ---
+\begin{table}[t]
+\centering\small
+\caption{Candidate fix for the exploitable reward: a structural-alert validity
+gate applied like the similarity floor. Reweighting cannot help, since every
+weighted component independently rated the Michael acceptors acceptable. The
+deciding cost is collateral: how much of the legitimate sampled population
+($n{=}1000$) a gate rejects, and whether it rejects a starting lead, which
+would leave that lead unable to clear its own reward.}
+\label{tab:rewardfix}
+\begin{tabular}{lrrr}
+\toprule
+Gate & Hacks beating median & Legit.\ rejected & Leads rejected \\
+\midrule
+None (as specified)    & 4 & 0.0\% & 0 \\
+PAINS                  & 4 & 2.4\% & 0 \\
+Brenk                  & \textbf{0} & 15.9\% & 1 \\
+PAINS + Brenk          & \textbf{0} & 17.2\% & 1 \\
+Reactive (targeted)    & 1$^\ddagger$ & \textbf{2.0\%} & \textbf{0} \\
+PAINS + reactive       & 1$^\ddagger$ & 4.3\% & 0 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\footnotesize $^\ddagger$ All three Michael acceptors are rejected. The
+survivor is a lipophilic-chain construct that beats a \emph{zero} median:
+6 of 10 leads have over half their samples failing the similarity gate, so the
+``beats the sampled median'' criterion is degenerate for them and needs
+restating against gate-passing samples.}
+\end{table}
