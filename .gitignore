@@ -1,8 +1,17 @@
 data/raw/*
 data/processed/*
 !data/**/.gitkeep
+# results/: commit the summary tables and the config copy that produced them
+# (docs/CONTRIBUTING.md), never the bulk artifacts. Note that git never descends
+# into a directory excluded by a pattern, so each level has to be re-included
+# before a negation inside it can match anything -- hence the !results/*/ line.
 results/*
 !results/.gitkeep
+!results/*/
+results/*/*
+!results/*/*.md
+!results/*/*.yaml
+!results/*/*.yml
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
