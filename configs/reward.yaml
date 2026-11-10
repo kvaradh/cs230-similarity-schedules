@@ -38,3 +38,21 @@ weights:
 # measured mapping, and the shared quantile is what is actually held fixed.
 similarity_floor: 0.45
 floor_pass_fraction: 0.25
+
+# Structural-alert validity gate, applied like the similarity floor: a flagged
+# molecule scores zero. Added after the hackability check found the reward
+# preferring hand-built Michael acceptors to its own sampled median. This is a
+# gate, not a fifth weighted component -- there is nothing here the policy can
+# trade off against predicted activity, so CLAUDE.md's four-component limit
+# stands.
+#
+# Measured over the 1000 best-of-N samples (results/reward_fix/):
+#   none            3 Michael acceptors beat their lead's median,  0.0% rejected
+#   pains           still 3 (PAINS does not cover Michael acceptors), 2.4%
+#   brenk           0 beat,  but 15.9% rejected AND rejects CHEMBL211514
+#   reactive        0 Michael acceptors survive, 2.0% rejected, no lead rejected
+#   pains+reactive  same, 4.3% rejected
+# 'reactive' is adopted: it closes the hole the check found at an eighth of
+# Brenk's collateral cost and disqualifies no lead.
+alert_catalogs:
+  - reactive
