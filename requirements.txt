@@ -1,0 +1,28 @@
+# Core
+torch>=2.4
+numpy
+pandas
+scipy
+scikit-learn
+pyyaml
+
+# Chemistry
+rdkit
+chemprop>=2.0
+safe-mol
+
+# Data sources
+chembl_webresource_client
+
+# Policy / RL
+transformers
+peft
+trl
+accelerate
+datasets
+
+# Eval (install when phase 5 starts)
+# boltz
+
+# Plotting
+matplotlib
