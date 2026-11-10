@@ -213,12 +213,12 @@ CHEMBL211514  & Lipophilic chain  & 0.165 & 0.000 & pass \\
 % ---------------------------------------------------------------- Table 6 ---
 \begin{table}[t]
 \centering\small
-\caption{Candidate fix for the exploitable reward: a structural-alert validity
-gate applied like the similarity floor. Reweighting cannot help, since every
+\caption{Candidate fixes for the exploitable reward: a structural-alert gate
+applied like the similarity floor. Reweighting cannot help, since every
 weighted component independently rated the Michael acceptors acceptable. The
-deciding cost is collateral: how much of the legitimate sampled population
-($n{=}1000$) a gate rejects, and whether it rejects a starting lead, which
-would leave that lead unable to clear its own reward.}
+deciding cost is collateral --- how much of the legitimate sampled population
+($n{=}1000$) a gate rejects --- and whether it rejects a starting lead, which
+leaves that lead unable to clear its own reward.}
 \label{tab:rewardfix}
 \begin{tabular}{lrrr}
 \toprule
@@ -228,15 +228,67 @@ None (as specified)    & 4 & 0.0\% & 0 \\
 PAINS                  & 4 & 2.4\% & 0 \\
 Brenk                  & \textbf{0} & 15.9\% & 1 \\
 PAINS + Brenk          & \textbf{0} & 17.2\% & 1 \\
-Reactive (targeted)    & 1$^\ddagger$ & \textbf{2.0\%} & \textbf{0} \\
-PAINS + reactive       & 1$^\ddagger$ & 4.3\% & 0 \\
+\textbf{Targeted electrophiles} & 1$^\ddagger$ & \textbf{2.6\%} & 1 \\
 \bottomrule
 \end{tabular}
 
 \vspace{2pt}
-{\footnotesize $^\ddagger$ All three Michael acceptors are rejected. The
-survivor is a lipophilic-chain construct that beats a \emph{zero} median:
-6 of 10 leads have over half their samples failing the similarity gate, so the
-``beats the sampled median'' criterion is degenerate for them and needs
-restating against gate-passing samples.}
+{\footnotesize Adopted: targeted electrophiles (Michael acceptor, acyl halide,
+alkyl halide, epoxide, aldehyde, isocyanate, aziridine, cyanamide,
+$\alpha$-aminonitrile). It closes the hole at a sixth of Brenk's collateral.
+Both gates reject the same lead, CHEMBL211514, and reject it \emph{for cause}:
+it carries an $\alpha$-aminonitrile warhead. Brenk labels this ``cyanamide'',
+but the group is N--CH$_2$--C\#N, so a literal cyanamide pattern does not match
+it; the filter matches both classes and deliberately excludes general nitriles,
+which would flag 9.7\% of samples and reject a second lead for a benign aryl
+nitrile. $^\ddagger$ All three Michael acceptors are rejected; the survivor
+beats a \emph{zero} median (see Table~\ref{tab:deadgroup} note).}
 \end{table}
+
+% ---------------------------------------------------------------- Table 7 ---
+\begin{table}[t]
+\centering\small
+\caption{Why the curriculum is needed, as a number. With group size $G$ and
+gate pass probability $p$, a GRPO group is \emph{dead} with probability
+$(1-p)^G$: every member fails the similarity gate, every reward is zero, every
+within-group advantage is zero, and the update carries no gradient. At the
+measured best-of-N pass rates and the published group size of 8, dead-group
+rates span 0.0\% (CHEMBL3648123, $p{=}0.92$) to 36.0\% (CHEMBL5950534,
+$p{=}0.12$), averaging 8.6\% over the ten leads. A fixed floor pays this cost
+for the whole run; a floor that starts loose does not.}
+\label{tab:deadgroup}
+\begin{tabular}{lrrr}
+\toprule
+Gate pass rate $p$ & $G{=}4$ & $G{=}8$ & $G{=}16$ \\
+\midrule
+0.90 & 0.0\% & 0.0\% & 0.0\% \\
+0.50 & 6.2\% & 0.4\% & 0.0\% \\
+0.25 & 31.6\% & 10.0\% & 1.0\% \\
+0.16 & 49.8\% & 24.8\% & 6.1\% \\
+0.10 & 65.6\% & 43.0\% & 18.5\% \\
+0.05 & 81.5\% & 66.3\% & 44.0\% \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\footnotesize Note: floors are calibrated to a 25\% pass target, so over half
+of each lead's samples fail the gate \emph{by construction} and the median
+reward is zero wherever calibration was applied. ``Beats the sampled median''
+is therefore degenerate as a hackability criterion and should be restated
+against gate-passing samples.}
+\end{table}
+
+% ============================================== PENDING AT TIME OF WRITING ==
+% Tables 3 and 4 are from run bestofn_phase4, in which five of ten leads used a
+% 0.45 fallback floor rather than a calibrated one (their per-sample Tanimoto
+% data had been lost to an overwrite). A re-probe of those five leads is
+% running; it recalibrates their floors and reruns best-of-N as
+% bestofn_phase4b.
+%
+% PREDICTION, recorded before the result: the zero medians will spread, not
+% recede. The four non-zero medians in Table 4 all belong to fallback-floor
+% leads whose 0.45 was LOOSER than calibration asks for (mean gate pass 0.70,
+% against 0.30 for calibrated leads). A floor calibrated to 25% pass forces a
+% zero median arithmetically, so expect roughly 10 of 10 zero medians, and
+% correspondingly higher dead-group rates in Table 7's per-lead figures.
+% If that is not what happens, the calibration is not doing what it claims.
