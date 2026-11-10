@@ -89,11 +89,19 @@ def main() -> int:
     for k, v in parts.items():
         if v.empty:
             raise ValueError(f"split '{k}' is empty in {data_path}")
+    # The near-lead set is the regime the reward actually operates in: analogs
+    # of the evaluation leads, held out alongside them. Separate from the
+    # scaffold-disjoint test split, which measures unfamiliar chemistry.
+    near = df[df.split == "near_lead"]
     print(f"run_id {run_id} | endpoint {endpoint} | "
           + " ".join(f"{k}={len(v)}" for k, v in parts.items()))
 
     Xs = {k: v.smiles.tolist() for k, v in parts.items()}
     ys = {k: v.p_activity.to_numpy(dtype=float) for k, v in parts.items()}
+    if not near.empty:
+        Xs["near_lead"] = near.smiles.tolist()
+        ys["near_lead"] = near.p_activity.to_numpy(dtype=float)
+        print(f"  near-lead set: {len(near)} analogs of the evaluation leads")
 
     ens_size = 2 if args.smoke else int(cfg["ensemble_size"])
     mcfg = dmpnn.DMPNNConfig.from_yaml(cfg)
@@ -105,6 +113,7 @@ def main() -> int:
     # ---- baselines ----------------------------------------------------------
     print("\n[1/3] ECFP4 baselines")
     fps = {k: baselines.ecfp4(v) for k, v in Xs.items()}
+    near_rows: list[dict] = []
     ridge = baselines.fit_ridge(fps["train"], ys["train"], seed)
     rows.append({"method": "Ridge + ECFP4",
                  **evaluate.metrics(ys["test"], ridge.predict(fps["test"]))})
@@ -113,6 +122,11 @@ def main() -> int:
     )
     rows.append({"method": "Random forest + ECFP4",
                  **evaluate.metrics(ys["test"], rf.predict(fps["test"]))})
+    if "near_lead" in fps:
+        near_rows.append({"method": "Ridge + ECFP4",
+            **evaluate.metrics(ys["near_lead"], ridge.predict(fps["near_lead"]))})
+        near_rows.append({"method": "Random forest + ECFP4",
+            **evaluate.metrics(ys["near_lead"], rf.predict(fps["near_lead"]))})
     for r in rows:
         print(f"    {r['method']:<24} RMSE {r['rmse']:.3f}  Spearman {r['spearman']:.3f}")
 
@@ -129,6 +143,16 @@ def main() -> int:
     std = np.std(per_member, axis=0)
     rows.append({"method": f"D-MPNN, {ens_size}-ensemble",
                  **evaluate.metrics(ys["test"], mean)})
+    near_mean = near_std = None
+    if "near_lead" in Xs:
+        near_per = [dmpnn.predict(m, Xs["near_lead"], args.accelerator)
+                    for m in members]
+        near_mean = np.mean(near_per, axis=0)
+        near_std = np.std(near_per, axis=0)
+        near_rows.append({"method": "D-MPNN, single",
+            **evaluate.metrics(ys["near_lead"], near_per[0])})
+        near_rows.append({"method": f"D-MPNN, {ens_size}-ensemble",
+            **evaluate.metrics(ys["near_lead"], near_mean)})
     for r in rows[-2:]:
         print(f"    {r['method']:<24} RMSE {r['rmse']:.3f}  Spearman {r['spearman']:.3f}")
 
@@ -142,6 +166,19 @@ def main() -> int:
 
     table = pd.DataFrame(rows)[["method", "rmse", "mae", "spearman", "n"]]
     table.to_csv(results_dir / "held_out_metrics.csv", index=False)
+    near_table = None
+    if near_rows:
+        near_table = pd.DataFrame(near_rows)[["method", "rmse", "mae", "spearman", "n"]]
+        near_table.to_csv(results_dir / "near_lead_metrics.csv", index=False)
+        print("\n  near-lead set (analogs of the evaluation leads):")
+        for r in near_rows:
+            print(f"    {r['method']:<24} RMSE {r['rmse']:.3f}  "
+                  f"Spearman {r['spearman']:.3f}")
+        pd.DataFrame({
+            "molecule_chembl_id": near.molecule_chembl_id.tolist(),
+            "smiles": Xs["near_lead"], "y_true": ys["near_lead"],
+            "y_pred_mean": near_mean, "y_pred_std": near_std,
+        }).to_csv(results_dir / "near_lead_predictions.csv", index=False)
     cal.to_csv(results_dir / "calibration.csv", index=False)
     pd.DataFrame({
         "smiles": Xs["test"], "y_true": ys["test"],
@@ -167,7 +204,21 @@ def main() -> int:
                "contains them. " if (df.split == 'eval_lead').sum() == 0 else "")
             + "Not a milestone result.", "",
         ]
-    lines += ["## Held-out metrics (test split)", "", md_table(table), "",
+    lines += ["## Held-out metrics (scaffold-disjoint test split)", "",
+              "Unfamiliar chemistry: no scaffold here appears in training.", "",
+              md_table(table), "",]
+    if near_table is not None:
+        lines += [
+            "## Near-lead metrics (analogs of the evaluation leads)", "",
+            f"{len(near)} analogs, 3 per lead, spanning each family's activity "
+            "range and held out alongside the leads. This is the regime the "
+            "reward operates in: the policy explores inside a lead's own series, "
+            "where the surrogate interpolates within a chemotype it has seen. "
+            "Expect lower error here than on the scaffold-disjoint split; that "
+            "gap is the point of reporting both.", "",
+            md_table(near_table), "",
+        ]
+    lines += [
               "## Ensemble uncertainty calibration", "",
               "Test predictions binned by ensemble standard deviation "
               "(equal-count bins).", "", md_table(cal), "",

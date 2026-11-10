@@ -136,6 +136,7 @@ def main() -> int:
     print("\n[3/3] scaffold-disjoint split")
     lead_ids = resolve_evaluation_leads(cfg)
 
+    near_lead_n = (cfg.get("evaluation_leads") or {}).get("near_lead_per_lead", 0)
     split_cfg = cfg["split"]
     if split_cfg.get("method") != "scaffold":
         raise ValueError(
@@ -154,6 +155,9 @@ def main() -> int:
             frac_test=float(split_cfg["test"]),
         )
         out = split.hold_out_leads(out, lead_ids)
+        out = split.hold_out_near_leads(
+            out, lead_ids, n_per_lead=int(near_lead_n), smiles_col="smiles"
+        )
 
         out_path = processed_dir / f"{target_id}_{endpoint}.csv"
         out.to_csv(out_path, index=False)
@@ -170,6 +174,7 @@ def main() -> int:
                 "val": counts.get("val", 0),
                 "test": counts.get("test", 0),
                 "eval_lead": counts.get("eval_lead", 0),
+                "near_lead": counts.get("near_lead", 0),
                 "p_activity_min": round(float(out["p_activity"].min()), 2),
                 "p_activity_median": round(float(out["p_activity"].median()), 2),
                 "p_activity_max": round(float(out["p_activity"].max()), 2),
