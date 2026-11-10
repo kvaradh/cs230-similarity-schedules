@@ -1,0 +1,30 @@
+seed: 0
+
+target:
+  chembl_id: CHEMBL301
+  name: CDK2
+
+endpoints:          # kept separate, never pooled
+  - IC50
+  - Ki
+primary_endpoint: IC50
+
+curation:
+  standardize: true
+  strip_salts: true
+  neutralize: true
+  canonical_tautomer: true
+  dedupe_on: inchikey
+  dedupe_agg: median
+  activity_transform: pActivity   # -log10(molar)
+
+split:
+  method: scaffold          # Bemis-Murcko. NEVER random.
+  train: 0.8
+  val: 0.1
+  test: 0.1
+
+evaluation_leads:
+  n: 10
+  source: null              # OPEN - see docs/03-open-questions.md
+  held_out_from_surrogate: true
