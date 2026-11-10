@@ -1,0 +1,138 @@
+"""Transform each component to [0,1] and combine as a weighted geometric mean.
+
+Two choices here are load-bearing and both come from docs/00 section 5.
+
+The mean is **geometric, not arithmetic**. Under an arithmetic mean, excellent
+predicted activity masks terrible synthetic accessibility; under a geometric
+mean any component near zero drags the whole score down. In lead optimization
+every property has to be acceptable, not just the average, and the arithmetic
+mean actively invites the degenerate solution this project is trying to avoid.
+
+The similarity term is **a hard gate, not a weighted component**. Below the
+floor the reward is zero regardless of everything else. Only the gate's
+threshold moves, and only in the curriculum arm.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+from rdkit import Chem
+
+from . import components
+
+
+@dataclass
+class RewardConfig:
+    # Activity: ensemble mean minus lambda * std, then mapped from pActivity
+    # units onto [0,1] by this window. The window is config, not inferred from
+    # the batch: a batch-relative transform would make the reward scale drift
+    # as the policy improves, so the same molecule would score differently at
+    # different points in training.
+    activity_min: float = 4.0
+    activity_max: float = 9.5
+    uncertainty_lambda: float = 0.0
+    # Calibration measured Spearman(ensemble std, |error|) = 0.146 on the
+    # scaffold-disjoint test split and -0.225 on the near-lead set, so a linear
+    # penalty is not supported (docs/01 change 2). What held in both regimes is
+    # a threshold: the top uncertainty quintile carries about 1.39x the error.
+    # With uncertainty_threshold set, a flat penalty applies above it instead.
+    uncertainty_threshold: float | None = None
+    uncertainty_penalty: float = 0.0
+    # SA is 1 (easy) to 10 (hard); inverted and clamped to this window.
+    sa_easy: float = 1.0
+    sa_hard: float = 6.0
+    weights: dict = field(
+        default_factory=lambda: {"activity": 3.0, "qed": 1.0, "sa": 1.0}
+    )
+    similarity_floor: float = 0.45
+
+    @classmethod
+    def from_yaml(cls, cfg: dict) -> "RewardConfig":
+        a, u, s = cfg["activity"], cfg["uncertainty"], cfg["synthetic_accessibility"]
+        return cls(
+            activity_min=float(a["p_min"]),
+            activity_max=float(a["p_max"]),
+            uncertainty_lambda=float(u.get("lambda", 0.0)),
+            uncertainty_threshold=(None if u.get("threshold") is None
+                                   else float(u["threshold"])),
+            uncertainty_penalty=float(u.get("penalty", 0.0)),
+            sa_easy=float(s["easy"]),
+            sa_hard=float(s["hard"]),
+            weights=dict(cfg["weights"]),
+            similarity_floor=float(cfg["similarity_floor"]),
+        )
+
+
+def _unit(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
+    return np.clip((x - lo) / (hi - lo), 0.0, 1.0)
+
+
+def weighted_geometric_mean(parts: dict[str, np.ndarray], weights: dict) -> np.ndarray:
+    """prod(x_i ** w_i) ** (1 / sum w_i), computed in log space.
+
+    Zeros are kept as zeros rather than nudged: a component at zero collapsing
+    the score is the intended behaviour, not a numerical nuisance.
+    """
+    names = [n for n in parts if weights.get(n, 0.0) > 0]
+    w = np.array([weights[n] for n in names], dtype=float)
+    stacked = np.stack([np.asarray(parts[n], dtype=float) for n in names])
+    stacked = np.clip(stacked, 0.0, 1.0)
+    zero = (stacked <= 0).any(axis=0)
+    with np.errstate(divide="ignore"):
+        logs = np.where(stacked > 0, np.log(stacked), 0.0)
+    out = np.exp((w[:, None] * logs).sum(axis=0) / w.sum())
+    out[zero] = 0.0
+    return out
+
+
+def score(
+    smiles: list[str],
+    lead_smiles: str,
+    members,
+    cfg: RewardConfig,
+    accelerator: str = "cpu",
+) -> dict[str, np.ndarray]:
+    """Score a batch. Returns every component plus the gated final reward.
+
+    Components are returned alongside the reward because the weights are meant
+    to be derived from their observed distributions, not guessed (docs/00
+    section 5), and because a reward you cannot decompose is one you cannot
+    debug when it turns out to be hackable.
+    """
+    mols = [Chem.MolFromSmiles(s) for s in smiles]
+    valid = np.array([m is not None for m in mols])
+    safe = [m if m is not None else Chem.MolFromSmiles("C") for m in mols]
+
+    mean, std = components.predicted_activity(members, smiles, accelerator)
+    penalised = mean - cfg.uncertainty_lambda * std
+    if cfg.uncertainty_threshold is not None:
+        # Flat penalty above the threshold, nothing below it. This is the form
+        # the calibration evidence actually supports.
+        penalised = penalised - cfg.uncertainty_penalty * (
+            std >= cfg.uncertainty_threshold
+        )
+
+    parts = {
+        "activity": _unit(penalised, cfg.activity_min, cfg.activity_max),
+        "qed": components.qed(safe),
+        # Inverted: low SA score means easy to make, which should score high.
+        "sa": 1.0 - _unit(components.synthetic_accessibility(safe),
+                          cfg.sa_easy, cfg.sa_hard),
+    }
+    tan = components.tanimoto_to_lead(safe, lead_smiles)
+
+    combined = weighted_geometric_mean(parts, cfg.weights)
+    gate = tan >= cfg.similarity_floor
+    reward = np.where(gate & valid, combined, 0.0)
+
+    return {
+        "valid": valid,
+        "activity_pred_mean": mean,
+        "activity_pred_std": std,
+        "tanimoto": tan,
+        "passes_gate": gate,
+        **{f"component_{k}": v for k, v in parts.items()},
+        "combined_ungated": combined,
+        "reward": reward,
+    }
