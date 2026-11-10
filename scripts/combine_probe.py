@@ -56,6 +56,14 @@ def main() -> int:
     if not frames:
         raise SystemExit("no probe results found")
     res = pd.concat(frames, ignore_index=True)
+    # Runs can overlap: a top-up pass over all ten leads will re-probe some a
+    # batch already covered. Without this, a (lead, core) pair appears twice and
+    # cores_probed double-counts.
+    before = len(res)
+    res = res.drop_duplicates(subset=["lead", "core_label"], keep="first")
+    if len(res) < before:
+        print(f"  dropped {before - len(res)} duplicate (lead, core) rows "
+              "across overlapping runs")
 
     leads = [l.strip() for l in args.leads.read_text().splitlines() if l.strip()]
     covered = [c for c in leads if c in set(res.lead)]
