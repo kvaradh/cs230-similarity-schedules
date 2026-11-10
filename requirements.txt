@@ -13,6 +13,7 @@ safe-mol
 
 # Data sources
 chembl_webresource_client
+requests          # used directly by src/data/fetch.py
 
 # Policy / RL
 transformers
