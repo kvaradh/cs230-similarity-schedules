@@ -1,0 +1,274 @@
+\documentclass{article}
+
+\PassOptionsToPackage{numbers,compress}{natbib}
+\usepackage[final]{neurips_2026}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+
+\title{Similarity Schedules for Reinforcement-Learning Lead Optimization}
+
+% TODO: replace with your name and SUNet ID before submitting.
+\author{%
+  Your Name \\
+  \texttt{sunetid@stanford.edu} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction}
+
+Lead optimization means improving a molecule you already have, which creates a tension:
+improving it requires changing it, but every change moves away from the thing worth
+optimizing. Generative models therefore carry a similarity constraint to the starting
+lead, and standard practice sets it once and leaves it fixed. \textbf{This project asks
+whether moving it helps}, comparing a hard Tanimoto floor held fixed during GRPO
+training against the same floor rising on a schedule, everything else identical.
+
+Two networks are involved. The input to the \emph{surrogate} is a molecular graph; we
+use a directed message-passing neural network (D-MPNN) \citep{yang2019analyzing} to
+output a predicted pActivity against CDK2. The input to the \emph{policy} is a
+lead-derived core with attachment points, written as a SAFE string
+\citep{noutahi2024safe}; we use a GPT-2-style chemistry language model fine-tuned with
+LoRA and GRPO \citep{shao2024deepseekmath} to output a decorated molecule. Information
+flows one way: the policy generates, the frozen surrogate scores.
+
+The nearest prior work is a Tanimoto curriculum in REINVENT \citep{guo2022curriculum},
+a \emph{discrete two-stage} design in which the agent must reach a similarity threshold
+as its objective before advancing to the production objective. Our delta is a hard
+gating floor tightening \emph{inside a single GRPO objective}, on a SAFE chemistry
+language model, framed as a surrogate-overoptimization question. The direction is also
+opposite: \citet{guo2022curriculum} train for similarity first and then release; we
+explore first and then constrain. Since the proposal, the primary metric became
+agreement-conditioned rank improvement rather than raw docking deltas, because docking
+rank-orders congeneric analogs poorly \citep{warren2006critical}; the surrogate became a
+five-member ensemble with an uncertainty-penalized reward, a published overoptimization
+mitigation \citep{coste2023reward,gao2023scaling}; and Boltz-2 \citep{passaro2025boltz2}
+became the primary held-out scorer. Two further changes were forced by measurements in
+Section~\ref{sec:results}.
+
+\section{Dataset}
+
+CDK2 bioactivities from ChEMBL target \texttt{CHEMBL301} \citep{mendez2019chembl}, public
+and free for academic use. IC50 and Ki are kept as \textbf{separate endpoints}: IC50
+depends on assay conditions while Ki is closer to a thermodynamic constant, so pooling
+injects label noise. Curation in RDKit \citep{rdkit} strips salts, neutralizes charges,
+canonicalizes tautomers, deduplicates by InChIKey with median aggregation, and converts
+to pActivity. Censored records (relation $\neq$ ``='') are dropped, since they cannot
+become a regression target without inventing information. Table~\ref{tab:data} gives the
+cascade.
+
+The split is \textbf{scaffold-disjoint} on Bemis--Murcko frameworks
+\citep{bemis1996properties}, so held-out error measures generalization to unfamiliar
+chemistry rather than interpolation within a family --- which matters because this
+project is about a policy exploiting exactly those failures. Ten evaluation leads are
+held out \emph{individually} rather than by family, since a real campaign has SAR around
+its lead and a surrogate that knows the chemotype is the realistic condition. Three
+analogs per lead form a separate \emph{near-lead} set measuring error in the regime the
+reward actually operates in.
+
+\begin{table}[t]
+\centering\small
+\caption{Curation cascade and final split (\texttt{results/data\_phase1}); partitions
+refer to the IC50 set.}
+\label{tab:data}
+\begin{tabular}{lrr@{\hskip 2em}lr}
+\toprule
+Stage & IC50 & Ki & Partition & Compounds \\
+\midrule
+Raw activity records & 4{,}902 & 4{,}902 & Train & 1{,}592 \\
+Endpoint match       & 3{,}692 & 1{,}210 & Validation & 204 \\
+Units $=$ nM         & 3{,}602 & 1{,}208 & Test & 205 \\
+Relation $=$ ``='' & 2{,}798 & 611 & Near-lead & 30 \\
+No validity comment  & 2{,}725 & 611 & Evaluation leads & 10 \\
+Standardized         & 2{,}721 & 611 & & \\
+\midrule
+\textbf{Unique compounds} & \textbf{2{,}041} & \textbf{585} & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Approach}
+
+\paragraph{Surrogate.} A five-member D-MPNN ensemble, members differing only by seed,
+trained once with MSE loss $\mathcal{L}=\frac{1}{N}\sum_i(\hat{y}_i-y_i)^2$ on
+pActivity standardized using training statistics only, then \textbf{frozen}. Ensemble
+disagreement $\sigma$ is intended as the uncertainty signal. Baselines: ECFP4 + ridge
+and ECFP4 + random forest, on the same held-out splits.
+
+\paragraph{Reward.} Four components mapped to $[0,1]$, combined as a weighted
+\emph{geometric} mean and gated:
+\[
+R = \Big(\textstyle\prod_k x_k^{w_k}\Big)^{1/\sum_k w_k}
+\cdot \mathbf{1}[T(m,\ell)\geq\tau] \cdot \mathbf{1}[\text{no structural alert}],
+\]
+with $x_k$ the uncertainty-penalized predicted activity, QED \citep{bickerton2012qed}
+and inverted synthetic accessibility \citep{ertl2009sa}; $T$ is ECFP4 Tanimoto to lead
+$\ell$ and $\tau$ the floor. The mean is geometric so that any component near zero
+collapses the score: every property must be acceptable, not just the average.
+\textbf{Only $\tau$ moves, and only in the curriculum arm.} The second indicator was
+added after Section~\ref{sec:hack}.
+
+\paragraph{Policy and arms.} \texttt{datamol-io/safe-gpt} \citep{safegpt}, 87M
+parameters, LoRA rank 16. GRPO samples a group of $G$ decorations per lead and uses the
+group as its own baseline, avoiding a critic: $A_i=(r_i-\mu_r)/\sigma_r$ within the
+group, optimized with a clipped ratio objective and a KL penalty to the frozen
+checkpoint. Arms: \textbf{best-of-N} (frozen policy), \textbf{fixed-floor GRPO} (the
+matched control) and \textbf{curriculum GRPO}. The surrogate cannot judge the result,
+having been optimized against; final judgment uses held-out scorers (Boltz-2, docking),
+with agreement-conditioned rank improvement as the primary metric.
+
+\paragraph{Remaining work.} In order: (i) implement the GRPO loop and run a one-lead
+steps-to-plateau pilot to fix the candidate budget; (ii) run all three arms over three
+seeds and ten leads; (iii) prepare the CDK2 receptor, verify Boltz-2 fits in 24\,GB, and
+score top-$k$ at initial, middle and final checkpoints; (iv) analysis, including a
+logP-only baseline to check that cross-scorer agreement is not a trivial artifact.
+
+\section{Partial Results}
+\label{sec:results}
+
+\paragraph{The constraint binds only in a narrow, lead-specific window.} If nearly
+everything already clears the floor, all three arms coincide and the experiment measures
+nothing. We cut each lead into a fixed core with attachment points and sampled 2{,}000
+decorations per configuration, 22 configurations over ten leads
+(\texttt{results/phase3\_combined}, Figure~\ref{fig:probe}). The anticipated failure ---
+samples piling up \emph{above} the floor --- occurs in 3 of 22. But 5 of 22 fail the
+\emph{opposite} way, with zero samples above any floor from 0.35 up: every reward zero,
+every within-group advantage zero, no gradient. The instinct to ``start small'' is
+backwards, as the smallest cores are the ones that kill the experiment. A usable core
+needs fraction $\geq0.69$ of the molecule \emph{and} $\geq2$ attachment points; one
+attachment point never binds regardless of size.
+
+The usable floor is \textbf{lead-specific}, spanning 0.35--0.55, so a single shared
+numeric floor would be trivially loose for one lead and unsatisfiable for another. We
+redefined it as a fixed \emph{quantile} of the frozen policy's similarity distribution
+per lead: the quantile is shared across leads and arms, the numeric value is not. This
+preserves the controlled comparison, since the floor need only be common across arms
+\emph{within} a lead for the paired test, and calibration uses the frozen policy so it
+cannot be tuned to a result.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{phase3_bindingness.pdf}
+\caption{Bindingness probe, 22 core configurations over ten leads, 2{,}000 samples each.
+\textbf{A:} sampled Tanimoto to the lead (box = IQR, line = median, whisker = min--max),
+candidate floor range shaded. \textbf{B:} pass fraction against floor, one line per
+configuration, shaded band 10--90\% passing. Red configurations give zero reward to
+every sample; blue never bind; green are usable.}
+\label{fig:probe}
+\end{figure}
+
+\paragraph{Fingerprint baselines are competitive.} On the scaffold-disjoint test split
+the random forest attains the best RMSE and Spearman; on the near-lead set the ensemble
+leads on ranking (Table~\ref{tab:surrogate}). A paired bootstrap (4{,}000 resamples) of
+random forest minus ensemble crosses zero on \emph{every} comparison, so \textbf{no
+model is significantly better on either split}. We retain the ensemble as reward model
+because it supplies the uncertainty signal the design requires, not because it won.
+
+\begin{table}[t]
+\centering\small
+\caption{Held-out surrogate performance (\texttt{results/surrogate\_phase2}). Near-lead
+analogs span each family's activity range (1.90--4.73 log units) and are therefore
+\emph{cliff-enriched by construction}, a harder test than a random analog sample. Paired
+bootstrap 95\% CIs, random forest minus ensemble: RMSE $-0.042\,[-0.115,+0.030]$ (test),
+$+0.137\,[-0.010,+0.305]$ (near-lead).}
+\label{tab:surrogate}
+\begin{tabular}{lcccc}
+\toprule
+& \multicolumn{2}{c}{Test ($n{=}205$)} & \multicolumn{2}{c}{Near-lead ($n{=}30$)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Method & RMSE & Spearman & RMSE & Spearman \\
+\midrule
+Ridge + ECFP4         & 1.074 & 0.593 & 1.160 & 0.620 \\
+Random forest + ECFP4 & \textbf{0.900} & \textbf{0.670} & 1.104 & 0.656 \\
+D-MPNN, single        & 0.984 & 0.580 & 0.995 & 0.737 \\
+D-MPNN, 5-ensemble    & 0.942 & 0.616 & \textbf{0.965} & \textbf{0.745} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Near-lead error is not lower, and the uncertainty penalty is unsupported.} We
+expected interpolation within a lead's series to beat extrapolation to new scaffolds. It
+does not: ensemble RMSE is 0.965 near-lead against 0.942 on test. The likely mechanism
+is activity cliffs, which an MSE-trained model smooths over, amplified by our choosing
+analogs to span each family's full range. For an overoptimization project this is
+substantive: the reward model is about as wrong where the policy will operate as where
+it was benchmarked. Relatedly, the reward was designed as $\mu-\lambda\sigma$, requiring
+$\sigma$ to predict error. It barely does: Spearman$(\sigma,|\text{error}|)=0.219$, 95\%
+CI $[0.081,0.347]$ on test and $0.171\,[-0.262,0.573]$ near-lead; mean absolute error by
+$\sigma$-quintile is $0.52,0.70,0.69,0.69,0.96$, flat except in the top bin
+(\texttt{results/surrogate\_phase2}). We replaced the linear penalty with a
+\textbf{threshold} penalty engaging only above the top quintile.
+
+\paragraph{The reward was exploitable; found, fixed, verified.}
+\label{sec:hack}
+We ran best-of-N at $N{=}100$ across ten leads (\texttt{results/bestofn\_phase4}), the
+first arm, then scored five hand-built implausible decorations per lead. \textbf{Four of
+twenty beat their lead's sampled median, three of them Michael acceptors.} Reweighting
+cannot fix this: the surrogate read the conjugation as potency, SA correctly rated a
+vinyl ketone easy to make, QED tolerated it, so every component independently rated them
+acceptable and the geometric mean had no near-zero term to collapse. The fix is a second
+validity gate applied like the similarity floor. We adopted a targeted electrophile
+filter, closing the hole at a sixth of the collateral cost of the full Brenk catalog
+\citep{brenk2008lessons}; PAINS \citep{baell2010pains} alone does not catch it
+(Table~\ref{tab:fix}, \texttt{results/reward\_fix}).
+
+\begin{table}[t]
+\centering\small
+\caption{Reward hackability and candidate fixes, over the 1{,}000 best-of-N samples. The
+deciding cost is collateral: how much legitimate chemistry a gate rejects.}
+\label{tab:fix}
+\begin{tabular}{lrrr}
+\toprule
+Gate & Hacks beating median & Legitimate rejected & Leads rejected \\
+\midrule
+None (as specified) & 4 & 0.0\% & 0 \\
+PAINS & 4 & 2.4\% & 0 \\
+Brenk & \textbf{0} & 15.9\% & 1 \\
+\textbf{Targeted electrophiles} & 1 & \textbf{2.6\%} & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Why the curriculum should help, as a number.} With group size $G$ and gate
+pass probability $p$, a GRPO group is \emph{dead} --- every member fails, every advantage
+zero, no gradient --- with probability $(1-p)^G$. At the measured best-of-N pass rates
+and the published $G{=}8$, dead-group rates run from 0.0\% for the easiest lead
+($p{=}0.92$) to \textbf{36.0\%} for the hardest ($p{=}0.12$), averaging 8.6\% over ten
+leads (\texttt{results/bestofn\_phase4}). A fixed tight floor pays this for the whole
+run; a floor starting loose does not. This is a stronger case for the schedule than
+exploration alone, and it is checkable rather than asserted.
+
+\paragraph{Limitations.} (i) The surrogate is not reproducible: retraining with identical
+config and seeds moved test RMSE by up to 0.04 and flipped the sign of the near-lead
+calibration statistic, as Chemprop's CPU reductions are not deterministic under seeding;
+differences below $\sim$0.05 RMSE are run-to-run variation and we report a single run.
+(ii) The near-lead set is cliff-enriched by construction with $n{=}30$: conservative but
+low-powered. (iii) One lead, CHEMBL211514, is disqualified by the adopted gate for an
+$\alpha$-aminonitrile warhead; it is retained here, where the lead set is not
+load-bearing, with replacement from a 22-candidate backup pool pending before any arm
+trains. (iv) Reward weights remain the documented starting point $(3,1,1)$ rather than
+derived from observed component distributions, which is the intended procedure.
+
+\section*{References}
+References do not count toward the page limit.
+
+\renewcommand{\bibsection}{}
+\medskip
+{\small
+\bibliographystyle{plainnat}
+\bibliography{references}
+}
+
+\end{document}
