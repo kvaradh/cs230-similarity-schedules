@@ -65,7 +65,8 @@ and free for academic use. IC50 and Ki are kept as \textbf{separate endpoints}: 
 depends on assay conditions while Ki is closer to a thermodynamic constant, so pooling
 injects label noise. Curation in RDKit \citep{rdkit} strips salts, neutralizes charges,
 canonicalizes tautomers, deduplicates by InChIKey with median aggregation, and converts
-to pActivity. Censored records (relation $\neq$ ``='') are dropped, since they cannot
+to pActivity. The policy weights \citep{safegpt} are CC BY-NC 4.0, research use only,
+which this project is. Censored records (relation $\neq$ ``='') are dropped, since they cannot
 become a regression target without inventing information. Table~\ref{tab:data} gives the
 cascade.
 
@@ -260,6 +261,11 @@ $\alpha$-aminonitrile warhead; it is retained here, where the lead set is not
 load-bearing, with replacement from a 22-candidate backup pool pending before any arm
 trains. (iv) Reward weights remain the documented starting point $(3,1,1)$ rather than
 derived from observed component distributions, which is the intended procedure.
+(v) Five of the ten best-of-N floors are a $0.45$ fallback rather than calibrated from
+that lead's own distribution, so the quoted pass rates mix two conventions; the
+calibrated floors are the tighter of the two, making the dead-group rates above an
+\emph{under}-estimate. Best-of-N also predates the structural-alert gate, which rejects
+a further 2.6\% of samples.
 
 \section*{References}
 References do not count toward the page limit.
