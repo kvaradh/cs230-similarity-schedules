@@ -88,7 +88,9 @@ notebooks/        Exploration only. Nothing load-bearing.
 
 ## Current phase
 
-Phases 1 to 3 (data, surrogate, bindingness probe). See `docs/02-build-plan.md`.
+Phases 1 to 4 are done (data, surrogate, bindingness probe, reward + best-of-N).
+Remaining: the GRPO loop, the three arms, and oracle evaluation. See
+`docs/02-build-plan.md`.
 
 ## Do not
 
@@ -113,7 +115,25 @@ Phases 1 to 3 (data, surrogate, bindingness probe). See `docs/02-build-plan.md`.
 
 ## Status note (handover)
 
-`src/data/{fetch,curate,split}.py` were drafted outside this machine and have
-**never been executed**. They parse, nothing more. Treat them as a starting
-draft: read them, fix what is wrong, and verify against real ChEMBL output
-rather than trusting them. There is no `scripts/prepare_data.py` yet.
+Updated 2026-11-10. The data modules have been run against the live ChEMBL API and
+fixed; the earlier warning that they had never been executed no longer applies.
+
+What exists and works: `scripts/prepare_data.py`, `select_leads.py`,
+`train_surrogate.py`, `bindingness_probe.py`, `choose_cores.py`, `best_of_n.py`,
+`test_reward_fix.py`, `figure_phase3.py`, `combine_probe.py`, `emit_tables.py`.
+`src/reward/` and `src/policy/decompose.py` are implemented. `src/eval/` is still empty.
+
+Decisions now settled, with reasoning in the docs: the ten evaluation leads and
+individual holdout (open question 1), one core per lead in `configs/cores.yaml`
+(open question 2), and a quantile-matched rather than shared-numeric similarity floor
+(open question 3, and `docs/01` change 4).
+
+Three things a future session must not re-derive from scratch:
+
+- **The surrogate is not reproducible.** Identical config and seeds move test RMSE by up
+  to 0.04 and can flip the sign of the near-lead calibration statistic. Treat sub-0.05
+  RMSE differences as noise.
+- **The probe leaks memory across configurations** (about 6.8 GB after a few) on a 16 GB
+  machine. Run one process per lead.
+- **CHEMBL211514 is disqualified** by the adopted structural-alert gate and must be
+  replaced from `configs/evaluation_leads_backups.txt` before any arm trains.
