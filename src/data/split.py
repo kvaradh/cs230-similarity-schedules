@@ -33,10 +33,34 @@ def murcko_scaffold(smiles: str, include_chirality: bool = False) -> str | None:
 
 
 def scaffold_groups(smiles_list: list[str]) -> dict[str, list[int]]:
+    """Map Bemis-Murcko scaffold SMILES -> row indices.
+
+    Two cases need their own keys rather than being lumped together:
+    unparseable SMILES (no scaffold can be computed) and acyclic molecules, for
+    which RDKit returns the empty string. Lumping every acyclic compound into a
+    single '' group would hand them all to whichever split that group lands in
+    and distort the fractions. They share no scaffold, so they get one group
+    each.
+    """
     groups: dict[str, list[int]] = defaultdict(list)
+    n_acyclic = 0
+    n_unparsed = 0
     for idx, smi in enumerate(smiles_list):
         scaf = murcko_scaffold(smi)
-        groups[scaf if scaf is not None else f"__unparsed_{idx}"].append(idx)
+        if scaf is None:
+            key = f"__unparsed_{idx}"
+            n_unparsed += 1
+        elif scaf == "":
+            key = f"__acyclic_{idx}"
+            n_acyclic += 1
+        else:
+            key = scaf
+        groups[key].append(idx)
+    if n_acyclic or n_unparsed:
+        print(
+            f"  note: {n_acyclic} acyclic (no Murcko scaffold), "
+            f"{n_unparsed} unparseable; each treated as its own scaffold"
+        )
     return dict(groups)
 
 
@@ -73,22 +97,34 @@ def scaffold_split(
         counts[bucket] += len(idxs)
 
     out = df.copy()
-    out["scaffold"] = [murcko_scaffold(s) for s in out[smiles_col]]
+    # Reuse the grouping keys instead of recomputing, so the reported scaffold
+    # column and the groups the assignment was built from cannot disagree.
+    scaffold_of = [""] * n
+    for key, idxs in groups.items():
+        for i in idxs:
+            scaffold_of[i] = key
+    out["scaffold"] = scaffold_of
     out["split"] = assignment
 
     print(f"  scaffold groups: {len(groups)}")
     for b in ("train", "val", "test"):
         sub = out[out["split"] == b]
         print(
-            f"  {b:<6s} {len(sub):>6d} compounds  "
+            f"  {b:<6s} {len(sub):>6d} compounds ({len(sub) / n:5.1%})  "
             f"{sub['scaffold'].nunique():>5d} scaffolds"
         )
 
-    overlap = (
-        set(out.loc[out.split == "train", "scaffold"])
-        & set(out.loc[out.split == "test", "scaffold"])
-    )
-    assert not overlap, f"scaffold leakage between train and test: {len(overlap)}"
+    # Check every pair, not just train/test: a val set sharing scaffolds with
+    # train would make early stopping optimistic, which is how an over-confident
+    # surrogate gets shipped into the reward.
+    for a, b in (("train", "val"), ("train", "test"), ("val", "test")):
+        overlap = set(out.loc[out.split == a, "scaffold"]) & set(
+            out.loc[out.split == b, "scaffold"]
+        )
+        if overlap:
+            raise RuntimeError(
+                f"scaffold leakage between {a} and {b}: {len(overlap)} shared scaffolds"
+            )
 
     return out
 
