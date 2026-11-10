@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+import numpy as np
 import pandas as pd
 from rdkit import Chem, RDLogger
 from rdkit.Chem.Scaffolds import MurckoScaffold
@@ -145,4 +146,69 @@ def hold_out_leads(df: pd.DataFrame, lead_ids: list[str]) -> pd.DataFrame:
     missing = set(lead_ids) - set(out["molecule_chembl_id"])
     if missing:
         print(f"  WARNING: {len(missing)} requested lead ids not found: {sorted(missing)[:5]}")
+    return out
+
+
+def hold_out_near_leads(
+    df: pd.DataFrame,
+    lead_ids: list[str],
+    n_per_lead: int = 3,
+    smiles_col: str = "smiles",
+) -> pd.DataFrame:
+    """Hold out a few family analogs per lead as a 'near_lead' test set.
+
+    The scaffold-disjoint test split measures error on unfamiliar chemistry.
+    That is the right number to report for generalization, but it is the wrong
+    number for the reward: the policy operates in a lead's own series, where the
+    surrogate is interpolating within a family it has seen. Those two regimes
+    have to be measured separately, so a handful of analogs per lead are held
+    out alongside the leads themselves (docs/03 item 1).
+
+    Analogs are chosen to span the family's activity range rather than to be the
+    most reliable ones. A near-lead set clustered at one potency would not
+    characterize the reward surface the policy actually moves along.
+
+    This deliberately does NOT hold out the whole family: the holdout decision
+    is individual, so the remaining analogs stay in train and the surrogate is
+    expected to know the chemotype.
+    """
+    if not lead_ids or n_per_lead <= 0:
+        return df
+    out = df.copy()
+    if "scaffold" not in out.columns:
+        raise ValueError("hold_out_near_leads must run after scaffold_split")
+
+    chosen: list[str] = []
+    for lead in lead_ids:
+        row = out[out["molecule_chembl_id"] == lead]
+        if row.empty:
+            continue
+        scaffold = row.iloc[0]["scaffold"]
+        # Only compounds still available for training may be reassigned: never
+        # take from val or test, which would quietly shrink the held-out sets.
+        family = out[
+            (out["scaffold"] == scaffold)
+            & (out["molecule_chembl_id"] != lead)
+            & (out["split"] == "train")
+        ].sort_values(["p_activity", "molecule_chembl_id"])
+        if family.empty:
+            print(f"  note: {lead} has no train-split analogs to hold out")
+            continue
+        k = min(n_per_lead, len(family))
+        # Evenly spaced across the sorted activity range: lowest, middle(s),
+        # highest. Deterministic, and no seed is involved.
+        idx = np.linspace(0, len(family) - 1, k).round().astype(int)
+        chosen.extend(family.iloc[sorted(set(idx))]["molecule_chembl_id"].tolist())
+
+    mask = out["molecule_chembl_id"].isin(chosen)
+    out.loc[mask, "split"] = "near_lead"
+    n_leads_covered = sum(
+        1 for lead in lead_ids
+        if not out[(out.molecule_chembl_id == lead)].empty
+        and (out[(out.split == "near_lead")
+                 & (out.scaffold == out.loc[out.molecule_chembl_id == lead,
+                                            "scaffold"].iloc[0])].shape[0] > 0)
+    )
+    print(f"  held out {int(mask.sum())} near-lead analogs across "
+          f"{n_leads_covered} leads")
     return out

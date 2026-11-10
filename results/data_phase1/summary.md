@@ -9,10 +9,10 @@
 
 ## Final split sizes
 
-| endpoint | compounds | scaffolds | train | val | test | eval_lead | p_activity_min | p_activity_median | p_activity_max |
-|----------|-----------|-----------|-------|-----|------|-----------|----------------|-------------------|----------------|
-| IC50     | 2041      | 895       | 1622  | 204 | 205  | 10        | 3.46           | 6.63              | 9.52           |
-| Ki       | 585       | 277       | 468   | 58  | 58   | 1         | 4.7            | 6.3               | 10.05          |
+| endpoint | compounds | scaffolds | train | val | test | eval_lead | near_lead | p_activity_min | p_activity_median | p_activity_max |
+|----------|-----------|-----------|-------|-----|------|-----------|-----------|----------------|-------------------|----------------|
+| IC50     | 2041      | 895       | 1592  | 204 | 205  | 10        | 30        | 3.46           | 6.63              | 9.52           |
+| Ki       | 585       | 277       | 468   | 58  | 58   | 1         | 0         | 4.7            | 6.3               | 10.05          |
 
 ## Stage-by-stage curation counts
 
