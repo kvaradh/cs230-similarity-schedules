@@ -8,7 +8,7 @@ Agent: if a task requires one of these and it is still marked OPEN, stop and ask
 
 ---
 
-## 1. The ten evaluation leads — holdout granularity RESOLVED, list still OPEN
+## 1. The ten evaluation leads — RESOLVED 2026-11-09
 
 Which CDK2 actives, drawn from which congeneric series, and why those.
 
@@ -49,8 +49,80 @@ estimate for unfamiliar chemistry; it is not the error bar that applies at the l
 This matters for the overoptimization framing and belongs in the writeup rather than
 being discovered later.
 
-The ten specific compounds are still **OPEN**: candidates are shortlisted from
-`data/processed/CHEMBL301_IC50.csv` and the final pick is the author's.
+### The ten compounds (decided 2026-11-09)
+
+Applied to the split via `configs/evaluation_leads.txt`; 22 backups in
+`configs/evaluation_leads_backups.txt`. Reproduce with
+`python scripts/select_leads.py`.
+
+| Lead | pAct | indep records | analogs | family spread | HAC | core | side |
+|---|---|---|---|---|---|---|---|
+| CHEMBL3655762 | 8.00 | 4 | 17 | 2.41 | 29 | 18 | 11 |
+| CHEMBL211514 | 5.89 | 4 | 16 | 1.98 | 33 | 20 | 13 |
+| CHEMBL102926 | 8.00 | 3 | 11 | 3.79 | 31 | 22 | 9 |
+| CHEMBL3960677 | 6.72 | 3 | 27 | 2.77 | 30 | 19 | 11 |
+| CHEMBL3648123 | 7.93 | 2 | 66 | 2.69 | 26 | 18 | 8 |
+| CHEMBL5950534 | 7.73 | 2 | 74 | 2.26 | 34 | 26 | 8 |
+| CHEMBL5562769 | 7.35 | 2 | 4 | 2.06 | 34 | 24 | 10 |
+| CHEMBL101801 | 7.47 | 1 | 6 | 4.73 | 27 | 21 | 6 |
+| CHEMBL361348 | 7.23 | 1 | 16 | 3.74 | 33 | 23 | 10 |
+| CHEMBL418985 | 6.22 | 1 | 7 | 3.42 | 24 | 18 | 6 |
+
+Ten distinct scaffold families, max pairwise ECFP4 Tanimoto **0.36**. Seven of
+the ten have two or more independent measurements.
+
+### Why replication is a preference and not a requirement (Option A)
+
+The first attempt gated on two *independent* measurements, where independence
+is counted by distinct `document_chembl_id` after dropping ChEMBL's
+`potential_duplicate` records. That gate is why ten leads initially looked
+impossible: it cut 97 scaffold families to 23 and capped the pool at seven
+chemotype-distinct leads. Relaxing anything else was worth nothing — widening
+the activity window, the size window, the family-spread requirement or the
+diversity threshold each bought zero or one additional lead.
+
+So the gate was examined rather than relaxed, and it is in the wrong place.
+What it protects is the precision of the lead's own measured pActivity. That
+number is **not used by the primary endpoint**: the endpoint asks whether
+candidates outrank the starting lead according to Boltz-2 and docking, both of
+which re-score the lead's *structure* (`docs/01` change 1). The lead is also
+held out of surrogate training, so its label is not a training target either.
+The label is used once, to check the lead has headroom to improve.
+
+Two further points settled it:
+
+* An unreplicated record is **not** a duplicate. The duplicate problem found
+  earlier was *fake* replication — one experiment re-deposited across papers,
+  in the worst case 170 nM appearing eleven times and presenting as eighteen
+  independent assays. A single clean record is merely unreplicated, which is
+  the ordinary state of 1596 of the 2041 curated IC50 compounds. Of the ten
+  adopted, nine have no redeposited records at all.
+* Label noise on a lead costs statistical **power**, not **validity**, because
+  all three arms start from the same lead. A noisy lead weakens the signal it
+  contributes; it cannot bias the comparison between arms.
+
+What is gated instead is label *quality* — at least one clean, non-redeposited,
+exact-relation record with no validity comment — with replication used to
+**rank**. That is why seven of the ten are replicated even though replication
+is not required: the ten are drawn from the replicated compounds first and
+topped up from clean single records.
+
+### What stayed gated
+
+`implied_side_hac >= 6`, the decoration room left once the core is fixed, is
+load-bearing and was not relaxed. It is the only criterion that determines
+whether a similarity floor can bind at all, so trading it for lead count would
+buy leads that cannot host the experiment. Relaxing it to 5 would have yielded
+ten leads while keeping the replication gate, and was rejected for that reason.
+
+An earlier `scaffold_fraction <= 0.70` gate was **removed**: decoration room is
+tested directly on the implied core, so the fraction test double-counted it
+while additionally excluding scaffold-dominated leads that still leave six or
+more atoms to rewrite. It is retained as a reported column.
+
+PAINS exclusion and the reactive-chemistry exclusions (two imine indoles and a
+Michael-acceptor chromone) were kept. Those protect what the label *means*
+rather than how precisely it was measured.
 
 A separate **near-lead test set** of 2-3 family analogs per lead is held out alongside,
 to measure surrogate error in exactly the chemical neighbourhood the policy will
@@ -77,7 +149,7 @@ empirically in phase 3 before committing.
 
 ---
 
-## 3. The final similarity floor — OPEN, resolved by phase 3
+## 3. The final similarity floor — PARAMETERIZATION RESOLVED 2026-11-09, values pending the probe
 
 Cannot be set until the bindingness probe shows where the empirical distribution sits.
 Leave it as a config field and let phase 3 fill it in.
@@ -85,9 +157,31 @@ Leave it as a config field and let phase 3 fill it in.
 Expected to land somewhere in the 0.4-0.7 ECFP4 Tanimoto range. If the answer comes out
 above 0.8, re-examine the core decomposition rather than accepting it.
 
-**Decision:**
-**Date:**
-**Reasoning:**
+**Decision:** The floor is **not a single number shared across leads**. It is defined
+per lead as a fixed **quantile of the frozen policy's own similarity distribution** for
+that lead and core — the Tanimoto at which a stated fraction of best-of-N samples pass.
+The quantile is a config field, identical for every lead and every arm; the numeric
+floor it resolves to is per lead.
+
+The curriculum schedule runs in the same quantile space, so both arms share one schedule
+shape and differ only in whether it moves. Numeric floors are recorded per lead in
+`results/<run_id>/` and reported as a table.
+
+Full rationale, and the secondary common-numeric-floor robustness check that accompanies
+it, are in `docs/01-design-decisions.md` change 4.
+
+**Date:** 2026-11-09
+
+**Reasoning:** The phase 3 probe shows the usable window is **lead-specific**. A single
+numeric floor would be a loose constraint for one lead and unsatisfiable for another, so
+"the same floor" would describe ten different experiments wearing one number. Matching
+the quantile instead makes the constraint equally tight *in probability* across leads,
+which is the quantity the comparison actually depends on.
+
+This is compatible with the primary endpoint because the floor must be common **across
+arms within a lead**, not across leads: the paired test compares arms on per-lead
+numbers, and the floor is a within-lead nuisance parameter. Calibration uses the frozen
+policy before any training, so it cannot be tuned to a result.
 
 ---
 

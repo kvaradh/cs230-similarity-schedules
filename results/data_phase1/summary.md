@@ -5,14 +5,14 @@
 - seed: 0
 - raw dump: `data/raw/CHEMBL301_activities_raw.csv`
 - endpoints curated separately (never pooled): IC50, Ki
-- evaluation leads held out: 0
+- evaluation leads held out: 10
 
 ## Final split sizes
 
 | endpoint | compounds | scaffolds | train | val | test | eval_lead | p_activity_min | p_activity_median | p_activity_max |
 |----------|-----------|-----------|-------|-----|------|-----------|----------------|-------------------|----------------|
-| IC50     | 2041      | 895       | 1632  | 204 | 205  | 0         | 3.46           | 6.63              | 9.52           |
-| Ki       | 585       | 277       | 468   | 58  | 59   | 0         | 4.7            | 6.3               | 10.05          |
+| IC50     | 2041      | 895       | 1622  | 204 | 205  | 10        | 3.46           | 6.63              | 9.52           |
+| Ki       | 585       | 277       | 468   | 58  | 58   | 1         | 4.7            | 6.3               | 10.05          |
 
 ## Stage-by-stage curation counts
 

@@ -1,6 +1,6 @@
 # Design decisions and what changed since the proposal
 
-The proposal was submitted Oct 13 2026. A design review in early November changed three
+The proposal was submitted Oct 13 2026. A design review in early November changed four
 things. Each change is recorded here with its reasoning, because the CS230 milestone
 template requires stating what changed and why, and because a change made in response to
 a tested assumption is evidence of good practice rather than indecision.
@@ -71,6 +71,67 @@ monomer plus a small ligand is a short sequence and should fit, but we are at th
 **Verify Boltz-2 runs within 24GB on the actual CDK2 complex in week 1**, before the
 evaluation design depends on it. Fallback: rent an L40S (48GB) for the oracle passes
 only, which total a handful of hours across the whole project.
+
+## Change 4: the final floor is quantile-matched per lead, not one shared number
+
+**Was:** a single final similarity floor, common to every lead and every arm. The
+primary endpoint was phrased as "candidates satisfying the common final similarity
+floor."
+
+**Now:** the floor is a fixed **quantile** of the frozen policy's own similarity
+distribution for each lead and core — the ECFP4 Tanimoto at which a stated fraction of
+best-of-N samples pass. The quantile is one config value shared by every lead and every
+arm; the numeric floor it resolves to differs per lead.
+
+**Why.** The phase 3 bindingness probe shows the usable window is **lead-specific**
+rather than a property of the target. Across leads at their best core, the floors that
+neither admit nearly everything nor reject nearly everything spanned roughly 0.35 to
+0.55, and at least one lead had no usable floor at any core size.
+
+A single numeric floor therefore does not deliver the comparability it appears to. At
+0.45 the constraint would be trivially loose for one lead and unsatisfiable for another:
+some leads would be running an unconstrained optimization and others would receive zero
+reward on every sample, which is the GRPO signal-starvation failure described in
+`docs/00` section 6. Calling that "the same floor" would hide ten different experiments
+behind one number. Matching the quantile instead equalizes how tight the constraint is
+**in probability**, which is the quantity the arms' behaviour actually depends on.
+
+**Why this does not weaken the primary endpoint.** The floor appears in two distinct
+roles, and only one of them needs to be common:
+
+1. *Training constraint* — the gate inside the reward during GRPO. This is the
+   independent variable: fixed in one arm, rising in the other.
+2. *Evaluation filter* — which candidates are admitted to oracle scoring.
+
+For the comparison to be controlled, role 2 must be identical **across arms within a
+lead**. It need not be identical across leads, because the paired test compares arms on
+per-lead numbers (the fraction of candidates improved per lead), so the floor is a
+within-lead nuisance parameter that cancels in the pairing.
+
+Three properties keep this from becoming a free parameter:
+
+* **Arm-independent.** Calibration runs on the frozen policy before any training, so it
+  cannot be influenced by, or tuned to, an arm's outcome.
+* **Pre-registered.** The quantile is fixed in the config and the probe supplies the
+  quantile-to-Tanimoto mapping before the runs. Choosing a floor after seeing arm
+  results would be a different and illegitimate procedure.
+* **Fixed during the run.** The pass fraction at a fixed floor drifts as the policy
+  trains. That drift *is* the mechanism this project studies, so floors are fixed from
+  the frozen-model calibration and never recalibrated mid-run.
+
+**Secondary robustness check (report both).** The primary analysis uses quantile-matched
+floors. Alongside it, repeat the analysis with a **single common numeric floor** on the
+subset of leads for which that floor is usable, and report the two results together. If
+the conclusion holds under both, the parameterization did not manufacture it; if they
+disagree, that disagreement is a finding about how sensitive the effect is to constraint
+tightness and is reported as such rather than resolved by choosing the friendlier
+number. State the number of leads each analysis rests on, since the common-floor subset
+will be smaller and correspondingly less powered.
+
+**Consequence to act on.** A lead with no usable floor at any core size cannot host the
+experiment. Such leads are re-cored or replaced from the backup pool
+(`configs/evaluation_leads_backups.txt`) rather than carried with a floor that cannot
+bind, and the substitution is recorded.
 
 ## Novelty position (state this plainly, do not oversell)
 

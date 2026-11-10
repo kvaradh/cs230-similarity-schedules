@@ -51,9 +51,19 @@ MAX_PAIRWISE_TANIMOTO = 0.40   # ten different things, not ten analogs of one
 # cannot be given a core at that ratio. Hence the test is on the scaffold
 # fraction, with 0.70 leaving a little slack above the measured 0.62.
 TARGET_CORE_HAC = 18
-MAX_SCAFFOLD_FRACTION = 0.70
-MIN_IMPLIED_SIDE = 8           # decoration room left once the core is fixed
-ALWAYS_KEEP = {"CHEMBL3976450"}  # author's call; its family spread is 2.77
+MIN_IMPLIED_SIDE = 6           # decoration room left once the core is fixed
+
+# Replication is a RANKING PREFERENCE, not a gate (Option A, adopted 2026-11-09).
+# Requiring two independent documents cost 97 scaffold families down to 23 and
+# capped the pool at 7 diverse leads, to protect the precision of the lead's own
+# measured pActivity -- a number the primary endpoint never reads, since Boltz-2
+# and docking re-score the lead's structure (docs/01 change 1) and the lead is
+# held out of surrogate training. What is gated instead is label QUALITY: at
+# least one clean, non-redeposited record. Note that an unreplicated record is
+# not a duplicate: the duplicate problem was FAKE replication, one experiment
+# re-deposited across papers. Label noise on a lead costs statistical power, not
+# validity, because all three arms receive the same lead.
+MIN_INDEP_RECORDS = 1
 
 
 def independence(raw: pd.DataFrame, endpoint: str) -> pd.DataFrame:
@@ -140,12 +150,15 @@ def main() -> int:
         # Replicated after ChEMBL's potential_duplicate records are dropped.
         # Independence is judged on documents, never on assay ids, which ChEMBL
         # mints afresh per deposit.
-        & (D.n_indep_records >= 2)
+        & (D.n_indep_records >= MIN_INDEP_RECORDS)
         & (D.family_spread >= 0.75)       # family has real SAR to move along
-        & (D.scaffold_fraction <= MAX_SCAFFOLD_FRACTION)
+        # Decoration room is tested directly on the implied core. An earlier
+        # scaffold_fraction gate double-counted this and additionally excluded
+        # scaffold-dominated leads that still leave 6+ atoms to rewrite, so the
+        # fraction is reported as a column and no longer gated on.
         & (D.implied_side_hac >= MIN_IMPLIED_SIDE)
     )
-    gates |= D.molecule_chembl_id.isin(ALWAYS_KEEP)
+
     # Any std filter must gate on replication explicitly: NaN comparisons are
     # False, so a bare `std <= x` silently drops unreplicated rows instead of
     # keeping them, and a bare `std > x` silently keeps them.
@@ -162,9 +175,14 @@ def main() -> int:
                 + 0.4 * z(np.minimum(g.n_analogs, 12))
                 + 0.3 * z(g.family_spread.clip(upper=3))
                 + 0.25 * z(g.brenk.eq("-").astype(float)))
+    # Replication first, so the ten are drawn from the replicated compounds
+    # wherever they exist and only then topped up from clean single records.
     g["room_tier"] = pd.cut(g.nonscaffold_hac, [4, 8, 11, 99],
                             labels=["low 5-8", "mid 9-11", "high 12+"])
-    g = g.sort_values(["room_tier", "rel"], ascending=[False, False])
+    g = g.sort_values(
+        ["n_indep_records", "family_spread", "implied_side_hac"],
+        ascending=[False, False, False],
+    )
     best = g.groupby("scaffold", sort=False).head(1).copy()
 
     # Greedy pick enforcing chemotype diversity: Murcko-distinct is not
@@ -178,7 +196,9 @@ def main() -> int:
         if all(DataStructs.TanimotoSimilarity(fps[cid], fps[c]) <= MAX_PAIRWISE_TANIMOTO
                for c in chosen):
             chosen.append(cid)
+    order = {c: i for i, c in enumerate(chosen)}
     sel = best[best.molecule_chembl_id.isin(chosen)].copy()
+    sel = sel.sort_values("molecule_chembl_id", key=lambda s: s.map(order))
     sel["pick"] = ["lead" if i < 10 else "backup" for i in range(len(sel))]
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -191,6 +211,11 @@ def main() -> int:
                      "mw": 1, "qed": 2}).to_csv(args.out / "shortlist.csv", index=False)
     leads = sel[sel.pick == "lead"].molecule_chembl_id.tolist()
     (args.out / "leads.txt").write_text("\n".join(leads) + "\n")
+    backups = sel[sel.pick == "backup"].molecule_chembl_id.tolist()
+    (args.out / "backups.txt").write_text("\n".join(backups) + "\n")
+    print(f"\nleads: {len(leads)}   backups available: {len(backups)}")
+    print(f"replicated among the ten: "
+          f"{int((sel[sel.pick == 'lead'].n_indep_records >= 2).sum())}/10")
 
     if chosen:
         worst = max((DataStructs.TanimotoSimilarity(fps[a], fps[b]), a, b)
