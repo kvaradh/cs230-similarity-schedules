@@ -97,6 +97,8 @@ def main() -> int:
     ap.add_argument("--max-rounds", type=int, default=8)
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--skip-done", action="store_true",
+                    help="skip (lead, core) pairs already in probe_results.csv")
     args = ap.parse_args()
 
     import yaml
@@ -122,6 +124,13 @@ def main() -> int:
 
     gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
     rows, per_sample = [], []
+    done: set[tuple[str, str]] = set()
+    existing = out_dir / "probe_results.csv"
+    if args.skip_done and existing.exists():
+        prev = pd.read_csv(existing)
+        done = set(zip(prev.lead, prev.core_label))
+        rows.extend(prev.to_dict("records"))
+        print(f"resuming: {len(done)} configurations already done")
 
     for li, cid in enumerate(lead_ids, 1):
         lead_smi = D.loc[cid, "smiles"]
@@ -134,6 +143,9 @@ def main() -> int:
         for core in cores:
             if not decompose.verify(core, lead_smi):
                 print(f"   SKIP {core.label}: core is not a substructure of its lead")
+                continue
+            if (cid, core.label) in done:
+                print(f"   {core.label}: already done, skipping")
                 continue
             q = core_query(core.smiles)
             lead_dec_fp = decoration_fp(lead_mol, q, gen)
@@ -177,6 +189,13 @@ def main() -> int:
             for f in FLOORS:
                 rec[f"pass_{f:.2f}"] = round(float((a >= f).mean()), 4)
             rows.append(rec)
+            # Append after every configuration. A run is tens of minutes of
+            # sampling and an interrupted one previously lost everything,
+            # because results were written only at the end.
+            partial = out_dir / "probe_results.csv"
+            pd.DataFrame([rec]).to_csv(
+                partial, mode="a", header=not partial.exists(), index=False
+            )
             per_sample.append(pd.DataFrame({
                 "lead": cid, "core_label": core.label, "tanimoto": a}))
             print(f"   {core.label} core={core.core_hac:<3} APs={core.n_attachment_points} "
@@ -185,6 +204,8 @@ def main() -> int:
                   + f"  {elapsed:.0f}s", flush=True)
 
     res = pd.DataFrame(rows)
+    if res.empty:
+        raise SystemExit("no configurations produced results")
     res.to_csv(out_dir / "probe_results.csv", index=False)
     if per_sample:
         pd.concat(per_sample).to_csv(out_dir / "per_sample_tanimoto.csv", index=False)
