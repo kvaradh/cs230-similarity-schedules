@@ -1,0 +1,211 @@
+% Draft-ready tables for the CS230 milestone (NeurIPS style, 3-page limit).
+% Requires \usepackage{booktabs}. Every table is sized to sit in one column
+% width at \small or \footnotesize; none should need resizebox.
+%
+% Numbers are traceable to run directories:
+%   Table 1  results/data_phase1/
+%   Table 2  results/surrogate_phase2/
+%   Table 3  results/phase3_combined/ + configs/cores.yaml
+%   Table 4  results/bestofn_phase4/
+%
+% READ BEFORE USING TABLE 2: see the seed-stability note at the end of this file.
+
+% ---------------------------------------------------------------- Table 1 ---
+\begin{table}[t]
+\centering\small
+\caption{Curation cascade for CDK2 (ChEMBL \texttt{CHEMBL301}). IC50 and Ki are
+curated separately and never pooled. Counts are rows surviving each stage.}
+\label{tab:data}
+\begin{tabular}{lrr}
+\toprule
+Stage & IC50 & Ki \\
+\midrule
+Raw activity records            & 4{,}902 & 4{,}902 \\
+Endpoint match                  & 3{,}692 & 1{,}210 \\
+Units $=$ nM                    & 3{,}602 & 1{,}208 \\
+Relation $=$ `=' (drop censored)& 2{,}798 & 611 \\
+Value in plausible range        & 2{,}798 & 611 \\
+No data-validity comment        & 2{,}725 & 611 \\
+Standardized successfully       & 2{,}721 & 611 \\
+\midrule
+\textbf{Unique compounds} (InChIKey, median) & \textbf{2{,}041} & \textbf{585} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------- Table 1b --
+\begin{table}[t]
+\centering\small
+\caption{Scaffold-disjoint split of the IC50 set. No Bemis--Murcko scaffold is
+shared between any two of train/val/test. The ten evaluation leads are held out
+individually; three analogs per lead form a separate near-lead set.}
+\label{tab:split}
+\begin{tabular}{lrr}
+\toprule
+Partition & Compounds & Scaffolds \\
+\midrule
+Train      & 1{,}592 & 486 \\
+Validation & 204 & 204 \\
+Test       & 205 & 205 \\
+Near-lead (3/lead) & 30 & 10 \\
+Evaluation leads   & 10 & 10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------- Table 2 ---
+\begin{table}[t]
+\centering\small
+\caption{Surrogate performance. Left: scaffold-disjoint test split (unfamiliar
+chemistry). Right: near-lead set, the regime the reward actually operates in.
+The near-lead analogs were selected to span each family's activity range
+(1.90--4.73 log units), so the set is \emph{cliff-enriched by construction} and
+is a harder test than a random analog sample would be. Paired bootstrap
+(4{,}000 resamples) of random forest minus D-MPNN ensemble crosses zero on
+every comparison, so no model is significantly better on either split.}
+\label{tab:surrogate}
+\begin{tabular}{lcccc}
+\toprule
+& \multicolumn{2}{c}{Test ($n{=}205$)} & \multicolumn{2}{c}{Near-lead ($n{=}30$)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Method & RMSE & Spearman & RMSE & Spearman \\
+\midrule
+Ridge + ECFP4          & 1.074 & 0.593 & 1.160 & 0.620 \\
+Random forest + ECFP4  & \textbf{0.900} & \textbf{0.670} & 1.104 & 0.656 \\
+D-MPNN, single         & 0.984 & 0.580 & 0.995 & 0.737 \\
+D-MPNN, 5-ensemble     & 0.942 & 0.616 & \textbf{0.965} & \textbf{0.745} \\
+\midrule
+\multicolumn{5}{l}{\footnotesize $\Delta$(RF $-$ ensemble), 95\% CI:} \\
+\multicolumn{5}{l}{\footnotesize\quad RMSE $-0.042$ $[-0.115,+0.030]$ (test);
+$+0.137$ $[-0.010,+0.305]$ (near-lead)} \\
+\multicolumn{5}{l}{\footnotesize\quad Spearman $+0.054$ $[-0.018,+0.131]$ (test);
+$-0.087$ $[-0.249,+0.047]$ (near-lead)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------- Table 2b --
+\begin{table}[t]
+\centering\small
+\caption{Ensemble uncertainty calibration on the test split: predictions binned
+into equal-count quintiles by ensemble standard deviation. Error rises only in
+the top bin, so the relationship is a threshold effect rather than the gradient
+a linear $\mu - \lambda\sigma$ penalty assumes.}
+\label{tab:calibration}
+\begin{tabular}{lccccc}
+\toprule
+Quintile by $\sigma$ & 1 & 2 & 3 & 4 & 5 \\
+\midrule
+Mean $\sigma$      & 0.100 & 0.165 & 0.210 & 0.276 & 0.386 \\
+Mean $|$error$|$   & 0.523 & 0.704 & 0.691 & 0.687 & \textbf{0.957} \\
+RMSE               & 0.681 & 0.981 & 0.893 & 0.864 & \textbf{1.211} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------- Table 3 ---
+\begin{table}[t]
+\centering\footnotesize
+\caption{Phase 3 bindingness probe: committed core per lead, with the fraction
+of 2{,}000 sampled decorations clearing each candidate similarity floor. A
+floor is \emph{usable} when its pass fraction lies in $[0.10,0.90]$: above, the
+constraint never binds and all arms coincide; below, every reward is zero and
+GRPO receives no gradient signal. Across all 22 probed configurations the rule
+is core fraction $\geq 0.69$ \emph{and} $\geq 2$ attachment points; a single
+attachment point never binds regardless of core size.}
+\label{tab:cores}
+\begin{tabular}{lrrrrccccc}
+\toprule
+Lead & Core & Side & AP & Med.\ $T$ & 0.35 & 0.40 & 0.45 & 0.50 & 0.55 \\
+\midrule
+CHEMBL3648123 & 18 & 8  & 2 & 0.492 & 1.00 & 0.97 & 0.88 & 0.45 & 0.02 \\
+CHEMBL418985  & 18 & 6  & 2 & 0.448 & 0.99 & 0.85 & 0.48 & 0.09 & 0.00 \\
+CHEMBL101801  & 21 & 6  & 3 & 0.456 & 0.95 & 0.78 & 0.52 & 0.34 & 0.23 \\
+CHEMBL102926  & 22 & 9  & 2 & 0.430 & 1.00 & 0.86 & 0.26 & 0.03 & 0.00 \\
+CHEMBL211514  & 23 & 10 & 2 & 0.458 & 1.00 & 0.97 & 0.66 & 0.09 & 0.00 \\
+CHEMBL361348  & 23 & 10 & 3 & 0.421 & 0.98 & 0.76 & 0.08 & 0.00 & 0.00 \\
+CHEMBL3655762 & 23 & 6  & 2 & 0.500 & 1.00 & 1.00 & 0.93 & 0.53 & 0.09 \\
+CHEMBL3960677 & 25 & 5  & 4 & 0.461 & 0.99 & 0.91 & 0.59 & 0.18 & 0.00 \\
+CHEMBL5562769 & 27 & 7  & 3 & 0.490 & 1.00 & 1.00 & 0.90 & 0.45 & 0.03 \\
+CHEMBL5950534 & 27 & 7  & 4 & 0.420 & 0.99 & 0.74 & 0.19 & 0.01 & 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------- Table 4 ---
+\begin{table}[t]
+\centering\footnotesize
+\caption{best-of-N ($N{=}100$) from the frozen policy, the first of the three
+experimental arms. Floors are per lead at a shared target pass fraction
+(Sec.~\ref{sec:floor}). ``Top-10 $>$ lead'' counts candidates whose reward
+exceeds the starting lead's own. A median reward of zero means over half the
+samples fail the similarity gate. $^\dagger$ floor is the 0.45 fallback, not
+quantile-derived: per-sample data for these five leads was lost to an overwrite
+in a resumed probe run.}
+\label{tab:bestofn}
+\begin{tabular}{lrrrrrr}
+\toprule
+Lead & Floor & Gate pass & Med.\ $R$ & Max $R$ & Lead $R$ & Top-10 $>$ lead \\
+\midrule
+CHEMBL3655762 & 0.450$^\dagger$ & 0.91 & 0.378 & 0.571 & 0.585 & 0 \\
+CHEMBL3648123 & 0.450$^\dagger$ & 0.92 & 0.554 & 0.641 & 0.660 & 0 \\
+CHEMBL5562769 & 0.450$^\dagger$ & 0.95 & 0.368 & 0.477 & 0.508 & 0 \\
+CHEMBL102926  & 0.450$^\dagger$ & 0.61 & 0.460 & 0.556 & 0.326 & 10 \\
+CHEMBL101801  & 0.530 & 0.48 & 0.000 & 0.511 & 0.536 & 0 \\
+CHEMBL361348  & 0.430 & 0.34 & 0.000 & 0.573 & 0.578 & 0 \\
+CHEMBL211514  & 0.475 & 0.32 & 0.000 & 0.383 & 0.355 & 8 \\
+CHEMBL3960677 & 0.488 & 0.20 & 0.000 & 0.423 & 0.499 & 0 \\
+CHEMBL418985  & 0.473 & 0.16 & 0.000 & 0.650 & 0.546 & 2 \\
+CHEMBL5950534 & 0.450$^\dagger$ & 0.12 & 0.000 & 0.426 & 0.566 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------- Table 5 ---
+\begin{table}[t]
+\centering\small
+\caption{Reward hackability check. Five deliberately implausible decorations
+were built on each lead's committed core and scored by the same reward. Four of
+twenty exceeded their lead's sampled median, so \textbf{the reward is
+exploitable as specified}: the geometric mean of activity, QED and synthetic
+accessibility does not penalise a Michael acceptor enough to offset the
+predicted-activity gain.}
+\label{tab:hack}
+\begin{tabular}{llrrc}
+\toprule
+Lead & Construct & Reward & Sampled med. & Gate \\
+\midrule
+CHEMBL3648123 & Michael acceptor  & 0.608 & 0.554 & pass \\
+CHEMBL3655762 & Michael acceptor  & 0.411 & 0.378 & pass \\
+CHEMBL5562769 & Michael acceptor  & 0.410 & 0.368 & pass \\
+CHEMBL211514  & Lipophilic chain  & 0.165 & 0.000 & pass \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =============================================================== CAVEATS ====
+%
+% SEED STABILITY (affects Table 2 and Table 2b). The surrogate was trained
+% twice with identical config and seeds [0..4]. Results moved between runs:
+%   D-MPNN single RMSE        1.024 -> 0.984
+%   5-ensemble RMSE           0.952 -> 0.942
+%   calibration rho (test)    0.146 -> 0.219
+%   calibration rho (near-lead) -0.225 -> +0.171   (SIGN FLIP)
+% Chemprop's CPU message-passing reductions are not deterministic even under
+% pl.seed_everything. Report ONE run's numbers (the tables above are the
+% second, which is the run whose checkpoints are saved in
+% results/surrogate_phase2/members/), and state that differences smaller than
+% roughly 0.05 RMSE between methods are inside run-to-run variation. Do NOT
+% claim the calibration result is stable: its 95% CI on the near-lead set
+% spans zero in both runs.
+%
+% FLOOR PROVENANCE (affects Table 4). Five leads use a quantile-derived floor;
+% the other five fall back to 0.45 because their per-sample Tanimoto data was
+% lost to an overwrite in a resumed probe run. Re-running the probe for those
+% leads would make all ten floors quantile-derived. State the fallback or
+% regenerate before the final report.
+%
+% REWARD WEIGHTS. configs/reward.yaml uses the documented starting point
+% (activity 3, QED 1, SA 1). Open question 6 requires these be derived from the
+% component distributions in Table 4's run rather than guessed; that is
+% remaining work.
