@@ -37,9 +37,16 @@ The policy generates, the surrogate scores, the policy updates. The surrogate is
 updated by the policy, which is what prevents the two from collapsing into mutual
 agreement.
 
-**Reward:** uncertainty-penalized predicted activity (`mean - λ·std` across the
-ensemble), QED, and synthetic accessibility, each mapped to [0,1] and combined as a
-weighted geometric mean, gated by a hard Tanimoto floor to the starting lead.
+**Reward:** uncertainty-penalized predicted activity, QED, and synthetic accessibility,
+each mapped to [0,1] and combined as a weighted geometric mean, gated by a hard Tanimoto
+floor to the starting lead and by a structural-alert filter.
+
+Two parts of that changed in response to measurements rather than by design. The
+uncertainty term was `mean - λ·std`; calibration showed ensemble disagreement barely
+predicts error, so it is now a flat penalty above a measured threshold. The alert gate
+was added after the hackability check found the reward preferring Michael acceptors to
+its own sampled median. Both are recorded in
+[`docs/01-design-decisions.md`](docs/01-design-decisions.md).
 
 ## Evaluation
 
@@ -48,9 +55,14 @@ it and may have learned its errors rather than real chemistry. Final judgment co
 scorers held out of training entirely: Boltz-2 and physics-based docking.
 
 The primary endpoint is **agreement-conditioned rank improvement**: among candidates
-satisfying the common final floor, the fraction per lead ranked better than the starting
-lead by two mechanistically different independent scorers, with paired tests across leads
-and bootstrap confidence intervals.
+satisfying the final floor, the fraction per lead ranked better than the starting lead by
+two mechanistically different independent scorers, with paired tests across leads and
+bootstrap confidence intervals.
+
+The floor is **not one shared number**. The bindingness probe found the usable window to
+be lead-specific, so it is defined as a fixed quantile of the frozen policy's own
+similarity distribution: the quantile is common across leads and arms, the numeric value
+is not. A single common numeric floor is retained as a secondary robustness check.
 
 Raw docking-score deltas are deliberately *not* the primary metric. Docking is poor at
 rank-ordering within a congeneric series, which is exactly what a tight similarity floor
@@ -72,13 +84,27 @@ identical between the two GRPO arms.
 
 ## Results
 
-_In progress._
+_GRPO not yet run; the three arms are remaining work._ What has been measured:
+
+- **Dataset.** 4,902 raw ChEMBL records to 2,041 unique IC50 compounds, scaffold-disjoint
+  1,592 / 204 / 205, plus 30 near-lead analogs and 10 evaluation leads held out.
+- **Surrogate.** 5-member D-MPNN ensemble, test RMSE 0.942 / Spearman 0.616. ECFP4
+  baselines are competitive: a paired bootstrap of random forest against the ensemble
+  crosses zero on every comparison, so neither is significantly better.
+- **Bindingness probe (the assumption test).** 22 core configurations, 2,000 samples
+  each. 5 of 22 put *every* sample below the floor, which would leave GRPO with no
+  gradient at all; 3 of 22 never bind. A usable core needs fraction >= 0.69 and >= 2
+  attachment points.
+- **Reward hackability.** 4 of 20 hand-built implausible molecules beat their lead's
+  sampled median, 3 of them Michael acceptors. Fixed with a targeted electrophile gate
+  at 2.6% collateral, against 15.9% for the full Brenk catalog.
+- **best-of-N.** Run at N=100 over ten leads, the first of the three arms.
 
 ## Repository layout
 
 ```
 configs/          YAML run configs. All parameters live here.
-data/raw/         Downloaded ChEMBL / BindingDB dumps (gitignored).
+data/raw/         Downloaded ChEMBL dumps (gitignored).
 data/processed/   Curated, split datasets (gitignored).
 src/data/         Curation, standardization, scaffold splitting.
 src/surrogate/    D-MPNN training and inference.
@@ -95,8 +121,12 @@ docs/             Project context and design reasoning.
 ```bash
 pip install -r requirements.txt
 
-python scripts/prepare_data.py   --config configs/data.yaml
-python scripts/train_surrogate.py --config configs/surrogate.yaml
+python scripts/prepare_data.py     --config configs/data.yaml
+python scripts/select_leads.py                                  # lead shortlist
+python scripts/train_surrogate.py  --config configs/surrogate.yaml
+python scripts/bindingness_probe.py --leads configs/evaluation_leads.txt
+python scripts/choose_cores.py results/probe_phase3             # commit cores
+python scripts/best_of_n.py --n 100                             # arm 1
 ```
 
 Every run writes to `results/<run_id>/` together with a copy of its config. Seeds are
@@ -115,8 +145,10 @@ config fields and are fixed.
 ## Data
 
 CDK2 bioactivity from [ChEMBL](https://www.ebi.ac.uk/chembl/) (target `CHEMBL301`,
-CC BY-SA 3.0) and [BindingDB](https://www.bindingdb.org/) (CC BY 3.0). IC50 and Ki are
-kept as separate endpoints rather than pooled. Splits are Bemis-Murcko scaffold-disjoint,
+CC BY-SA 3.0). BindingDB was in the original plan but is **not** used: ChEMBL alone
+supplied 2,041 curated IC50 compounds, and adding a second source would have meant
+reconciling two curation conventions for no clear gain. IC50 and Ki are kept as separate
+endpoints rather than pooled. Splits are Bemis-Murcko scaffold-disjoint,
 so reported error measures generalization to unfamiliar chemistry.
 
 ## Built on

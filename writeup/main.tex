@@ -17,10 +17,10 @@
 
 \title{Similarity Schedules for Reinforcement-Learning Lead Optimization}
 
-% TODO: replace with your name and SUNet ID before submitting.
+% TODO: replace SUNET_ID below with your actual SUNet ID before submitting.
 \author{%
-  Your Name \\
-  \texttt{sunetid@stanford.edu} \\
+  Kavin Varadharajulu \\
+  \texttt{SUNET_ID@stanford.edu} \\
 }
 
 \begin{document}
@@ -66,8 +66,8 @@ Section~\ref{sec:results}.
 
 \section{Dataset}
 
-CDK2 bioactivities from ChEMBL target \texttt{CHEMBL301} \citep{mendez2019chembl}, public
-and free for academic use. IC50 and Ki are kept as \textbf{separate endpoints}: IC50
+CDK2 bioactivities from ChEMBL target \texttt{CHEMBL301} \citep{mendez2019chembl},
+released under CC BY-SA 3.0. IC50 and Ki are kept as \textbf{separate endpoints}: IC50
 depends on assay conditions while Ki is closer to a thermodynamic constant, so pooling
 injects label noise. Curation in RDKit \citep{rdkit} strips salts, neutralizes charges,
 canonicalizes tautomers, deduplicates by InChIKey with median aggregation, and converts
