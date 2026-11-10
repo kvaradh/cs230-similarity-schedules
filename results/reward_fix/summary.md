@@ -6,11 +6,11 @@ A fix has to be cheap as well as effective, so the deciding numbers are how much
 
 | variant        |   hacks_beating_median |   samples_rejected |   samples_total |   pct_legit_rejected |   leads_rejected |   median_reward_before |   median_reward_after |
 |:---------------|-----------------------:|-------------------:|----------------:|---------------------:|-----------------:|-----------------------:|----------------------:|
-| none           |                      4 |                  0 |            1000 |                  0   |                0 |                  0.176 |                0.176  |
-| pains          |                      4 |                 24 |            1000 |                  2.4 |                0 |                  0.176 |                0.176  |
-| brenk          |                      0 |                159 |            1000 |                 15.9 |                1 |                  0.176 |                0.1746 |
-| pains+brenk    |                      0 |                172 |            1000 |                 17.2 |                1 |                  0.176 |                0.1746 |
-| reactive       |                      1 |                 20 |            1000 |                  2   |                0 |                  0.176 |                0.175  |
-| pains+reactive |                      1 |                 43 |            1000 |                  4.3 |                0 |                  0.176 |                0.175  |
+| none           |                      4 |                  0 |            1000 |                  0   |                0 |                  0.176 |                 0.046 |
+| pains          |                      4 |                 24 |            1000 |                  2.4 |                0 |                  0.176 |                 0.046 |
+| brenk          |                      0 |                159 |            1000 |                 15.9 |                1 |                  0.176 |                 0.046 |
+| pains+brenk    |                      0 |                172 |            1000 |                 17.2 |                1 |                  0.176 |                 0.046 |
+| reactive       |                      3 |                 26 |            1000 |                  2.6 |                1 |                  0.176 |                 0.046 |
+| pains+reactive |                      3 |                 49 |            1000 |                  4.9 |                1 |                  0.176 |                 0.046 |
 
 **No variant both kills every hack and spares every lead.**
