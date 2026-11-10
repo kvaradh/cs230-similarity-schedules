@@ -110,3 +110,10 @@ Phases 1 to 3 (data, surrogate, bindingness probe). See `docs/02-build-plan.md`.
 - Changing the target, the molecular representation, or either model choice
 - Adding dependencies not in `requirements.txt`
 - Any design change not already written down in `docs/`
+
+## Status note (handover)
+
+`src/data/{fetch,curate,split}.py` were drafted outside this machine and have
+**never been executed**. They parse, nothing more. Treat them as a starting
+draft: read them, fix what is wrong, and verify against real ChEMBL output
+rather than trusting them. There is no `scripts/prepare_data.py` yet.
