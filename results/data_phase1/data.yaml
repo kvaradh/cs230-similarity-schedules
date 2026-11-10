@@ -26,5 +26,9 @@ split:
 
 evaluation_leads:
   n: 10
-  source: null              # OPEN - see docs/03-open-questions.md
+  source: configs/evaluation_leads.txt   # RESOLVED 2026-11-09, see docs/03
+  backups: configs/evaluation_leads_backups.txt
   held_out_from_surrogate: true
+  # Held out INDIVIDUALLY, not by scaffold family: the lead row is excluded
+  # from surrogate training while its analogs stay in. See docs/03 item 1.
+  holdout_granularity: individual
