@@ -106,6 +106,19 @@ _REACTIVE_SMARTS = {
     "aldehyde": "[CX3H1](=O)[#6]",
     "isocyanate": "[NX2]=[CX2]=[OX1]",
     "aziridine": "[NX3r3]1[#6r3][#6r3]1",
+    # Added after the omission was challenged. Brenk flags CHEMBL211514 under
+    # the label "cyanamide", but the group is actually an alpha-aminonitrile:
+    # N-CH2-C#N, not N-C#N. Adding a literal cyanamide SMARTS would not have
+    # matched it, so the lead would have survived a filter supposedly extended
+    # to cover it. Both classes are listed; both are genuine reversible
+    # covalent warheads (the alpha-aminonitrile is the warhead in the DPP-4
+    # inhibitor series).
+    #
+    # Deliberately NOT a general nitrile match: aryl nitriles are common and
+    # benign, and matching [CX2]#[NX1] would flag 9.7% of sampled molecules and
+    # reject a second lead, CHEMBL5562769, for a perfectly ordinary nitrile.
+    "cyanamide": "[NX3][CX2]#[NX1]",
+    "alpha_aminonitrile": "[NX3][CX4][CX2]#[NX1]",
 }
 _REACTIVE_COMPILED = None
 

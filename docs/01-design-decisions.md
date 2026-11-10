@@ -133,6 +133,96 @@ experiment. Such leads are re-cored or replaced from the backup pool
 (`configs/evaluation_leads_backups.txt`) rather than carried with a floor that cannot
 bind, and the substitution is recorded.
 
+## Change 5: a structural-alert validity gate, and what it disqualifies
+
+**Was:** four reward components combined as a weighted geometric mean, gated only
+by the similarity floor.
+
+**Now:** a second validity gate on structural alerts, applied exactly like the
+similarity floor. A flagged molecule scores zero. This is a gate, not a fifth weighted
+component: there is nothing here the policy can trade off against predicted activity,
+so the four-component limit in CLAUDE.md stands.
+
+**Why.** The phase 4 hackability check found the reward preferring hand-built Michael
+acceptors to its own sampled median on three of ten leads. Reweighting cannot fix that.
+Each weighted component independently rated those molecules acceptable -- the surrogate
+read the extended conjugation as potency, SA correctly called a vinyl ketone easy to
+make, QED tolerated it -- so the geometric mean had no near-zero term to collapse and no
+weight vector would have rejected them.
+
+Measured over the 1000 best-of-N samples:
+
+| Gate | Hacks beating median | Legit. rejected | Leads rejected |
+|---|---|---|---|
+| none | 4 | 0.0% | 0 |
+| PAINS | 4 | 2.4% | 0 |
+| Brenk | 0 | 15.9% | 1 |
+| PAINS + Brenk | 0 | 17.2% | 1 |
+| **targeted electrophiles** | 1 | **2.6%** | 1 |
+
+Full Brenk closes the hole but costs six times the collateral, because it also flags
+what is merely unfashionable (long chains, nitro groups) rather than reactive. The
+adopted set targets covalent-warhead chemistry directly: Michael acceptor, acyl halide,
+alkyl halide, epoxide, aldehyde, isocyanate, aziridine, cyanamide, alpha-aminonitrile.
+
+**On how this filter was built, stated plainly.** The SMARTS set was written *after*
+seeing that Brenk rejected CHEMBL211514, and its first version omitted that lead's
+warhead. A filter designed after learning which lead a stricter filter rejects, omitting
+that lead's group, invites exactly the suspicion it would have to defuse. The omission
+was chemically arbitrary -- the set already contained epoxide and aziridine -- so the
+class was added rather than justified.
+
+Adding it required getting the chemistry right rather than the label. Brenk reports the
+hit as "cyanamide", but the group in CHEMBL211514 is N-CH2-C#N, an **alpha-aminonitrile**,
+not N-C#N. A literal cyanamide SMARTS does not match it, so a filter extended on the
+strength of Brenk's label alone would have left the lead standing. Both classes are
+included; a general nitrile match is deliberately excluded, since aryl nitriles are
+common and benign and matching them would flag 9.7% of samples and reject a second
+lead for an ordinary nitrile.
+
+**Consequence: CHEMBL211514 is disqualified.** It cannot clear its own reward, so it
+cannot host the experiment. It is retained for the milestone, where the lead set is not
+load-bearing, and its replacement from `configs/evaluation_leads_backups.txt` is
+**pending**. The deadline is firm: a swap is nearly free until phase 4+ training runs
+begin, because those key to the lead set. After that it is not.
+
+**Residual limitation.** One construct still beats its lead's median, a lipophilic chain
+scoring 0.165 against a median of 0.000. That comparison is degenerate: at a floor
+calibrated to 25% pass, over half of each lead's samples fail the gate, so any non-zero
+reward beats the median. The criterion in `docs/02` should be restated against
+gate-passing samples before it is used again.
+
+## Why the curriculum is needed, as a number
+
+`docs/00` section 6 argues that a tight similarity floor starves GRPO of signal: if every
+member of a group fails the gate, every reward is zero, every advantage within the group
+is zero, and the update teaches nothing. The phase 3 and phase 4 measurements turn that
+argument into a quantity.
+
+For group size `G` and gate pass probability `p`, a group is dead with probability
+`(1 - p)^G`:
+
+| pass rate `p` | G=4 | G=8 | G=16 |
+|---|---|---|---|
+| 0.90 | 0.0% | 0.0% | 0.0% |
+| 0.50 | 6.2% | 0.4% | 0.0% |
+| 0.25 | 31.6% | 10.0% | 1.0% |
+| 0.16 | 49.8% | 24.8% | 6.1% |
+| 0.10 | 65.6% | 43.0% | 18.5% |
+| 0.05 | 81.5% | 66.3% | 44.0% |
+
+At the measured best-of-N pass rates, at the published group size of 8, dead-group rates
+run from 0.0% (CHEMBL3648123, p=0.92) to **36.0%** (CHEMBL5950534, p=0.12), averaging
+8.6% across the ten leads. So at a floor tight enough to bind, more than a third of
+updates would carry no gradient at all for the hardest lead.
+
+This is the quantitative case for the curriculum, and it is stronger than the
+exploration argument. A floor that starts loose keeps `p` high and groups alive while the
+policy learns what the reward responds to; tightening later works because by then the
+policy produces molecules that pass anyway. The fixed-floor arm pays the dead-group tax
+for the whole run. Reporting this table alongside the arms' results makes the mechanism
+checkable rather than asserted.
+
 ## Novelty position (state this plainly, do not oversell)
 
 Guo et al. (2022, Nature Machine Intelligence) already used a Tanimoto similarity
