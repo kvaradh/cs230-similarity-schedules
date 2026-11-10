@@ -190,10 +190,22 @@ def curate(
             n_measurements=("p_activity", "size"),
             p_activity_std=("p_activity", "std"),
             n_assays=("assay_chembl_id", "nunique"),
+            # Replicates from one paper are not independent evidence. n_documents
+            # distinguishes "measured three times by three groups" from "one
+            # experiment deposited three times", and n_potential_duplicate
+            # carries ChEMBL's own flag for the latter.
+            n_documents=("document_chembl_id", "nunique"),
+            n_potential_duplicate=("potential_duplicate", "sum"),
         )
         .reset_index()
     )
-    grouped["p_activity_std"] = grouped["p_activity_std"].fillna(0.0)
+    # p_activity_std stays NaN where n_measurements == 1. It previously filled
+    # 0.0, which made a single unreplicated record look like perfect agreement
+    # and let singletons pass any std-based reliability filter. NaN is the
+    # honest value: the spread is undefined, not zero. Any std filter must
+    # therefore require n_measurements >= 2 explicitly rather than relying on
+    # the comparison, since NaN comparisons are False and would silently drop
+    # or keep rows depending on the direction of the test.
     grouped["endpoint"] = endpoint
     counts.record("unique compounds (median aggregated)", len(grouped))
 
