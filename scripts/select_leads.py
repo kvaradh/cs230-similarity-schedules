@@ -24,6 +24,7 @@ import pandas as pd
 import yaml
 from rdkit import Chem, DataStructs, RDLogger
 from rdkit.Chem import Descriptors, FilterCatalog, QED, rdFingerprintGenerator
+from rdkit.Chem.Scaffolds import MurckoScaffold
 
 RDLogger.DisableLog("rdApp.*")
 REPO = Path(__file__).resolve().parents[1]
@@ -36,6 +37,23 @@ REACTIVE_SCAFFOLDS = {
     "C(=Nc1ccccc1)c1c[nH]c2ccc3ncsc3c12",
 }
 MAX_PAIRWISE_TANIMOTO = 0.40   # ten different things, not ten analogs of one
+
+# Core-feasibility bar, derived from the phase 3 core-size probe rather than
+# guessed. On CHEMBL3655762 (29 heavy atoms) an 18-atom core with 2 attachment
+# points put median ECFP4 Tanimoto at 0.45 with 11% below a 0.40 floor -- the
+# regime where the floor actually binds. An 8-atom core put 100% below 0.40
+# (every reward zero, no GRPO signal); a 22-atom core put 0% below 0.50 (the
+# floor never binds and all three arms coincide).
+#
+# What controls that is the core's FRACTION of the molecule, not 18 atoms as an
+# absolute: 18/29 = 0.62 is the usable ratio. A core must contain the whole
+# Murcko ring system, so a lead whose scaffold already occupies most of it
+# cannot be given a core at that ratio. Hence the test is on the scaffold
+# fraction, with 0.70 leaving a little slack above the measured 0.62.
+TARGET_CORE_HAC = 18
+MAX_SCAFFOLD_FRACTION = 0.70
+MIN_IMPLIED_SIDE = 8           # decoration room left once the core is fixed
+ALWAYS_KEEP = {"CHEMBL3976450"}  # author's call; its family spread is 2.77
 
 
 def independence(raw: pd.DataFrame, endpoint: str) -> pd.DataFrame:
@@ -87,6 +105,14 @@ def main() -> int:
                  if Chem.MolFromSmiles(r.scaffold) else 0)
         for r in D.itertuples()
     ]
+    # The core must contain the whole ring system, so the Murcko scaffold is the
+    # floor on core size. implied_core is the smallest core at or above the
+    # target that still contains it; implied_side is what the policy can rewrite.
+    D["scaffold_hac"] = D.smiles.map(
+        lambda s: MurckoScaffold.GetScaffoldForMol(mols[s]).GetNumHeavyAtoms())
+    D["scaffold_fraction"] = (D.scaffold_hac / D.hac).round(3)
+    D["implied_core_hac"] = np.maximum(D.scaffold_hac, TARGET_CORE_HAC)
+    D["implied_side_hac"] = D.hac - D.implied_core_hac
 
     def catalog(which):
         p = FilterCatalog.FilterCatalogParams(); p.AddCatalog(which)
@@ -111,10 +137,15 @@ def main() -> int:
         & (D.nonscaffold_hac >= 5)
         & (D.pains == "-")
         & (~D.scaffold.isin(REACTIVE_SCAFFOLDS))
-        & (D.n_indep_records >= 2)        # replicated after duplicates removed
-        & (D.n_indep_docs >= 2)           # by at least two separate papers
-        & (D.family_spread >= 0.75)       # family has real SAR
+        # Replicated after ChEMBL's potential_duplicate records are dropped.
+        # Independence is judged on documents, never on assay ids, which ChEMBL
+        # mints afresh per deposit.
+        & (D.n_indep_records >= 2)
+        & (D.family_spread >= 0.75)       # family has real SAR to move along
+        & (D.scaffold_fraction <= MAX_SCAFFOLD_FRACTION)
+        & (D.implied_side_hac >= MIN_IMPLIED_SIDE)
     )
+    gates |= D.molecule_chembl_id.isin(ALWAYS_KEEP)
     # Any std filter must gate on replication explicitly: NaN comparisons are
     # False, so a bare `std <= x` silently drops unreplicated rows instead of
     # keeping them, and a bare `std > x` silently keeps them.
@@ -153,7 +184,9 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     cols = ["pick", "molecule_chembl_id", "p_activity", "n_indep_records", "n_indep_docs",
             "p_indep_std", "n_dropped_as_duplicate", "n_analogs", "family_spread",
-            "nonscaffold_hac", "room_tier", "hac", "mw", "qed", "brenk", "scaffold", "smiles"]
+            "hac", "scaffold_hac", "scaffold_fraction", "implied_core_hac",
+            "implied_side_hac", "nonscaffold_hac", "room_tier", "mw", "qed",
+            "brenk", "scaffold", "smiles"]
     sel[cols].round({"p_activity": 2, "p_indep_std": 3, "family_spread": 2,
                      "mw": 1, "qed": 2}).to_csv(args.out / "shortlist.csv", index=False)
     leads = sel[sel.pick == "lead"].molecule_chembl_id.tolist()
@@ -163,7 +196,10 @@ def main() -> int:
         worst = max((DataStructs.TanimotoSimilarity(fps[a], fps[b]), a, b)
                     for a, b in itertools.combinations(leads, 2))
         print(f"max pairwise ECFP4 among the ten: {worst[0]:.2f} ({worst[1]} / {worst[2]})")
-    print(sel[cols[:11]].head(16).round(2).to_string(index=False))
+    show = ["pick","molecule_chembl_id","p_activity","n_indep_records","n_indep_docs",
+            "p_indep_std","n_analogs","family_spread","hac","scaffold_hac",
+            "implied_core_hac","implied_side_hac"]
+    print(sel[show].head(16).round(2).to_string(index=False))
     print(f"\nwrote {args.out/'shortlist.csv'} and {args.out/'leads.txt'}")
     return 0
 
