@@ -10,3 +10,4 @@ __pycache__/
 *.pt
 wandb/
 .env
+.scaffold.tar.gz
