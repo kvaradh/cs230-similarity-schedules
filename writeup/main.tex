@@ -29,10 +29,10 @@
 
 \section{Introduction}
 
-Lead optimization means improving a molecule you already have, which creates a tension:
-improving it requires changing it, but every change moves away from the thing worth
-optimizing. Generative models therefore carry a similarity constraint to the starting
-lead, and standard practice sets it once and leaves it fixed. \textbf{This project asks
+Lead optimization means improving a molecule you already have: improving it requires
+changing it, but every change moves away from the thing worth optimizing. Generative
+models therefore carry a similarity constraint to the starting lead, and standard
+practice sets it once and leaves it fixed. \textbf{This project asks
 whether moving it helps}, comparing a hard Tanimoto floor held fixed during GRPO
 training against the same floor rising on a schedule, everything else identical.
 
@@ -50,7 +50,11 @@ as its objective before advancing to the production objective. Our delta is a ha
 gating floor tightening \emph{inside a single GRPO objective}, on a SAFE chemistry
 language model, framed as a surrogate-overoptimization question. The direction is also
 opposite: \citet{guo2022curriculum} train for similarity first and then release; we
-explore first and then constrain. Since the proposal, the primary metric became
+explore first and then constrain. Closest in setting is RePO \citep{repo2026}, which
+optimizes molecules with an LLM under \emph{static} similarity constraints and reports
+beating vanilla GRPO. Our control is therefore a baseline that stronger methods are
+known to beat; we adopt it deliberately, because it is the matched comparison that
+isolates the single variable of interest rather than the strongest optimizer available. Since the proposal, the primary metric became
 agreement-conditioned rank improvement rather than raw docking deltas, because docking
 rank-orders congeneric analogs poorly \citep{warren2006critical}; the surrogate became a
 five-member ensemble with an uncertainty-penalized reward, a published overoptimization
@@ -66,18 +70,16 @@ depends on assay conditions while Ki is closer to a thermodynamic constant, so p
 injects label noise. Curation in RDKit \citep{rdkit} strips salts, neutralizes charges,
 canonicalizes tautomers, deduplicates by InChIKey with median aggregation, and converts
 to pActivity. The policy weights \citep{safegpt} are CC BY-NC 4.0, research use only,
-which this project is. Censored records (relation $\neq$ ``='') are dropped, since they cannot
-become a regression target without inventing information. Table~\ref{tab:data} gives the
-cascade.
+which this project is. Censored records (relation $\neq$ ``='') are dropped, as they cannot become a regression
+target without inventing information (Table~\ref{tab:data}).
 
 The split is \textbf{scaffold-disjoint} on Bemis--Murcko frameworks
 \citep{bemis1996properties}, so held-out error measures generalization to unfamiliar
 chemistry rather than interpolation within a family --- which matters because this
-project is about a policy exploiting exactly those failures. Ten evaluation leads are
+project is about a policy exploiting exactly those failures. The ten evaluation leads are
 held out \emph{individually} rather than by family, since a real campaign has SAR around
-its lead and a surrogate that knows the chemotype is the realistic condition. Three
-analogs per lead form a separate \emph{near-lead} set measuring error in the regime the
-reward actually operates in.
+its lead; three analogs per lead form a \emph{near-lead} set measuring error in the
+regime the reward operates in.
 
 \begin{table}[t]
 \centering\small
@@ -126,9 +128,9 @@ parameters, LoRA rank 16. GRPO samples a group of $G$ decorations per lead and u
 group as its own baseline, avoiding a critic: $A_i=(r_i-\mu_r)/\sigma_r$ within the
 group, optimized with a clipped ratio objective and a KL penalty to the frozen
 checkpoint. Arms: \textbf{best-of-N} (frozen policy), \textbf{fixed-floor GRPO} (the
-matched control) and \textbf{curriculum GRPO}. The surrogate cannot judge the result,
-having been optimized against; final judgment uses held-out scorers (Boltz-2, docking),
-with agreement-conditioned rank improvement as the primary metric.
+matched control) and \textbf{curriculum GRPO}. The surrogate cannot judge the result, having been optimized against; final judgment
+uses held-out scorers (Boltz-2, docking) with agreement-conditioned rank improvement as
+the primary metric.
 
 \paragraph{Remaining work.} In order: (i) implement the GRPO loop and run a one-lead
 steps-to-plateau pilot to fix the candidate budget; (ii) run all three arms over three
@@ -143,13 +145,12 @@ logP-only baseline to check that cross-scorer agreement is not a trivial artifac
 everything already clears the floor, all three arms coincide and the experiment measures
 nothing. We cut each lead into a fixed core with attachment points and sampled 2{,}000
 decorations per configuration, 22 configurations over ten leads
-(\texttt{results/phase3\_combined}, Figure~\ref{fig:probe}). The anticipated failure ---
-samples piling up \emph{above} the floor --- occurs in 3 of 22. But 5 of 22 fail the
-\emph{opposite} way, with zero samples above any floor from 0.35 up: every reward zero,
-every within-group advantage zero, no gradient. The instinct to ``start small'' is
-backwards, as the smallest cores are the ones that kill the experiment. A usable core
-needs fraction $\geq0.69$ of the molecule \emph{and} $\geq2$ attachment points; one
-attachment point never binds regardless of size.
+(\texttt{results/phase3\_combined}, Figure~\ref{fig:probe}). The anticipated failure --- samples piling up \emph{above} the floor --- occurs in 3 of
+22. But 5 of 22 fail the \emph{opposite} way, with zero samples above any floor from
+0.35 up: every reward zero, every advantage zero, no gradient. ``Start small'' is
+backwards; the smallest cores kill the experiment. A usable core needs fraction
+$\geq0.69$ of the molecule \emph{and} $\geq2$ attachment points, and one attachment
+point never binds regardless of size.
 
 The usable floor is \textbf{lead-specific}, spanning 0.35--0.55, so a single shared
 numeric floor would be trivially loose for one lead and unsatisfiable for another. We
@@ -201,11 +202,10 @@ D-MPNN, 5-ensemble    & 0.942 & 0.616 & \textbf{0.965} & \textbf{0.745} \\
 
 \paragraph{Near-lead error is not lower, and the uncertainty penalty is unsupported.} We
 expected interpolation within a lead's series to beat extrapolation to new scaffolds. It
-does not: ensemble RMSE is 0.965 near-lead against 0.942 on test. The likely mechanism
-is activity cliffs, which an MSE-trained model smooths over, amplified by our choosing
-analogs to span each family's full range. For an overoptimization project this is
-substantive: the reward model is about as wrong where the policy will operate as where
-it was benchmarked. Relatedly, the reward was designed as $\mu-\lambda\sigma$, requiring
+does not: ensemble RMSE is 0.965 near-lead against 0.942 on test. The likely mechanism is activity cliffs, which an MSE-trained model smooths over,
+amplified by our choosing analogs to span each family's full range. For an
+overoptimization project this matters: the reward model is about as wrong where the
+policy will operate as where it was benchmarked. Relatedly, the reward was designed as $\mu-\lambda\sigma$, requiring
 $\sigma$ to predict error. It barely does: Spearman$(\sigma,|\text{error}|)=0.219$, 95\%
 CI $[0.081,0.347]$ on test and $0.171\,[-0.262,0.573]$ near-lead; mean absolute error by
 $\sigma$-quintile is $0.52,0.70,0.69,0.69,0.96$, flat except in the top bin
@@ -216,10 +216,9 @@ $\sigma$-quintile is $0.52,0.70,0.69,0.69,0.96$, flat except in the top bin
 \label{sec:hack}
 We ran best-of-N at $N{=}100$ across ten leads (\texttt{results/bestofn\_phase4}), the
 first arm, then scored five hand-built implausible decorations per lead. \textbf{Four of
-twenty beat their lead's sampled median, three of them Michael acceptors.} Reweighting
-cannot fix this: the surrogate read the conjugation as potency, SA correctly rated a
-vinyl ketone easy to make, QED tolerated it, so every component independently rated them
-acceptable and the geometric mean had no near-zero term to collapse. The fix is a second
+twenty beat their lead's sampled median, three of them Michael acceptors.} Reweighting cannot fix this: the surrogate read the conjugation as potency, SA correctly
+rated a vinyl ketone easy to make and QED tolerated it, so every component independently
+rated them acceptable and the geometric mean had no near-zero term to collapse. The fix is a second
 validity gate applied like the similarity floor. We adopted a targeted electrophile
 filter, closing the hole at a sixth of the collateral cost of the full Brenk catalog
 \citep{brenk2008lessons}; PAINS \citep{baell2010pains} alone does not catch it
@@ -247,9 +246,10 @@ pass probability $p$, a GRPO group is \emph{dead} --- every member fails, every 
 zero, no gradient --- with probability $(1-p)^G$. At the measured best-of-N pass rates
 and the published $G{=}8$, dead-group rates run from 0.0\% for the easiest lead
 ($p{=}0.92$) to \textbf{36.0\%} for the hardest ($p{=}0.12$), averaging 8.6\% over ten
-leads (\texttt{results/bestofn\_phase4}). A fixed tight floor pays this for the whole
-run; a floor starting loose does not. This is a stronger case for the schedule than
-exploration alone, and it is checkable rather than asserted.
+leads (\texttt{results/bestofn\_phase4}). A fixed tight floor pays this for the whole run; a floor starting loose does not --- a
+stronger case for the schedule than exploration alone, and checkable rather than
+asserted. \citet{repo2026} independently report that RLVR receives sparse feedback
+under similarity constraints; the table above quantifies that effect for our setting.
 
 \paragraph{Limitations.} (i) The surrogate is not reproducible: retraining with identical
 config and seeds moved test RMSE by up to 0.04 and flipped the sign of the near-lead
