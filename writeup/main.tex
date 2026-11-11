@@ -42,26 +42,28 @@ use a directed message-passing neural network (D-MPNN) \citep{yang2019analyzing}
 output a predicted pActivity (negative log molar potency) against the CDK2 kinase. The
 input to the \emph{policy} is a lead-derived \emph{core} with attachment points --- the
 scaffold held fixed, the side chains left to generate --- written as a SAFE string
-\citep{noutahi2024safe}; we use a GPT-2-style chemistry language model fine-tuned with
+\citep{noutahi2024safe}, a fragment-based format in which changing one side chain is a
+local token edit; we use a GPT-2-style chemistry language model fine-tuned with
 LoRA and GRPO \citep{shao2024deepseekmath} to output a decorated molecule. Information
 flows one way: the policy generates, the frozen surrogate scores.
 
 The nearest prior work is a Tanimoto curriculum in REINVENT \citep{guo2022curriculum},
 a \emph{discrete two-stage} design that trains for similarity as an objective before
-releasing to the production objective; we instead tighten a hard gating floor
-\emph{inside a single GRPO objective}. Closest in framing is RePO \citep{repo2026},
-which optimizes molecules with a 3B instruct LLM under a \emph{static} similarity
-reward and reports beating vanilla GRPO. Our control is therefore a baseline stronger
-methods are known to beat, adopted because it isolates the single variable of interest.
-The baselines are internal and matched rather than a leaderboard: best-of-N tests
-whether training helps at all, and fixed-floor GRPO differs from the curriculum arm in
-the schedule alone.
+releasing to the production objective. We instead tighten a hard gating floor
+\emph{inside a single GRPO objective}, and quantify below why a fixed tight constraint
+should starve the update of gradient.
 
 Since the proposal, the primary metric became
-agreement-conditioned rank improvement rather than raw docking deltas, as docking
-rank-orders close analogs poorly \citep{warren2006critical}; the surrogate became
+agreement-conditioned rank improvement rather than raw deltas from docking --- physics-based
+scoring of a pose in the binding site --- which rank-orders close analogs poorly
+\citep{warren2006critical}; the surrogate became
 an uncertainty-penalized ensemble \citep{coste2023reward,gao2023scaling} and Boltz-2
 \citep{passaro2025boltz2} the held-out scorer. Two further changes follow below.
+
+The full experiment is three arms --- best-of-N, fixed-floor GRPO and curriculum GRPO
+--- across ten held-out leads and three seeds, judged by two held-out scorers. Built and run so far: the data pipeline, the surrogate, a
+22-configuration feasibility probe, the reward, and the best-of-N arm. Not yet built:
+the GRPO training loop, the two training arms, and the oracle evaluation.
 
 \section{Dataset}
 
@@ -109,11 +111,12 @@ with \emph{agreement-conditioned rank improvement} as the primary metric: per le
 fraction of gate-passing candidates ranked above the starting lead by \emph{both}
 scorers, paired across leads with bootstrap intervals.
 
-\paragraph{Remaining work.} (i) The GRPO loop, with a one-lead pilot fixing the
-candidate budget; (ii) all arms over seeds and leads, plus a \emph{loosening}-floor
-control, without which a curriculum effect cannot be attributed to tightening rather
-than movement; (iii) the CDK2 receptor and top-$k$ scoring at three checkpoints;
-(iv) analysis, with a logP-only baseline checking cross-scorer agreement is not trivial.
+\paragraph{Remaining work.}
+(i) The GRPO loop, with a one-lead pilot fixing the candidate budget.\\
+(ii) All arms over seeds and leads, plus a \emph{loosening}-floor control, without which
+a curriculum effect cannot be attributed to tightening rather than movement.\\
+(iii) The CDK2 receptor, and top-$k$ scoring at three checkpoints.\\
+(iv) Analysis, with a logP-only baseline checking cross-scorer agreement is not trivial.
 
 \section{Partial Results}
 \label{sec:results}
@@ -131,12 +134,11 @@ every advantage zero, no gradient. ``Start small'' is backwards. A usable core n
 fraction $\geq0.69$ \emph{and} $\geq2$ attachment points; one never binds. The usable floor is also \textbf{lead-specific}, spanning
 0.35--0.55, so no single numeric floor serves every lead. We redefined it as a fixed \emph{quantile} of the frozen
 policy's per-lead similarity distribution: shared quantile, per-lead numeric value. The
-paired test needs the floor common across arms \emph{within} a lead, not across leads,
-and calibrating on the frozen policy cannot be tuned to a result.
+paired test needs the floor common across arms \emph{within} a lead, not across leads.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\linewidth]{phase3_bindingness.pdf}
+\includegraphics[width=0.94\linewidth]{phase3_bindingness.pdf}
 \caption{Phase 3 bindingness probe: sampled Tanimoto to the starting lead for 22 core
 configurations over ten leads (box = interquartile range, line = median, whisker =
 min--max), with the candidate floor range shaded. \textbf{Red}
@@ -158,28 +160,28 @@ signal the design requires, not because it won.
 
 \paragraph{Near-lead error is not lower, and the uncertainty penalty is unsupported.} We
 expected interpolation within a lead's series to beat extrapolation to new scaffolds. It
-does not: ensemble RMSE is 0.965 near-lead against 0.942 on test, on analogs that are cliff-enriched by
-construction, cliffs being the likely mechanism. The reward model is thus about as wrong where the policy will operate as where it
+does not: ensemble RMSE is 0.965 near-lead against 0.942 on test, on analogs that are cliff-enriched by construction.
+Activity cliffs, where a one-atom change swings potency by orders of magnitude, are the
+likely mechanism: an MSE-trained model smooths them over. The reward model is thus about as wrong where the policy will operate as where it
 was benchmarked. Relatedly, the reward was
 designed as $\mu-\lambda\sigma$, requiring $\sigma$ to predict error. It barely
 does: Spearman$(\sigma,|\text{error}|)=0.219$, 95\% CI $[0.081,0.347]$ on test, and mean
 absolute error by $\sigma$-quintile is $0.52,0.70,0.69,0.69,0.96$ --- flat except in the
-top bin. We replaced the linear penalty with a \textbf{threshold} penalty engaging only
-above the top quintile.
+top bin. We replaced the linear penalty with a \textbf{threshold} penalty above the top
+quintile.
 
-\paragraph{The reward was exploitable; found, fixed, verified.} We ran best-of-N at
-$N{=}100$ across ten leads (\texttt{results/bestofn\_phase4}), the first arm, then
-scored five hand-built implausible decorations per lead. \textbf{Four of fifty beat
+\paragraph{The reward was exploitable; found, fixed, verified.} We ran best-of-N at $N{=}100$ across
+ten leads (\texttt{results/bestofn\_phase4}), then scored five hand-built implausible
+decorations per lead. \textbf{Four of fifty beat
 their lead's median reward, three of them Michael acceptors} --- reactive groups that make poor drugs: the surrogate rated them active, QED and SA
 acceptable, so the geometric mean had no near-zero term to collapse.
 The fix is a second gate of targeted electrophile SMARTS. Over the 1{,}000
 sampled molecules, PAINS \citep{baell2010pains} rejects 2.4\% and catches none of the
 four; Brenk \citep{brenk2008lessons} catches all four but rejects 15.9\%; the adopted
-targeted filter rejects 2.6\% (\texttt{results/reward\_fix}); both it and Brenk
-disqualify one of the ten leads for a reactive group of its own. With the gate live, \textbf{no Michael acceptor survives}, against three before
+targeted filter rejects 2.6\% (\texttt{results/reward\_fix}). With the gate live, \textbf{no Michael acceptor survives}, against three before
 (\texttt{results/bestofn\_phase4b}). Three lipophilic chains still beat their median, but each
 beats a median of \emph{zero}: a 25\% pass target fails half of every lead's samples by
-construction, so the criterion needs restating against gate-passing samples.
+construction, so the criterion needs restating.
 
 \paragraph{Why the curriculum should help, as a number.} With group size $G$ and gate
 pass probability $p$, a GRPO group is \emph{dead} --- every member fails, every
@@ -192,12 +194,14 @@ giving $6.5$--$13.7\%$ dead and bracketing the $10.0\%$ target. The curriculum t
 arm sits at the tight end for every update. \citet{repo2026} report the same sparsity
 under static constraints.
 
-\paragraph{Limitations.} (i) The surrogate is not reproducible: identical config
-and seeds move test RMSE by up to 0.04; treat sub-$0.05$ differences as noise. (ii) The near-lead
-set is $n{=}30$: low-powered. (iii) The disqualified lead is replaced before training.
-(iv) Reward weights remain at $(3,1,1)$. (v) Realized best-of-N pass rates scatter $0.16$--$0.71$
-around the $0.25$ target --- one generation batch under a single seed, against the
-probe's four; multi-seed sampling precedes training.
+\paragraph{Limitations.} (i) The surrogate is not reproducible: identical config and
+seeds move test RMSE by up to 0.04, so treat sub-$0.05$ differences as noise. (ii) The
+near-lead set is $n{=}30$: low-powered. (iii) One lead fails the adopted gate and is
+replaced, and (iv) the reward weights $(3,1,1)$ derived from data, both before
+training. (v) Best-of-N pass
+rates scatter $0.16$--$0.71$ around the $0.25$ target: its 100 samples are one
+generation batch under a single seed, where the probe drew across four. Sampling across
+seeds precedes training.
 
 \section*{References}
 References do not count toward the page limit.
