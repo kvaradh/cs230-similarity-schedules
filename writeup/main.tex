@@ -38,8 +38,9 @@ Tanimoto floor (fingerprint overlap with the lead, $0$ to $1$) held fixed during
 against the same floor rising on a schedule, everything else identical.
 
 Two networks are involved. The \emph{surrogate} is a directed message-passing neural
-network (D-MPNN) \citep{yang2019analyzing} mapping a molecular graph to a predicted
-pActivity (negative log molar potency) against the CDK2 kinase; it is the reward model.
+network (D-MPNN) \citep{yang2019analyzing} and is the reward model: its input is a
+molecular graph, its output a predicted pActivity (negative log molar potency) against
+the CDK2 kinase.
 The \emph{policy} is a GPT-2-style chemistry language model fine-tuned with LoRA and
 GRPO \citep{shao2024deepseekmath}. Its input is a lead-derived \emph{core}, the scaffold
 held fixed and the side chains left to generate, written as a SAFE string
