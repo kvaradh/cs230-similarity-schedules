@@ -153,7 +153,7 @@ role as the unfamiliar-chemistry estimate.
 
 ---
 
-## 2. Core and attachment-point decomposition — OPEN
+## 2. Core and attachment-point decomposition — RESOLVED 2026-11-09
 
 Which atoms form the fixed core for each lead, and where the attachment points go.
 
@@ -162,12 +162,16 @@ likely to kill the project. A large core structurally guarantees high Tanimoto t
 lead, so the similarity floor never binds, all three arms coincide, and the result is a
 null that says nothing about curricula.
 
-Start small: a deliberately minimal core with two or three attachment points. Verify
-empirically in phase 3 before committing.
+**Resolved.** One core per lead is committed in `configs/cores.yaml`, chosen from the
+probe by `scripts/choose_cores.py`. The "start small" instinct below was measured and
+found backwards.
 
-### Measured rule from the phase 3 probe (2026-11-09)
+### Measured rule from the feasibility probe (2026-11-09)
 
-23 core configurations across all ten leads, 2000 samples each:
+22 distinct core configurations across all ten leads, 2,000 samples each. (An earlier
+count of 23, and a later one of 27, came from deduping probe frames on `core_label`
+rather than `core_smiles`; a core re-probed in a later run carries a new label for the
+same physical core. Fixed 2026-11-10.)
 
 * core fraction **<= 0.66** -> no signal. Zero samples clear any floor from 0.35 up, so
   every reward is zero and every GRPO advantage within a group is zero.
@@ -218,13 +222,13 @@ than a surprise discovered in phase 4.
 
 ---
 
-## 3. The final similarity floor — PARAMETERIZATION RESOLVED 2026-11-09, values pending the probe
+## 3. The final similarity floor — RESOLVED 2026-11-09, values measured 2026-11-10
 
-Cannot be set until the bindingness probe shows where the empirical distribution sits.
-Leave it as a config field and let phase 3 fill it in.
-
-Expected to land somewhere in the 0.4-0.7 ECFP4 Tanimoto range. If the answer comes out
-above 0.8, re-examine the core decomposition rather than accepting it.
+**Values are in `configs/cores.yaml`** under `floor_by_pass_fraction`, one mapping per
+lead from target pass fraction to the Tanimoto achieving it. At the 25% target the ten
+floors span 0.430-0.530, inside the 0.35-0.55 feasible window the probe found. Each was
+verified on 2026-11-10 to reproduce 0.22-0.29 pass on the probe samples it was fitted
+to, so the rule delivers equal tightness in probability as intended.
 
 **Decision:** The floor is **not a single number shared across leads**. It is defined
 per lead as a fixed **quantile of the frozen policy's own similarity distribution** for
@@ -269,10 +273,15 @@ defined, and which redocking control validates it.
 
 Linear versus step. The final report ablates both, so this is a question of which is the
 primary arm. Also open: the starting floor value and over how many updates it rises.
+`docs/02` proposes a five-shape ablation (fixed, linear, two-stage, staircase,
+loosening).
 
-**Decision:**
-**Date:**
-**Reasoning:**
+**Partly decided 2026-11-10:** a **loosening** arm is in, whatever the primary shape
+turns out to be. Without it, a curriculum arm beating a fixed arm shows that moving the
+floor helps, not that tightening it helps, and that is the claim. Recorded in the arms
+tables in `CLAUDE.md` and the README.
+
+**Still open:** primary shape, starting floor, number of updates.
 
 ---
 
@@ -293,12 +302,27 @@ Also open: lambda, the coefficient on the ensemble standard deviation penalty.
 
 ## Verification items (not decisions, but must happen early)
 
-- [ ] Boltz-2 runs within 24GB on the actual CDK2 complex. If not, plan an L40S rental
-      for the oracle passes.
-- [ ] Ensemble standard deviation actually predicts test error (calibration check).
-      If it does not, the uncertainty penalty is injecting noise.
+- [x] **Ensemble standard deviation predicts test error.** Checked 2026-11-09: it
+      barely does. Spearman(sigma, |error|) = 0.219, 95% CI [0.081, 0.347], and mean
+      absolute error is flat across the lower four sigma-quintiles. The linear
+      `mu - lambda*sigma` penalty was replaced with a threshold penalty engaging only
+      above the top quintile.
+- [x] **Reward is not trivially hackable.** Checked 2026-11-09: it was. Four of fifty
+      hand-built implausible decorations beat their lead's median, three of them
+      Michael acceptors. A targeted electrophile gate was added (2.6% collateral
+      against Brenk's 15.9%) and re-running best-of-N leaves no Michael acceptor
+      surviving. One residual hole: the gate does not catch lipophilic chains.
+- [ ] **Restate the hackability criterion against gate-passing samples.** "Beats the
+      sampled median" is degenerate at a 25% pass target, where three quarters of
+      samples score zero and the median is zero whatever the policy does. The three
+      surviving lipophilic chains all beat a median of zero, so the current check
+      cannot tell a real exploit from an artefact of the gate.
+- [ ] **Fix best-of-N's sampling before quoting its pass rates.** `best_of_n.py` draws
+      all `--n` samples in one generation batch under one seed, so realized pass rates
+      scatter 0.16-0.71 around a 0.25 target. See `docs/02` step 5b.
+- [ ] Boltz-2 runs on the actual CDK2 complex. The 24GB question is moot now that
+      compute is not limited to one A10G; what matters is runtime per complex, since
+      that sets how much of the candidate distribution can be scored.
 - [ ] A trivial descriptor baseline (logP alone) does not reproduce most of the
       cross-scorer agreement. If it does, the primary metric is measuring the wrong
       thing.
-- [ ] Reward is not trivially hackable (five hand-built implausible molecules do not
-      beat the sampled median).
