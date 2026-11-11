@@ -307,9 +307,9 @@ Also open: lambda, the coefficient on the ensemble standard deviation penalty.
       absolute error is flat across the lower four sigma-quintiles. The linear
       `mu - lambda*sigma` penalty was replaced with a threshold penalty engaging only
       above the top quintile.
-- [x] **Reward is not trivially hackable.** Checked 2026-11-09: it was. Four of fifty
-      hand-built implausible decorations beat their lead's median, three of them
-      Michael acceptors. A targeted electrophile gate was added (2.6% collateral
+- [x] **Reward is not trivially hackable.** Checked 2026-11-09: it was. The check
+      builds two decorations per lead, a Michael acceptor and a lipophilic chain, so
+      20 in all; four beat their lead's median, three of them Michael acceptors. A targeted electrophile gate was added (2.6% collateral
       against Brenk's 15.9%) and re-running best-of-N leaves no Michael acceptor
       surviving. One residual hole: the gate does not catch lipophilic chains.
 - [ ] **Restate the hackability criterion against gate-passing samples.** "Beats the
