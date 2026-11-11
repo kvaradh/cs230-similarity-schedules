@@ -191,6 +191,29 @@ Docking and Boltz-2 still stay **out** of the reward loop. That was always a lat
 argument -- minutes per complex against tens of thousands of reward calls -- not a GPU
 memory one, and more compute does not change it.
 
+### 5b. Fix best-of-N's sampling before quoting its pass rates
+
+The realized gate pass rates in `results/bestofn_phase4b` scatter 0.16--0.71 around the
+0.25 target, far beyond the binomial spread for n=100. The cause is **not** a coarse
+floor grid: `scripts/choose_cores.py` already solves for the exact Tanimoto quantile per
+lead (`np.quantile`), and each floor reproduces 0.22--0.29 pass on the 2,000--4,000
+probe samples it was fitted to -- verified lead by lead.
+
+The cause is the draw. `scripts/bindingness_probe.py` collects its samples in rounds of
+`--batch 500` with `random_seed=seed+rounds`, so 2,000 samples span four independent
+generation batches. `scripts/best_of_n.py` calls `scaffold_decoration` with
+`n_samples_per_trial=max(args.n, 50)`, which at the default `--n 100` returns everything
+in the **first** round, so all 100 samples come from one batch under one seed.
+Within-batch correlation then makes the realized rate a high-variance estimate of p.
+
+Fix: have `best_of_n.py` draw across several seeds, as the probe does -- cap
+`n_samples_per_trial` well below `--n` so the loop runs multiple rounds. Then re-report
+the pass rates, and the dead-group figures can quote measured rather than target p.
+
+This matters beyond tidiness: the entire justification for quantile floors is equal
+tightness *in probability* across leads. That equality holds on the probe samples and
+should be shown to hold at the operating point too.
+
 ### 6. GRPO implementation notes
 
 Adopt published hyperparameters rather than discovering them: group size 4-8, learning
