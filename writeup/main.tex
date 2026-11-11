@@ -34,14 +34,14 @@ medicinal-chemistry effort goes, and that constraint separates it from de novo
 generation. Generative models therefore
 constrain similarity to the starting lead, and standard practice fixes that constraint
 for the whole run. \textbf{This project asks whether moving it helps}, comparing a hard
-Tanimoto floor --- fingerprint overlap with the lead, $0$ to $1$ --- held fixed during
-GRPO against the same floor rising on a schedule, everything else identical.
+Tanimoto floor (fingerprint overlap with the lead, $0$ to $1$) held fixed during GRPO
+against the same floor rising on a schedule, everything else identical.
 
 Two networks are involved. The input to the \emph{surrogate} is a molecular graph; we
 use a directed message-passing neural network (D-MPNN) \citep{yang2019analyzing} to
 output a predicted pActivity (negative log molar potency) against the CDK2 kinase. The
-input to the \emph{policy} is a lead-derived \emph{core} with attachment points --- the
-scaffold held fixed, the side chains left to generate --- written as a SAFE string
+input to the \emph{policy} is a lead-derived \emph{core} with attachment points, the
+scaffold held fixed and the side chains left to generate, written as a SAFE string
 \citep{noutahi2024safe}, a fragment-based format in which changing one side chain is a
 local token edit; we use a GPT-2-style chemistry language model fine-tuned with
 LoRA and GRPO \citep{shao2024deepseekmath} to output a decorated molecule. Information
@@ -54,14 +54,14 @@ releasing to the production objective. We instead tighten a hard gating floor
 should starve the update of gradient.
 
 Since the proposal, the primary metric became
-agreement-conditioned rank improvement rather than raw deltas from docking --- physics-based
-scoring of a pose in the binding site --- which rank-orders close analogs poorly
+agreement-conditioned rank improvement rather than raw deltas from docking, the physics-based
+scoring of a pose in the binding site, which rank-orders close analogs poorly
 \citep{warren2006critical}; the surrogate became
 an uncertainty-penalized ensemble \citep{coste2023reward,gao2023scaling} and Boltz-2
 \citep{passaro2025boltz2} the held-out scorer. Two further changes follow below.
 
-The full experiment is three arms --- best-of-N, fixed-floor GRPO and curriculum GRPO
---- across ten held-out leads and three seeds, judged by two held-out scorers. Built and run so far: the data pipeline, the surrogate, a
+The full experiment is three arms (best-of-N, fixed-floor GRPO and curriculum GRPO)
+across ten held-out leads and three seeds, judged by two held-out scorers. Built and run so far: the data pipeline, the surrogate, a
 22-configuration feasibility probe, the reward, and the best-of-N arm. Not yet built:
 the GRPO training loop, the two training arms, and the oracle evaluation.
 
@@ -73,11 +73,11 @@ so pooling them injects label noise. Curation in RDKit \citep{rdkit} strips salt
 tautomers and deduplicates by InChIKey with median aggregation; censored records
 (relation $\neq$ ``='') are dropped. The cascade runs 4{,}902 raw records down to \textbf{2{,}041
 unique IC50 compounds} (585 for Ki), split 1{,}592 / 204 / 205, plus 30 near-lead
-analogs and the 10 leads (\texttt{results/data\_phase1}). Policy weights \citep{safegpt} are CC BY-NC 4.0 (research use).
+analogs and the 10 leads. Policy weights \citep{safegpt} are CC BY-NC 4.0 (research use).
 
 The split is \textbf{scaffold-disjoint} on Bemis--Murcko frameworks
 \citep{bemis1996properties}, so held-out error measures generalization to unfamiliar
-chemistry --- what a policy will exploit. The ten evaluation leads are held out \emph{individually}, since a real
+chemistry, which is what a policy will exploit. The ten evaluation leads are held out \emph{individually}, since a real
 campaign has SAR around its lead; three analogs per lead form the \emph{near-lead} set,
 in the regime the reward operates in.
 
@@ -127,7 +127,7 @@ the design.
 
 \paragraph{The constraint binds only in a narrow, lead-specific window.} If nearly everything clears the floor, all arms coincide
 and the experiment measures nothing. We sampled 2{,}000 decorations per core configuration, 22 over ten leads
-(\texttt{results/phase3\_combined}, Figure~\ref{fig:probe}). The anticipated failure,
+(, Figure~\ref{fig:probe}). The anticipated failure,
 samples piling up \emph{above} the floor, occurs in 3 of 22. But 5 of 22 fail the
 \emph{opposite} way, with zero samples above any floor from 0.35 up: every reward and
 every advantage zero, no gradient. ``Start small'' is backwards. A usable core needs
@@ -152,10 +152,9 @@ never bind; \textbf{green} are usable. Core size alone does not predict which.}
 $0.942/0.616$ for the five-member ensemble; a single D-MPNN and ridge trail both. On the
 near-lead set ($n{=}30$) the ensemble leads, $0.965/0.745$ against the forest's
 $1.104/0.656$. A paired bootstrap (4{,}000 resamples) of forest minus ensemble crosses
-zero on \emph{every} comparison --- RMSE $-0.042\,[-0.115,+0.030]$ on test,
-$+0.137\,[-0.010,+0.305]$ near-lead --- so
-\textbf{no model is significantly better on either split}
-(\texttt{results/surrogate\_phase2}). We retain the ensemble for the uncertainty
+zero on \emph{every} comparison (RMSE $-0.042\,[-0.115,+0.030]$ on test,
+$+0.137\,[-0.010,+0.305]$ near-lead), so
+\textbf{no model is significantly better on either split}. We retain the ensemble for the uncertainty
 signal the design requires, not because it won.
 
 \paragraph{Near-lead error is not lower, and the uncertainty penalty is unsupported.} We
@@ -166,28 +165,27 @@ likely mechanism: an MSE-trained model smooths them over. The reward model is th
 was benchmarked. Relatedly, the reward was
 designed as $\mu-\lambda\sigma$, requiring $\sigma$ to predict error. It barely
 does: Spearman$(\sigma,|\text{error}|)=0.219$, 95\% CI $[0.081,0.347]$ on test, and mean
-absolute error by $\sigma$-quintile is $0.52,0.70,0.69,0.69,0.96$ --- flat except in the
-top bin. We replaced the linear penalty with a \textbf{threshold} penalty above the top
+absolute error by $\sigma$-quintile is $0.52,0.70,0.69,0.69,0.96$, flat except in the top bin. We replaced the linear penalty with a \textbf{threshold} penalty above the top
 quintile.
 
 \paragraph{The reward was exploitable; found, fixed, verified.} We ran best-of-N at $N{=}100$ across
-ten leads (\texttt{results/bestofn\_phase4}), then scored five hand-built implausible
+ten leads, then scored five hand-built implausible
 decorations per lead. \textbf{Four of fifty beat
-their lead's median reward, three of them Michael acceptors} --- reactive groups that make poor drugs: the surrogate rated them active, QED and SA
+their lead's median reward, three of them Michael acceptors}, reactive groups that make
+poor drugs. The surrogate rated them active, QED and SA
 acceptable, so the geometric mean had no near-zero term to collapse.
 The fix is a second gate of targeted electrophile SMARTS. Over the 1{,}000
 sampled molecules, PAINS \citep{baell2010pains} rejects 2.4\% and catches none of the
 four; Brenk \citep{brenk2008lessons} catches all four but rejects 15.9\%; the adopted
-targeted filter rejects 2.6\% (\texttt{results/reward\_fix}). With the gate live, \textbf{no Michael acceptor survives}, against three before
-(\texttt{results/bestofn\_phase4b}). Three lipophilic chains still beat their median, but each
+targeted filter rejects 2.6\%. With the gate live, \textbf{no Michael acceptor survives}, against three before. Three lipophilic chains still beat their median, but each
 beats a median of \emph{zero}: a 25\% pass target fails half of every lead's samples by
 construction, so the criterion needs restating.
 
 \paragraph{Why the curriculum should help, as a number.} With group size $G$ and gate
-pass probability $p$, a GRPO group is \emph{dead} --- every member fails, every
-advantage zero, no gradient --- with probability $(1-p)^G$.
+pass probability $p$, a GRPO group is \emph{dead}, meaning every member fails and every
+advantage is zero so the update carries no gradient, with probability $(1-p)^G$.
 Because the floor is a pass-rate quantile, the schedule sets $p$ equally across leads;
-the numeric floors span $0.430$--$0.530$ (\texttt{configs/cores.yaml}). At our planned
+the numeric floors span $0.430$--$0.530$. At our planned
 $G{=}8$, a 90\% pass target leaves $0.0\%$ of groups dead, 25\% leaves
 $\mathbf{10.0\%}$ and 10\% leaves $\mathbf{43.0\%}$. Measured, the ten floors realize $0.22$--$0.29$ pass,
 giving $6.5$--$13.7\%$ dead and bracketing the $10.0\%$ target. The curriculum traverses that range; the fixed
@@ -204,7 +202,6 @@ generation batch under a single seed, where the probe drew across four. Sampling
 seeds precedes training.
 
 \section*{References}
-References do not count toward the page limit.
 
 \renewcommand{\bibsection}{}
 \medskip
