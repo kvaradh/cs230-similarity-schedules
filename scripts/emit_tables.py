@@ -40,8 +40,11 @@ def main() -> int:
         f = (REPO / r) / "probe_results.csv"
         if f.exists():
             frames.append(pd.read_csv(f))
+    # A core re-probed in a later run carries a different core_label for the same
+    # physical core, so deduping on the label keeps both copies and the same
+    # configuration is counted twice. The core SMILES is the identity.
     probe = pd.concat(frames, ignore_index=True).drop_duplicates(
-        subset=["lead", "core_label", "core_hac"], keep="last")
+        subset=["lead", "core_smiles"], keep="last")
 
     bo = pd.read_csv(args.bestofn / "best_of_n_summary.csv")
     calibrated = {c: ("floor_by_pass_fraction" in v) for c, v in cores.items()}

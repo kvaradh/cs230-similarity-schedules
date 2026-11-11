@@ -52,8 +52,11 @@ def main() -> int:
         ps = base / "per_sample_tanimoto.csv"
         if ps.exists():
             samples.append(pd.read_csv(ps))
+    # A core re-probed in a later run carries a different core_label for the same
+    # physical core, so deduping on the label keeps both copies and the same
+    # configuration is counted twice. The core SMILES is the identity.
     res = pd.concat(frames, ignore_index=True).drop_duplicates(
-        subset=["lead", "core_label", "core_hac"], keep="last"
+        subset=["lead", "core_smiles"], keep="last"
     )
     per_sample = pd.concat(samples, ignore_index=True) if samples else None
     # Resolve samples by CORE SIZE, not by label. A core re-probed at a

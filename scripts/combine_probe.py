@@ -60,7 +60,10 @@ def main() -> int:
     # batch already covered. Without this, a (lead, core) pair appears twice and
     # cores_probed double-counts.
     before = len(res)
-    res = res.drop_duplicates(subset=["lead", "core_label"], keep="first")
+    # A core re-probed in a later run carries a different core_label for the same
+    # physical core, so deduping on the label keeps both copies and the same
+    # configuration is counted twice. The core SMILES is the identity.
+    res = res.drop_duplicates(subset=["lead", "core_smiles"], keep="first")
     if len(res) < before:
         print(f"  dropped {before - len(res)} duplicate (lead, core) rows "
               "across overlapping runs")
