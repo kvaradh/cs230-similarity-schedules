@@ -3,13 +3,18 @@
 Ordered by dependency, with the phases that can tell us to stop placed first. Nothing
 here requires the GRPO loop: GRPO is remaining work, not milestone work.
 
-## Milestone target (Nov 10 2026, 11:59 PM PST)
+## Milestone target (Nov 10 2026, 11:59 PM PST) — SUBMITTED
+
+Submitted as `writeup/ProjectMilestoneKavin.pdf`: three body pages, references from page
+four, checked against every requirement in the course template. The feasibility probe
+led Partial Results, as planned below.
 
 The CS230 grading note says: "As long as your milestone follows the instructions and you
 seem to have tested any assumptions which might prevent your team from completing the
 project, you should do well."
 
-Phase 3 is that assumption test. It leads the Partial Results section.
+Phase 3 is that assumption test, and it led the Partial Results section. It found the
+opposite failure from the one anticipated, which is recorded in `docs/03` question 2.
 
 Minimum that must exist:
 

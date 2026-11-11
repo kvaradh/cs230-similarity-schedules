@@ -43,7 +43,9 @@ terrible one).
 3. Synthetic accessibility (inverted and clamped)
 4. Tanimoto similarity to the starting lead — **a hard gate, not a weighted term**
 
-Only the gate's threshold moves, and only in the curriculum arm.
+A **second gate** rejects targeted electrophile SMARTS. It was added after best-of-N
+showed the reward was exploitable by Michael acceptors, and it is not a scored
+component. Only the similarity threshold moves, and only in the curriculum arm.
 
 ## Experimental arms
 
@@ -93,21 +95,22 @@ notebooks/        Exploration only. Nothing load-bearing.
 
 ## Current phase
 
-Phases 1 to 4 are done (data, surrogate, bindingness probe, reward + best-of-N).
-Remaining: the GRPO loop, the four arms, and oracle evaluation. See
-`docs/02-build-plan.md`.
+The Nov 10 milestone is submitted. Phases 1 to 4 are done (data, surrogate, feasibility
+probe, reward + best-of-N). **Next is the GRPO training loop**, then the arms and oracle
+evaluation. The post-milestone plan, in priority order, is the "After the milestone"
+section of `docs/02-build-plan.md`.
 
 ## Do not
 
-- **Do not build the GRPO training loop yet.** It is phase 4+ and is not needed for the
-  Nov 10 milestone.
-- **Do not choose the ten evaluation leads or define core/attachment-point
-  decompositions without asking.** These determine whether the experiment is viable at
-  all. See `docs/03-open-questions.md`.
+- **Do not change the ten evaluation leads or the committed cores without asking.**
+  They are settled in `configs/evaluation_leads.txt` and `configs/cores.yaml`, and they
+  determine whether the experiment is viable at all. Replacing the disqualified lead is
+  the one expected change.
 - **Do not pool IC50 and Ki.** Separate endpoints.
 - **Do not use a random train/test split.** Scaffold-disjoint only.
-- **Do not add reward components** beyond the four above. An anti-target (CDK1) term in
-  particular is deliberately excluded from the reward and belongs in evaluation only.
+- **Do not add reward components** beyond the four above and the structural-alert gate.
+  An anti-target (CDK1) term in particular is deliberately excluded from the reward and
+  belongs in evaluation only.
 - **Do not put docking or Boltz-2 inside the reward loop.** Minutes per complex against
   tens of thousands of reward calls. Offline evaluation only.
 - **Do not write a large pipeline before running a vertical slice.**
@@ -120,20 +123,19 @@ Remaining: the GRPO loop, the four arms, and oracle evaluation. See
 
 ## Status note (handover)
 
-Updated 2026-11-10. The data modules have been run against the live ChEMBL API and
-fixed; the earlier warning that they had never been executed no longer applies.
+Updated 2026-11-10, after the milestone was submitted.
 
 What exists and works: `scripts/prepare_data.py`, `select_leads.py`,
 `train_surrogate.py`, `bindingness_probe.py`, `choose_cores.py`, `best_of_n.py`,
 `test_reward_fix.py`, `figure_phase3.py`, `combine_probe.py`, `emit_tables.py`.
-`src/reward/` and `src/policy/decompose.py` are implemented. `src/eval/` is still empty.
+`src/reward/` and `src/policy/decompose.py` are implemented. `src/eval/` is still empty,
+and there is no GRPO loop.
 
-Decisions now settled, with reasoning in the docs: the ten evaluation leads and
-individual holdout (open question 1), one core per lead in `configs/cores.yaml`
-(open question 2), and a quantile-matched rather than shared-numeric similarity floor
-(open question 3, and `docs/01` change 4).
+Settled, with reasoning in the docs: the ten evaluation leads and individual holdout
+(open question 1), one core per lead in `configs/cores.yaml` (question 2), and a
+quantile-matched rather than shared-numeric floor (question 3, and `docs/01` change 4).
 
-Three things a future session must not re-derive from scratch:
+Five things a future session must not re-derive from scratch:
 
 - **The surrogate is not reproducible.** Identical config and seeds move test RMSE by up
   to 0.04 and can flip the sign of the near-lead calibration statistic. Treat sub-0.05
@@ -142,3 +144,24 @@ Three things a future session must not re-derive from scratch:
   machine. Run one process per lead.
 - **CHEMBL211514 is disqualified** by the adopted structural-alert gate and must be
   replaced from `configs/evaluation_leads_backups.txt` before any arm trains.
+- **The floors in `configs/cores.yaml` are correct and verified.** Each reproduces
+  0.22-0.29 pass on the 2,000-4,000 probe samples it was fitted to. The 0.16-0.71
+  scatter seen in `results/bestofn_phase4b` is not a calibration fault: `best_of_n.py`
+  passes `n_samples_per_trial=max(args.n, 50)`, so at `--n 100` the first round returns
+  everything and all 100 samples come from one generation batch under one seed, where
+  the probe spans four. Cap `n_samples_per_trial` below `--n` before quoting pass rates.
+- **Probe frames must be deduped on `core_smiles`, not `core_label`.** A core re-probed
+  in a later run gets a new label for the same physical core, so label-based dedup
+  counted five cores twice and reported 27 configurations where there are 22. Fixed in
+  `figure_phase3`, `emit_tables`, `choose_cores` and `combine_probe`; do not reintroduce.
+
+## Writeup
+
+`writeup/` holds exactly the Overleaf inputs: `main.tex`, `neurips_2026.sty`,
+`references.bib`, `phase3_bindingness.pdf`. The submitted PDF is
+`ProjectMilestoneKavin.pdf` (gitignored). Compile locally with `tectonic -X compile
+main.tex`; the page count is a hard limit and only a real compile settles it.
+
+The milestone figure is generated with `--compact --only-a`, which sizes it for the
+column so its labels are legible at print size and drops panel B. Without `--compact`
+the same PDF is scaled to about a third and its text renders at 2-4pt.
