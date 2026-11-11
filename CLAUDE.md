@@ -7,7 +7,11 @@ A Stanford CS230 final project testing whether a molecular similarity constraint
 held **fixed**.
 
 Target protein: CDK2. Solo project. Milestone due Nov 10 2026, final report Dec 4,
-poster Dec 9. Compute: one AWS g5.2xlarge (single 24GB A10G).
+poster Dec 9. Compute: substantial, through. The project was originally scoped to
+one AWS g5.2xlarge (single 24GB A10G); that is no longer the binding constraint, so do
+not shrink seed counts, lead counts, arms or oracle coverage to fit it. Docking and
+Boltz-2 still stay out of the reward loop -- that is a latency argument, not a memory
+one.
 
 ## The hypothesis, in one sentence
 
@@ -48,6 +52,7 @@ Only the gate's threshold moves, and only in the curriculum arm.
 | best-of-N | No (frozen model) | Fixed at final value | Whether training helps at all |
 | fixed-GRPO | Yes | Fixed at final value | Baseline |
 | curriculum-GRPO | Yes | Rises on schedule | **The contribution** |
+| loosening-GRPO | Yes | Falls on schedule | Whether *tightening* matters, or only movement (planned) |
 
 Everything except the floor schedule must be identical between `fixed-GRPO` and
 `curriculum-GRPO`. That difference is the entire claim.
@@ -89,7 +94,7 @@ notebooks/        Exploration only. Nothing load-bearing.
 ## Current phase
 
 Phases 1 to 4 are done (data, surrogate, bindingness probe, reward + best-of-N).
-Remaining: the GRPO loop, the three arms, and oracle evaluation. See
+Remaining: the GRPO loop, the four arms, and oracle evaluation. See
 `docs/02-build-plan.md`.
 
 ## Do not

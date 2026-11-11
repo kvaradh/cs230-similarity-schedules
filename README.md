@@ -78,13 +78,14 @@ recorded in [`docs/01-design-decisions.md`](docs/01-design-decisions.md).
 | best-of-N | no | fixed at final value | whether training helps at all |
 | fixed-GRPO | yes | fixed at final value | matched control |
 | curriculum-GRPO | yes | rises on schedule | the contribution |
+| loosening-GRPO | yes | falls on schedule | whether tightening matters, or only movement (planned) |
 
-Three seeds, ten held-out evaluation leads. Everything except the floor schedule is held
+Ten or more seeds, twenty to thirty held-out evaluation leads. Everything except the floor schedule is held
 identical between the two GRPO arms.
 
 ## Results
 
-_GRPO not yet run; the three arms are remaining work._ What has been measured:
+_GRPO not yet run; the training arms are remaining work._ What has been measured:
 
 - **Dataset.** 4,902 raw ChEMBL records to 2,041 unique IC50 compounds, scaffold-disjoint
   1,592 / 204 / 205, plus 30 near-lead analogs and 10 evaluation leads held out.
@@ -98,7 +99,7 @@ _GRPO not yet run; the three arms are remaining work._ What has been measured:
 - **Reward hackability.** 4 of 20 hand-built implausible molecules beat their lead's
   sampled median, 3 of them Michael acceptors. Fixed with a targeted electrophile gate
   at 2.6% collateral, against 15.9% for the full Brenk catalog.
-- **best-of-N.** Run at N=100 over ten leads, the first of the three arms.
+- **best-of-N.** Run at N=100 over ten leads, the first arm and the no-training baseline.
 
 ## Repository layout
 
