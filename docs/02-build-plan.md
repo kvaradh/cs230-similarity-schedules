@@ -105,7 +105,10 @@ guessing.
 smina, prepared CDK2 receptor, defined box, redocking control reporting RMSD to the
 crystal pose. Worth doing only if phases 1-4 are clean.
 
-Separately and early: verify Boltz-2 runs within 24GB on the actual CDK2 complex.
+Separately and early: verify Boltz-2 runs on the actual CDK2 complex. The 24 GB
+memory question that once gated this is moot now that compute is not limited to one
+A10G; what still needs checking is runtime per complex, since that sets how much of
+the candidate distribution can be scored.
 
 **Produces:** oracle validation. Strengthens Approach, not required for the milestone.
 
@@ -116,16 +119,108 @@ Three pages of LaTeX with a figure and a table takes longer than it sounds. Star
 
 ## After the milestone
 
-GRPO implementation, the three arms across three seeds and ten leads, oracle evaluation,
-analysis.
+Compute is no longer the binding constraint (access, confirmed 2026-11-10). The
+plan below is scoped to what the experiment needs, not to one 24 GB A10G. Several
+earlier numbers -- three seeds, ten leads, top-k-only oracle scoring -- were budget
+compromises and are raised here deliberately.
 
-Adopt published GRPO hyperparameters rather than discovering them: group size 4-8,
-learning rate 1e-6 to 1e-5, KL beta around 0.02-0.1 (or adaptive with target near 1.0),
-clip epsilon 0.2.
+Ordered by how much each one protects the central claim.
+
+### 1. The loosening-floor arm. Do this first.
+
+A curriculum arm beating a fixed arm shows that **moving** the floor helps. It does not
+show that **tightening** it helps. A fourth arm whose floor starts tight and loosens --
+same endpoints, reversed -- is what separates those two readings.
+
+- If loosening also beats fixed, the mechanism story in `docs/01` is wrong: the effect
+  is schedule variation per se, not a widening-then-narrowing search.
+- If loosening loses, the directional claim is clean.
+
+This is the first question a knowledgeable reader asks, and the experiment is one more
+arm. It is not optional.
+
+### 2. Schedule-shape ablation
+
+Do not fight REINVENT system-to-system. Reimplement Guo et al.'s *discrete two-stage*
+schedule inside this framework and compare shapes with everything else held identical:
+
+| Shape | Floor over training |
+|---|---|
+| fixed | constant at final value (the matched control) |
+| linear | rises smoothly start to final |
+| two-stage | Guo's shape: loose, then a single jump to final |
+| staircase | three or four discrete steps |
+| loosening | reversed (arm 1 above) |
+
+This converts the contribution from "my schedule works" into "here is which schedule
+shapes work, and the ordering is consistent with X" -- a better result, and a cleaner
+comparison to prior work than any cross-system run.
+
+### 3. Graph-GA on the same leads, gate and oracle
+
+A genetic algorithm with no neural policy, run through the identical reward and
+similarity gate on the identical ten-plus leads. Answers the question every reviewer
+has: would a GA have found these without any of this machinery? Graph-GA is strong on
+molecular optimization benchmarks and was one of RePO's own baselines, so this is a
+genuine external baseline expressed in **our** metric rather than theirs.
+
+Informative in both directions. If the GA wins, that is the finding and it must be
+reported.
+
+### 4. Seeds and leads
+
+Three seeds was a compute compromise. The effect size here is unknown, and the surrogate
+alone carries +/- 0.04 run-to-run RMSE drift (see `docs/03`), so three seeds cannot
+separate a small effect from noise. **Ten or more seeds per arm.**
+
+Ten leads is thin when the lead is the unit of the paired test. `configs/evaluation_leads_backups.txt`
+holds 22 already-screened candidates, so **20-30 leads** is reachable. Each added lead
+needs a core committed through `scripts/choose_cores.py` and a calibrated floor.
+
+Note the outstanding prerequisite: CHEMBL211514 is disqualified by the structural-alert
+gate and must be replaced before any arm trains.
+
+### 5. Oracle coverage beyond top-k
+
+Scoring only the top-k conditions the primary metric on a selected tail. With compute
+available, score a random sample of gate-passing candidates per checkpoint as well, so
+agreement-conditioned rank improvement is measured on the distribution rather than on
+its best corner. Keep the logP-only agreement control.
+
+Docking and Boltz-2 still stay **out** of the reward loop. That was always a latency
+argument -- minutes per complex against tens of thousands of reward calls -- not a GPU
+memory one, and more compute does not change it.
+
+### 6. GRPO implementation notes
+
+Adopt published hyperparameters rather than discovering them: group size 4-8, learning
+rate 1e-6 to 1e-5, KL beta around 0.02-0.1 (or adaptive with target near 1.0), clip
+epsilon 0.2.
 
 Run a one-lead steps-to-plateau pilot before fixing the candidate budget. 10,000 raw
 candidates at group size 8 is only about 1,250 updates, which is on the low end for a
-multi-term gated reward with a moving constraint.
+multi-term gated reward with a moving constraint. With compute available, prefer a
+larger group size: the dead-group rate is `(1-p)^G`, so G is the cheapest lever on it
+(`docs/01`, and the dead-group paragraph in the milestone).
+
+### On external comparison, for the writeup
+
+The defensible claim is **not** "nothing comparable exists." It is that a head-to-head
+against RePO answers a different question. RePO (arXiv 2603.05900, ICLR 2026) uses
+Qwen-2.5-3B Instruct on instruction-based molecule editing over TOMG-Bench and
+MuMOInstruct, with similarity entering as an *additive continuous reward term* (its
+Eq. 5), not a hard gate. Four things differ at once -- base model, task, oracle and
+constraint mechanics -- so a system-vs-system result would confound them.
+
+The specific reason the method is not schedulable in our sense: a continuous similarity
+term never yields an all-zero group, so the dead-group quantity `(1-p)^G` has no
+counterpart there. Converting it to a gate to apply our schedule would no longer be
+their method.
+
+RePO does report sparse RLVR feedback under similarity constraints (abstract), which is
+the same *symptom*. Its mechanism is different -- a binary property reward -- and the
+paper never discusses all-candidates-fail groups. Do not claim it corroborates the
+dead-group analysis beyond the symptom.
 
 ## Cut list, in order
 
