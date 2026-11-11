@@ -95,8 +95,9 @@ similarity floor.
 
 Run best-of-N from the frozen model at N=100 across the ten leads.
 
-Then the hackability check: hand-build five chemically implausible molecules (added
-nitro group, extended lipophilic chain, stacked halogens) and score them. If any beats
+Then the hackability check: hand-build chemically implausible molecules and score them.
+(As implemented this is two per lead, a Michael acceptor and a lipophilic chain, 20 in
+all. The "five" below was the intention; do not quote it as the denominator.) If any beats
 the sampled population median, the reward is exploitable and gets fixed now rather than
 diagnosed in week four.
 
