@@ -128,7 +128,8 @@ group, optimized with a clipped ratio objective and a KL penalty to the frozen
 checkpoint. Arms: \textbf{best-of-N} (frozen policy), \textbf{fixed-floor GRPO} (the
 matched control) and \textbf{curriculum GRPO}. The surrogate cannot judge the result, having been optimized against; final judgment
 uses held-out scorers (Boltz-2, docking) with agreement-conditioned rank improvement as
-the primary metric.
+the primary metric: per lead, the fraction of gate-passing candidates ranked above the
+starting lead by \emph{both} scorers, paired across leads with bootstrap intervals.
 
 \paragraph{Remaining work.} In order: (i) implement the GRPO loop and run a one-lead
 steps-to-plateau pilot to fix the candidate budget; (ii) run all three arms over three
