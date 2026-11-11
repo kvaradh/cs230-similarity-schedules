@@ -48,10 +48,13 @@ The nearest prior work is a Tanimoto curriculum in REINVENT \citep{guo2022curric
 a \emph{discrete two-stage} design: the agent must reach a similarity threshold as its
 objective before advancing to the production objective, training for similarity first
 and then releasing. We do the opposite, and tighten a hard gating floor \emph{inside a
-single GRPO objective}. Closest in setting is RePO \citep{repo2026}, which optimizes
-molecules with an LLM under \emph{static} similarity constraints and beats vanilla
-GRPO; our control is therefore a baseline stronger methods are known to beat, adopted
-deliberately because it isolates the single variable of interest.
+single GRPO objective}. Closest in framing is RePO \citep{repo2026}, which optimizes
+molecules with a 3B instruct LLM under a \emph{static} similarity reward and reports
+beating vanilla GRPO; our control is therefore a baseline stronger methods are known to
+beat, adopted deliberately because it isolates the single variable of interest. Our
+baselines are correspondingly internal and matched, not a public leaderboard:
+best-of-N tests whether training helps at all, and fixed-floor GRPO differs from the
+curriculum arm in the schedule alone.
 
 Since the proposal: the primary metric became agreement-conditioned rank improvement
 rather than raw docking deltas, as docking rank-orders congeneric analogs poorly
