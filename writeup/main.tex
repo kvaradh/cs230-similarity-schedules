@@ -135,8 +135,9 @@ the primary metric: per lead, the fraction of gate-passing candidates ranked abo
 starting lead by \emph{both} scorers, paired across leads with bootstrap intervals.
 
 \paragraph{Remaining work.} In order: (i) implement the GRPO loop and run a one-lead
-steps-to-plateau pilot to fix the candidate budget; (ii) run all three arms over three
-seeds and ten leads; (iii) prepare the CDK2 receptor, verify Boltz-2 fits in 24\,GB, and
+steps-to-plateau pilot to fix the candidate budget; (ii) run all arms over seeds and
+leads, adding a \emph{loosening}-floor control, without which a curriculum effect cannot
+be attributed to tightening rather than to movement; (iii) prepare the CDK2 receptor and
 score top-$k$ at initial, middle and final checkpoints; (iv) analysis, including a
 logP-only baseline to check that cross-scorer agreement is not a trivial artifact.
 
