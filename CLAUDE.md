@@ -97,8 +97,9 @@ notebooks/        Exploration only. Nothing load-bearing.
 
 The Nov 10 milestone is submitted. Phases 1 to 4 are done (data, surrogate, feasibility
 probe, reward + best-of-N). **Next is the GRPO training loop**, then the arms and oracle
-evaluation. The post-milestone plan, in priority order, is the "After the milestone"
-section of `docs/02-build-plan.md`.
+evaluation. **`docs/04-endgame-plan.md` is the operative plan**, dated and scoped to
+the Dec 4 deadline; it supersedes the "After the milestone" section of `docs/02` wherever
+they compete for time.
 
 ## Do not
 
