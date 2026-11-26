@@ -8,15 +8,45 @@ activity:
   p_min: 4.0
   p_max: 9.5
 
-# Calibration (run surrogate_phase2) measured Spearman(ensemble std, |error|)
-# = 0.146 on the scaffold-disjoint test split and -0.225 on the near-lead set,
-# so the linear mean - lambda*std form in docs/01 change 2 is not supported by
-# the data. What held in BOTH regimes is a threshold effect: the top
-# uncertainty quintile carries about 1.39x the error. So lambda is 0 and a flat
-# penalty applies above the measured threshold instead.
+# The linear mean - lambda*std form in docs/01 change 2 is not supported by the
+# data: ensemble disagreement predicts error only weakly, and near-lead -- the
+# regime the reward actually operates in -- not significantly at all. What holds
+# in both regimes is a threshold effect, so lambda is 0 and a flat penalty
+# applies above the top uncertainty quintile instead.
+#
+# Corrected 2026-11-25. This comment previously cited "(run surrogate_phase2)
+# ... 0.146 on the scaffold-disjoint test split and -0.225 on the near-lead set
+# ... about 1.39x the error". Those figures do not reproduce from that run's own
+# committed prediction files, which give +0.2185 test and +0.1711 near-lead; the
+# milestone's quoted 0.219 matches the recomputation, so the paper was right and
+# this comment was not. In particular the negative near-lead figure, the one that
+# reads as "disagreement is anti-predictive", is not in the artifacts.
+#
+# Current frozen surrogate (results/surrogate_relead84347):
+#   Spearman(std, |error|)  test +0.2102 (p=0.002)   near-lead +0.0790 (p=0.68)
+#   top-quintile mean |error| / lower-four mean = 1.74x
+# The threshold-penalty decision is therefore better supported than before.
+#
+# `threshold` was 0.322, which matched no population: the 80th percentile of
+# test-split ensemble std is 0.3087 for surrogate_phase2 and 0.3010 for the
+# current surrogate. Corrected to 0.3010, which implements the design docs/01
+# change 2 already specifies ("a flat penalty above the top quintile") rather
+# than changing it.
+#
+# It is deliberately a TEST-SPLIT quantile, not a quantile of the generated
+# distribution, and that is the one judgement here. Generated molecules sit
+# further off-distribution (median ensemble std 0.258 against 0.207 on the test
+# split), so 0.3010 penalises ~36% of sampled molecules rather than 20%. The
+# alternative -- calibrating on the policy's own distribution, as the similarity
+# floor does in change 4 -- would put the threshold at 0.3664 and hit exactly
+# 20%, but there is no ground-truth activity for generated molecules, so no
+# error multiple can be measured there. The "top quintile carries 1.74x the
+# error" evidence exists only on the test split, so the threshold belongs where
+# the evidence is. Penalising a larger share of generated molecules is the
+# penalty behaving as intended: further off-distribution, more penalty.
 uncertainty:
   lambda: 0.0
-  threshold: 0.322      # top quintile of ensemble std on the test split
+  threshold: 0.3010     # 80th pct of test-split ensemble std, surrogate_relead84347
   penalty: 0.5          # pActivity units, flat, applied above the threshold
 
 # SA score is 1 (easy) to 10 (hard); inverted and clamped to this window, so
