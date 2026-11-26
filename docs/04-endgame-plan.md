@@ -334,6 +334,21 @@ was effectively 1.
 | mean over 10 leads | 29.9% | **9.4%** | 1.1% | 0.0% |
 | worst lead (p=0.195) | 42.0% | **17.6%** | 3.1% | 0.1% |
 
+Those are computed from `bestofn_relead84347`. The **committed** baseline is
+`bestofn_final`, re-run under the corrected uncertainty threshold (0.3010) and the
+re-derived weights `(3.0, 1, 1.75)`. Its pass rates are 0.200-0.305, mean 0.2470, giving
+**10.9% at G=8** on average, 16.8% for the hardest lead, 32.5% at G=4 and 1.3% at G=16.
+**Quote those in the report**, since `bestofn_final` is the run the arms are compared
+against.
+
+Note also that correcting the threshold made the baseline measurably harder: top-10
+candidates beating their own lead fell from 24 to 13, on 3 leads rather than 4. That is
+the penalty behaving as designed rather than a regression -- generated molecules carry
+higher ensemble disagreement than the held-out leads, so a correctly placed threshold
+falls on candidates more often than on the lead they are measured against. It leaves more
+headroom for training to occupy, and it should be stated in the report rather than left
+for a reader to notice.
+
 Two consequences for Phase 2. At the planned **G=8 roughly one update in eleven carries
 no gradient at all**, and one in six for the hardest lead -- the quantitative case for the
 curriculum survives the bug fix intact. And **G is confirmed as the cheapest lever**:

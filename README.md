@@ -85,21 +85,51 @@ identical between the two GRPO arms.
 
 ## Results
 
-_GRPO not yet run; the training arms are remaining work._ What has been measured:
+_The GRPO loop is verified on one lead; the training arms have not been run, and the
+held-out scorers are not built._ What has been measured:
 
 - **Dataset.** 4,902 raw ChEMBL records to 2,041 unique IC50 compounds, scaffold-disjoint
   1,592 / 204 / 205, plus 30 near-lead analogs and 10 evaluation leads held out.
-- **Surrogate.** 5-member D-MPNN ensemble, test RMSE 0.942 / Spearman 0.616. ECFP4
-  baselines are competitive: a paired bootstrap of random forest against the ensemble
-  crosses zero on every comparison, so neither is significantly better.
+- **Surrogate.** 5-member D-MPNN ensemble, test RMSE 0.934 / Spearman 0.634
+  (`results/surrogate_relead84347`). ECFP4 baselines are competitive and the random
+  forest is in fact ahead on the test split (0.9011 / 0.6685); a paired bootstrap crosses
+  zero on every comparison, so neither is significantly better. The ensemble is retained
+  because the design needs a per-molecule uncertainty estimate, not because it won.
+- **Uncertainty is weakly informative, and the penalty was withdrawn.**
+  Spearman(ensemble std, |error|) is +0.210 (p=0.002) on the test split but +0.079
+  (p=0.68) near-lead -- uninformative in the regime the reward operates in. The linear
+  `mean - lambda*std` penalty was dropped for a flat penalty above the top uncertainty
+  quintile, which the data does support: top-quintile error is 1.74x the mean of the
+  lower four.
 - **Bindingness probe (the assumption test).** 22 core configurations, 2,000 samples
   each. 5 of 22 put *every* sample below the floor, which would leave GRPO with no
   gradient at all; 3 of 22 never bind. A usable core needs fraction >= 0.69 and >= 2
   attachment points.
-- **Reward hackability.** 4 of 20 hand-built implausible molecules beat their lead's
-  sampled median, 3 of them Michael acceptors. Fixed with a targeted electrophile gate
-  at 2.6% collateral, against 15.9% for the full Brenk catalog.
-- **best-of-N.** Run at N=100 over ten leads, the first arm and the no-training baseline.
+- **Reward hackability.** 20 hand-built implausible molecules were scored against the
+  reward. Judged against the median reward of *gate-passing* samples -- the only
+  non-degenerate criterion, since a floor calibrated to 25% pass makes the median over
+  all samples structurally zero -- **3 of 8 eligible beat it before the gate and 0 of 5
+  after**. All three survivors were Michael acceptors. The fix is a targeted electrophile
+  filter rejecting 2.6% of sampled molecules, against 15.9% for the full Brenk catalog
+  for the same exploit coverage.
+- **best-of-N.** N=200 per lead across ten leads (`results/bestofn_final`): the
+  no-training baseline the training arms are compared against. Gate pass rates land
+  0.200-0.305, mean 0.2470 against a 0.25 target, confirming the per-lead floor
+  calibration. 13 of 100 top-10 candidates beat their own lead, on 3 of 10 leads -- a
+  deliberately hard baseline, because generated molecules carry higher ensemble
+  disagreement than the held-out leads do, so the uncertainty penalty falls on candidates
+  more often than on the lead they are measured against.
+- **The GRPO loop runs.** Verified end to end on one lead with the real reward
+  (`results/grpo_slice_84347`, 30 updates at G=8): 97.9% of completions decode to valid
+  molecules, and reward scoring is 0.045% of wall time, so generation is the bottleneck.
+  Core retention was 80% on unscreened prompts, which turned out to be deterministic in
+  the SAFE encoding -- 9 of 12 encodings retain the core on every sample and 3 on none --
+  so `scripts/screen_prompts.py` screens them on the frozen policy first.
+- **Why the schedule should matter, as a number.** At the measured gate pass rates a
+  group is dead -- every reward zero, every within-group advantage zero, no gradient --
+  for **10.9% of updates at G=8** on average, and 16.8% for the hardest lead. Group size
+  is the cheapest lever on it: 32.5% at G=4, 1.3% at G=16. A fixed tight floor pays that
+  tax for the whole run; a schedule that starts loose does not.
 
 ## Repository layout
 
@@ -120,15 +150,35 @@ docs/             Project context and design reasoning.
 ## Reproducing
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt          # or: uv pip install -r requirements.txt
 
-python scripts/prepare_data.py     --config configs/data.yaml
-python scripts/select_leads.py                                  # lead shortlist
-python scripts/train_surrogate.py  --config configs/surrogate.yaml
+# data, leads, cores
+python scripts/prepare_data.py
+python scripts/select_leads.py                                   # lead shortlist
 python scripts/bindingness_probe.py --leads configs/evaluation_leads.txt
-python scripts/choose_cores.py results/probe_phase3             # commit cores
-python scripts/best_of_n.py --n 100                             # arm 1
+python scripts/choose_cores.py results/probe_phase3 results/probe_phase3b \
+    results/probe_211514_recore results/probe_refloor results/probe_84347
+
+# frozen reward model
+python scripts/train_surrogate.py --run-id surrogate_relead84347
+
+# reward weights, derived from the component distributions
+python scripts/derive_weights.py --bestofn results/bestofn_relead84347
+
+# the no-training arm
+python scripts/best_of_n.py --n 200 --gen-batch 25 \
+    --surrogate-run surrogate_relead84347 --run-id bestofn_final
+
+# GRPO: screen prompts once on the frozen policy, then run the arms
+python scripts/screen_prompts.py
+python scripts/grpo_slice.py --lead CHEMBL84347 --updates 30   # vertical slice
+python scripts/run_arm.py --arm curriculum --lead CHEMBL84347 --seed 0
+python scripts/verify_arms.py results/arm_*                    # arms differ only in schedule
 ```
+
+`choose_cores.py` must be given exactly the probe runs listed in
+`configs/cores.yaml` `_provenance.runs`, or the committed per-lead floors can shift.
+`best_of_n.py` needs `--gen-batch` below `--n` so the draw spans several seeds.
 
 Every run writes to `results/<run_id>/` together with a copy of its config. Seeds are
 config fields and are fixed.
