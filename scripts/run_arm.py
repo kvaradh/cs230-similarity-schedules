@@ -106,8 +106,6 @@ def main() -> int:
     ap.add_argument("--beta", type=float, default=0.04)
     ap.add_argument("--temperature", type=float, default=1.0)
     ap.add_argument("--lora-rank", type=int, default=16)
-    ap.add_argument("--final-sample-n", type=int, default=200,
-                    help="candidates drawn from the trained policy for the oracle")
     ap.add_argument("--cores", type=Path, default=REPO / "configs/cores.yaml")
     ap.add_argument("--prompts", type=Path, default=REPO / "configs/prompts.yaml",
                     help="screened core encodings from scripts/screen_prompts.py")
@@ -187,6 +185,13 @@ def main() -> int:
     # calls a step makes.
     state = {"step": 0}
     trace: list[dict] = []
+    # Append every row as it is produced. A cluster job killed at the walltime
+    # otherwise loses the entire trace: trainer.train() writes nothing until it
+    # returns, save_strategy is "no", and only the initial and middle adapters
+    # survive via the callback. best_of_n.py learned this the same way.
+    trace_path = out_dir / "trace.csv"
+    if trace_path.exists():
+        trace_path.unlink()
 
     def current_floor() -> tuple[float, float]:
         progress = state["step"] / max(args.updates - 1, 1)
@@ -208,7 +213,7 @@ def main() -> int:
             for j, i in enumerate(keep):
                 rewards[i] = float(sc["reward"][j])
                 passes[i] = bool(sc["passes_gate"][j])
-        trace.append({
+        row = {
             "step": state["step"], "pass_target": round(p_target, 4),
             "floor": round(floor, 4),
             "valid_frac": float(np.mean([s is not None for s in smis])),
@@ -218,7 +223,10 @@ def main() -> int:
             "reward_std": float(rewards.std()),
             "reward_nonzero_frac": float((rewards > 0).mean()),
             "group_dead": bool(rewards.std() == 0.0),
-        })
+        }
+        trace.append(row)
+        pd.DataFrame([row]).to_csv(
+            trace_path, mode="a", header=not trace_path.exists(), index=False)
         return rewards.tolist()
 
     from peft import LoraConfig
@@ -262,8 +270,9 @@ def main() -> int:
     wall = time.perf_counter() - t0
     trainer.model.save_pretrained(str(out_dir / "adapter_final"))
 
+    # trace.csv is already complete on disk from the incremental appends; this
+    # frame is only for the summary statistics below.
     tr = pd.DataFrame(trace)
-    tr.to_csv(out_dir / "trace.csv", index=False)
     pd.DataFrame(trainer.state.log_history).to_csv(out_dir / "trainer_log.csv",
                                                    index=False)
     q1, q4 = tr.head(max(1, len(tr) // 4)), tr.tail(max(1, len(tr) // 4))

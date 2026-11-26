@@ -37,7 +37,19 @@ export HF_HOME="${HF_HOME:-$PWD/.hf_cache}"
 export HF_HUB_OFFLINE=1
 export TOKENIZERS_PARALLELISM=false
 
+# .venv is gitignored, so it does not arrive with the repo: it must be rebuilt
+# on the cluster for x86_64 + CUDA at exactly this path. Fail with a readable
+# message rather than 90 array tasks dying on a missing interpreter.
+if [ ! -x .venv/bin/python ]; then
+  echo "no .venv at $PWD/.venv -- rebuild it on the cluster first (docs/04 pre-flight step 2)" >&2
+  exit 1
+fi
 source .venv/bin/activate
+
+if [ ! -f configs/prompts.yaml ]; then
+  echo "configs/prompts.yaml missing -- run scripts/screen_prompts.py first (docs/04 pre-flight step 3a)" >&2
+  exit 1
+fi
 
 ARMS=(fixed curriculum loosening)
 mapfile -t LEADS < configs/evaluation_leads.txt
