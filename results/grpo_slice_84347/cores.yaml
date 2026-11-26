@@ -1,0 +1,234 @@
+_provenance:
+  runs:
+  - results/probe_phase3
+  - results/probe_phase3b
+  - results/probe_211514_recore
+  - results/probe_refloor
+  - results/probe_84347
+  rule: usable = some floor in 0.35-0.55 with pass fraction in [0.10, 0.90]; prefer most usable
+    floors, tie-break on median Tanimoto nearest 0.475
+  note: floor_by_pass_fraction maps a target pass fraction to the Tanimoto that achieves it
+    on THIS core's frozen-policy distribution. Quantile is shared across leads; the numeric
+    floor is not (docs/01 change 4).
+leads:
+  CHEMBL3655762:
+    core_smiles: '*[C@H](CC)Nc1nc(NCc2cnc(C)cc2C)c2ncn(*)c2n1'
+    core_hac: 23
+    side_hac: 6
+    core_fraction: 0.793
+    attachment_points: 2
+    tanimoto_median: 0.5
+    usable_floors:
+    - 0.5
+    pass_fractions:
+      '0.35': 1.0
+      '0.40': 0.997
+      '0.45': 0.9485
+      '0.50': 0.5445
+      '0.55': 0.0915
+    floor_by_pass_fraction:
+      '0.10': 0.5479
+      '0.25': 0.5256
+      '0.50': 0.5
+      '0.75': 0.4767
+      '0.90': 0.4598
+  CHEMBL102926:
+    core_smiles: '*c1ccc(Nc2nccc(-c3c(*)nc4ccccn34)n2)cc1'
+    core_hac: 22
+    side_hac: 9
+    core_fraction: 0.71
+    attachment_points: 2
+    tanimoto_median: 0.4302
+    usable_floors:
+    - 0.4
+    - 0.45
+    pass_fractions:
+      '0.35': 0.9945
+      '0.40': 0.8445
+      '0.45': 0.2565
+      '0.50': 0.02
+      '0.55': 0.0
+    floor_by_pass_fraction:
+      '0.10': 0.4667
+      '0.25': 0.4521
+      '0.50': 0.4302
+      '0.75': 0.4074
+      '0.90': 0.3929
+  CHEMBL3960677:
+    core_smiles: '*c1ccc(-c2nc(Nc3cc(CS(*)(=N)=O)cc(OC)c3)ncc2*)c(*)c1'
+    core_hac: 25
+    side_hac: 5
+    core_fraction: 0.833
+    attachment_points: 4
+    tanimoto_median: 0.4565
+    usable_floors:
+    - 0.4
+    - 0.45
+    - 0.5
+    pass_fractions:
+      '0.35': 0.9885
+      '0.40': 0.8945
+      '0.45': 0.553
+      '0.50': 0.165
+      '0.55': 0.0015
+    floor_by_pass_fraction:
+      '0.10': 0.5065
+      '0.25': 0.4878
+      '0.50': 0.4598
+      '0.75': 0.4301
+      '0.90': 0.4
+  CHEMBL3648123:
+    core_smiles: '*c1cnc(Nc2ccc(S(=N)(=O)CC)cc2)nc1*'
+    core_hac: 18
+    side_hac: 8
+    core_fraction: 0.692
+    attachment_points: 2
+    tanimoto_median: 0.4923
+    usable_floors:
+    - 0.5
+    pass_fractions:
+      '0.35': 0.9975
+      '0.40': 0.9875
+      '0.45': 0.9235
+      '0.50': 0.451
+      '0.55': 0.021
+    floor_by_pass_fraction:
+      '0.10': 0.5333
+      '0.25': 0.5238
+      '0.50': 0.4923
+      '0.75': 0.4844
+      '0.90': 0.4615
+  CHEMBL5950534:
+    core_smiles: '*c1cnc(Nc2ccc3c(n2)C[C@H](*)NC3)nc1-c1cc(*)c2nc(C)n(*)c2c1'
+    core_hac: 27
+    side_hac: 7
+    core_fraction: 0.794
+    attachment_points: 4
+    tanimoto_median: 0.42
+    usable_floors:
+    - 0.4
+    - 0.45
+    pass_fractions:
+      '0.35': 0.9935
+      '0.40': 0.76
+      '0.45': 0.1735
+      '0.50': 0.01
+      '0.55': 0.0025
+    floor_by_pass_fraction:
+      '0.10': 0.4632
+      '0.25': 0.4421
+      '0.50': 0.42
+      '0.75': 0.4
+      '0.90': 0.3818
+  CHEMBL5562769:
+    core_smiles: '*c1cc(CNC)ccc1-n1cc(-c2nc(NC3CCN(*)CC3)ncc2*)cn1'
+    core_hac: 27
+    side_hac: 7
+    core_fraction: 0.794
+    attachment_points: 3
+    tanimoto_median: 0.4894
+    usable_floors:
+    - 0.45
+    - 0.5
+    pass_fractions:
+      '0.35': 1.0
+      '0.40': 0.9925
+      '0.45': 0.892
+      '0.50': 0.4065
+      '0.55': 0.0285
+    floor_by_pass_fraction:
+      '0.10': 0.5341
+      '0.25': 0.5111
+      '0.50': 0.4894
+      '0.75': 0.4688
+      '0.90': 0.4455
+  CHEMBL101801:
+    core_smiles: '*c1ccc(Nc2nc(*)c(*)c(OCC3CCCCC3)n2)cc1'
+    core_hac: 21
+    side_hac: 6
+    core_fraction: 0.778
+    attachment_points: 3
+    tanimoto_median: 0.4504
+    usable_floors:
+    - 0.4
+    - 0.45
+    - 0.5
+    - 0.55
+    pass_fractions:
+      '0.35': 0.956
+      '0.40': 0.761
+      '0.45': 0.5005
+      '0.50': 0.3135
+      '0.55': 0.193
+    floor_by_pass_fraction:
+      '0.10': 0.6308
+      '0.25': 0.5303
+      '0.50': 0.4533
+      '0.75': 0.4026
+      '0.90': 0.369
+  CHEMBL361348:
+    core_smiles: '*c1ccc(Nc2cc(N[C@H]3CC[C@@H](*)CC3)nc3c(*)cnn23)cc1'
+    core_hac: 23
+    side_hac: 10
+    core_fraction: 0.697
+    attachment_points: 3
+    tanimoto_median: 0.4156
+    usable_floors:
+    - 0.4
+    pass_fractions:
+      '0.35': 0.9775
+      '0.40': 0.7005
+      '0.45': 0.052
+      '0.50': 0.0025
+      '0.55': 0.0
+    floor_by_pass_fraction:
+      '0.10': 0.443
+      '0.25': 0.4304
+      '0.50': 0.4198
+      '0.75': 0.3953
+      '0.90': 0.3765
+  CHEMBL418985:
+    core_smiles: '*c1ccc(Nc2cc(-c3cccc(*)c3)[nH]n2)cc1'
+    core_hac: 18
+    side_hac: 6
+    core_fraction: 0.75
+    attachment_points: 2
+    tanimoto_median: 0.45
+    usable_floors:
+    - 0.4
+    - 0.45
+    - 0.5
+    pass_fractions:
+      '0.35': 0.987
+      '0.40': 0.8635
+      '0.45': 0.5055
+      '0.50': 0.102
+      '0.55': 0.002
+    floor_by_pass_fraction:
+      '0.10': 0.4906
+      '0.25': 0.4727
+      '0.50': 0.4483
+      '0.75': 0.4194
+      '0.90': 0.3881
+  CHEMBL84347:
+    core_smiles: '*CCNc1cc(-c2ccc[nH]2)c2c3c(ccc(*)c13)NC2=O'
+    core_hac: 21
+    side_hac: 6
+    core_fraction: 0.778
+    attachment_points: 2
+    tanimoto_median: 0.4865
+    usable_floors:
+    - 0.45
+    - 0.5
+    pass_fractions:
+      '0.35': 0.9965
+      '0.40': 0.9745
+      '0.45': 0.828
+      '0.50': 0.4045
+      '0.55': 0.0615
+    floor_by_pass_fraction:
+      '0.10': 0.5373
+      '0.25': 0.5132
+      '0.50': 0.4865
+      '0.75': 0.4576
+      '0.90': 0.4337
