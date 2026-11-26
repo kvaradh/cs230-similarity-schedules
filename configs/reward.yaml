@@ -73,22 +73,33 @@ synthetic_accessibility:
 # dominated by whichever molecule sits nearest zero, and ONE such molecule in
 # this run tripled the apparent activity spread from 0.28 to 0.90.
 #
-#   robust sd(log x), n=527:  activity 0.277   qed 0.496   sa 0.209
+# Measured on results/bestofn_final, the committed baseline, AFTER the
+# uncertainty threshold was corrected to 0.3010 (see above). That correction
+# tightened the activity component's robust log-spread from 0.277 to 0.252:
+#
+#   robust sd(log x), n=519:  activity 0.252   qed 0.476   sa 0.211
 #
 # Share of log-reward variance:
-#   (1,    1, 1   )  activity 20.9%  qed 67.1%  sa 12.0%
-#   (3,    1, 1   )  activity 70.4%  qed 25.1%  sa  4.5%   <- old placeholder
-#   (2,    1, 1.75)  activity 44.6%  qed 35.8%  sa 19.6%
-#   (2.75, 1, 1.75)  activity 60.4%  qed 25.6%  sa 14.0%   <- adopted
+#   (1,    1, 1   )  activity 17.5%  qed 69.9%  sa 12.6%
+#   (3,    1, 1   )  activity 65.6%  qed 29.1%  sa  5.3%   <- old placeholder
+#   (2,    1, 1.75)  activity 39.2%  qed 39.1%  sa 21.7%
+#   (2.75, 1, 1.75)  activity 56.9%  qed 26.9%  sa 16.2%   <- adopted
+#   (3,    1, 1.75)  activity 61.1%  qed 24.3%  sa 14.6%
 #
 # The target is 60/25/15: activity as the objective, QED and SA as live
 # constraints. That split is a judgement about what the reward should value;
 # the data only converts it into weights, via w_k proportional to
-# sqrt(s_k)/sd_k. At the old (3, 1, 1) synthetic accessibility carried 4.5% of
-# the gradient and was close to inert; at equal weights QED would take 67%.
+# sqrt(s_k)/sd_k. At the old (3, 1, 1) synthetic accessibility carried 5.3% of
+# the gradient and was close to inert; at equal weights QED would take 70%.
 #
-# Re-derive if the surrogate changes again: the activity component's spread
-# depends on it, and these weights follow from that spread.
+# 2.75 is kept rather than chased to exactly 60.0%. The inverse solve landed at
+# activity 3.09 on one run and 2.93 on another, so it moves with sampling noise
+# in the component spreads, and 2.75 (56.9%) and 3.00 (61.1%) straddle the target
+# from either side of that noise. Targeting 60.0% to a decimal would be fitting
+# one run's sample. 56.9/26.9/16.2 honours the judgement the target encodes.
+#
+# Re-derive if the surrogate OR the uncertainty threshold changes: the activity
+# component's spread depends on both, and these weights follow from that spread.
 weights:
   activity: 2.75
   qed: 1.0
