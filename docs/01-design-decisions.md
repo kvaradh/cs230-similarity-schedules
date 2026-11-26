@@ -36,6 +36,63 @@ molecular weight or lipophilicity. Before relying on the agreement metric, compu
 agreement a trivial descriptor baseline (logP alone) would produce on the same molecules.
 If logP reproduces most of it, the metric is not measuring what we think.
 
+### Confirmed 2026-11-25, with the scorers named and top-k raised
+
+The endpoint stands as written. `docs/04` had recommended falling back to a single scorer
+because Boltz-2 was a stretch on two counts, and both have since gone: the oracle runs on
+**the cluster L40 nodes with 48 GB**, above the 48 GB minimum the packaged container
+states, so the memory risk in change 3 is closed by hardware rather than by budget; and at
+roughly 15-37 GPU-hours the time cost is immaterial against that allocation.
+
+**Scorers: AutoDock Vina** (physics-based, CPU, pip-installable) **and Boltz-2** (learned).
+smina, specified originally, is not installable on the development machine without a
+source build against Boost and OpenBabel; Vina is what smina forked from and the
+mechanistic contrast with Boltz-2, which is the point of the pairing, is unaffected.
+Rosetta was considered and rejected: it is a *third physics-based* scorer, so agreement
+between it and Vina would be far weaker evidence than agreement between Vina and
+Boltz-2, and it costs minutes to hours per complex for no gain on the claim.
+
+**top-k raised from 10 to 25.** This is the substantive change and it addresses a power
+problem the endpoint had as written. Agreement-conditioning takes an intersection: if each
+scorer independently ranks roughly a quarter of top-10 candidates above the lead, the
+intersection is about 6%, or **0.6 events per lead out of 10 candidates**. The per-lead
+numbers entering the paired test would be tiny integers and the test would have almost no
+power -- producing a null that means "the endpoint could not see it" rather than "the
+curriculum does not work", which is the same uninterpretable-null failure this change was
+made to avoid in the first place. At top-k 25 Boltz costs about 37 GPU-hours and the
+resolution roughly doubles. Vina is CPU and effectively free, so it scores **every**
+gate-passing candidate, not just the top-k.
+
+**Validate both scorers before trusting either.** 40 molecules have measured CDK2
+pActivity spanning 4.23 to 9.48 -- the 10 evaluation leads and their 30 near-lead analogs
+-- and all are held out of surrogate training. Report each scorer's Spearman against
+measured activity on that set, overall and within each lead's own family, before it
+adjudicates anything generated. Three reasons: it is a gate, since a scorer that cannot
+rank molecules whose activity is known cannot rank molecules whose activity is not; it is
+a finding either way, because Warren et al. found docking poor at ranking close analogs,
+so a weak Vina result on the near-lead families *supports* agreement-conditioning rather
+than undermining it; and it partially addresses the memorization caveat in `docs/00`
+section 8, which cannot be disproved but can be reported alongside measured performance
+on this specific held-out set.
+
+**Pre-registered secondaries**, so a sparse primary cannot leave the study with nothing:
+each scorer's own rank-improvement fraction reported separately; per-lead mean rank change
+under each scorer; the inter-scorer agreement rate, which is of interest in itself; and
+the dead-group trace, which is mechanism evidence independent of the oracles entirely.
+
+**Pre-registered controls:** Vina redocking RMSD on the crystal ligand, before anything
+else, since a docking setup that cannot reproduce a known pose is not measuring binding;
+the 40-molecule oracle validation above; and the logP-only baseline named in the paragraph
+above this section.
+
+**Pre-registered fallback:** if Boltz-2 fails validation or cannot be run, the primary
+becomes Vina-only rank improvement, stated plainly as a deviation from this document
+rather than quietly substituted.
+
+Writing the secondaries, controls and fallback down **before any arm runs** is what
+separates this from metric-shopping after the fact, and the commit date above is the
+evidence of when it was fixed.
+
 ## Change 2: uncertainty-aware reward
 
 **Was:** single D-MPNN, predicted activity entered directly.

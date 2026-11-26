@@ -279,14 +279,42 @@ policy before any training, so it cannot be tuned to a result.
 
 ---
 
-## 4. Docking program and receptor — OPEN
+## 4. Docking program and receptor — PARTLY RESOLVED 2026-11-25
 
 smina is the pragmatic choice. Still needed: which CDK2 PDB structure, how the box is
 defined, and which redocking control validates it.
 
-**Decision:**
-**Date:**
+**Decision:** **AutoDock Vina**, with Boltz-2 as the second, mechanistically different
+scorer. The receptor structure and box are **still open**.
+**Date:** 2026-11-25
 **Reasoning:**
+
+smina is not installable on the development machine without a source build against Boost
+and OpenBabel: there is no Homebrew formula and no conda or mamba present. `vina==1.2.7`
+resolves cleanly from pip. Vina is the program smina forked from, so the mechanistic
+contrast with Boltz-2 -- physics against learned, which is the whole point of pairing
+them -- is unaffected, and the Warren et al. caveat about ranking close analogs applies
+equally to both.
+
+Rosetta was considered and rejected. It is a **third physics-based** scorer, so agreement
+between Rosetta and Vina would be much weaker evidence than agreement between Vina and
+Boltz-2; it costs minutes to hours per complex against Vina's seconds; and Warren et al.
+gives no reason to expect it to be the exception on congeneric series. It belongs in
+Future Work for selectivity or interface-energy analysis, not as an endpoint scorer.
+
+Boltz-2 is **in**, not a stretch. See `docs/01` change 1, confirmed the same day: the L40
+nodes on the cluster have 48 GB, which closes the memory risk in change 3, and the oracle
+cost is immaterial against that allocation. The primary endpoint therefore remains
+agreement-conditioned rather than falling back to a single scorer.
+
+**Still open, and the next thing to do in `src/eval/`:** which CDK2 PDB structure, how the
+box is defined around the bound ligand, and the redocking control. `docs/04` Track B is
+unambiguous that the redocking RMSD comes first -- a docking setup that cannot reproduce a
+known crystal pose is not measuring binding, and nothing downstream of it means anything.
+Add to that the 40-molecule oracle validation specified in `docs/01` change 1: the 10
+leads and 30 near-lead analogs have measured pActivity spanning 4.23 to 9.48 and are held
+out of surrogate training, so each scorer's competence on this target can be measured
+before it adjudicates anything generated.
 
 ---
 

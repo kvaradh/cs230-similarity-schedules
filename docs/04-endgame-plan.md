@@ -56,7 +56,7 @@ Keep these on the Future Work list in the report rather than attempting them:
 curriculum arm beating a fixed arm shows that moving the floor helps, not that
 tightening does, and that is the claim.
 
-## Decision needed now: the primary endpoint
+## Decision needed now: the primary endpoint — DECIDED 2026-11-25
 
 The endpoint in `docs/01` is **agreement-conditioned** rank improvement: a candidate
 counts only when **both** Boltz-2 **and** docking rank it above the lead. Neither
@@ -76,6 +76,31 @@ Options, in order of preference:
 
 **Recommended: (a).** Decide by Nov 18, because it determines what `src/eval/` has to
 contain.
+
+**Decided 2026-11-25: none of the above -- the endpoint stands as originally written,
+with Boltz-2 kept in.** Option (a) was recommended on 17 Nov because Boltz-2 was a
+stretch on memory and time. Both reasons went away: the oracle runs on the cluster L40 nodes
+with 48 GB, above the container's stated minimum, and the cost is immaterial against that
+allocation. So the primary stays **agreement-conditioned** rather than degrading to a
+single scorer.
+
+Two changes to the endpoint as written, both recorded in `docs/01` change 1:
+
+- **Scorers are Vina and Boltz-2.** smina needs a source build on this machine; Vina is
+  what smina forked from and the physics-against-learned contrast is unaffected. Rosetta
+  rejected as a redundant third physics scorer.
+- **top-k raised 10 -> 25.** Agreement-conditioning takes an intersection, so at top-10
+  the primary would have carried roughly 0.6 events per lead and almost no power -- an
+  uninterpretable null by a different route than the one change 1 was written to avoid.
+
+Plus pre-registered secondaries, controls and a fallback, fixed before any arm runs. The
+one thing that must happen first in `src/eval/` is the **Vina redocking control**: a
+setup that cannot reproduce a known crystal pose is not measuring binding. Then the
+40-molecule oracle validation, since both scorers should be shown competent on molecules
+whose activity is measured before either adjudicates molecules whose activity is not.
+
+Still open and now the only blocker: **which CDK2 structure and how the box is defined**
+(`docs/03` question 4).
 
 ---
 
@@ -427,16 +452,24 @@ Run these in order. Steps 1 and 6 are the ones that fail silently and expensivel
 2. **Rebuild the environment** for x86_64 Linux with CUDA torch in an interactive job
    (`srun --partition=gpu --gres=gpu:1 --pty bash`). Keep the pins in
    `requirements.txt`, especially `transformers==4.57.6` -- upgrading it breaks `safe`.
-3. **Smoke `grpo_slice.py` on the GPU**, ~10 updates. Confirm `valid_frac` and
-   `core_frac` are both 1.0. If validity has collapsed, the tokenizer post-processor fix
-   did not survive the rebuild, and that failure is silent: rewards all zero, loss and KL
-   both healthy-looking.
+3. **Smoke `grpo_slice.py` on the GPU**, ~10 updates. Confirm `valid_frac` is ~1.0. If
+   validity has collapsed, the tokenizer post-processor fix did not survive the rebuild,
+   and that failure is silent: rewards all zero, loss and KL both healthy-looking. Do
+   **not** expect `core_frac` to be 1.0 here -- that needs step 3a.
+
+3a. **Screen the prompts: `python scripts/screen_prompts.py`.** Writes
+   `configs/prompts.yaml`, and `run_arm.py` refuses to start without it. Cheap on a GPU,
+   slow on CPU, and it recovers real signal rather than tidying up -- see "Off-core
+   generation is a prompt property" below. Expect roughly 75-80% of encodings to
+   survive.
 4. **Time ten updates.** This is the measurement that collapses the 45-90 GPU-hour
    estimate and decides G. The dead-group table above says G=16 cuts mean dead groups
    from 9.4% to 1.1%, and the cluster can afford it, so G=16 is the likely answer.
-5. **First end-to-end `run_arm.py`**: all three arms, one lead, one seed, tiny
-   (`--updates 6 --group-size 4`). The training path, the step-tracking callback and the
-   adapter saving have never executed.
+5. **End-to-end `run_arm.py`**: all three arms, one lead, one seed, tiny
+   (`--updates 6 --group-size 4`). **Passed locally 2026-11-25** -- identical
+   fingerprints across all three arms, floors flat/rising/falling as designed, all three
+   adapters written, `core_frac` 1.0 with screened prompts. Repeat it on the GPU anyway,
+   since nothing has run on CUDA.
 6. **`verify_arms.py` on those three.** Must report `1/1 cells are controlled
    comparisons` and exit 0. **Then open `trace.csv` and confirm the `floor` column
    actually moves**: flat for fixed, rising for curriculum, falling for loosening. If it
@@ -453,6 +486,49 @@ Still missing after this, in priority order:
   is a separate thin script and does not exist yet.
 - **`src/eval/` is empty.** Vina is decided (open question 4), but the receptor
   preparation and the redocking control are unwritten. Track B below.
+
+### Off-core generation is a prompt property, not chance
+
+The 30-update slice at G=8 measured `core_frac_mean` 0.80, **not** the 1.0 the 3-update
+smoke test suggested. The shorter run was simply too small to contain the failure. The
+distribution is bimodal across updates: most at 1.00, six of thirty at 0.000-0.250, and
+calls 1 and 9 produced eight valid molecules each of which **none** retained the core.
+
+One update samples one prompt and draws all G completions from it, so a prompt-level
+cause looks exactly like that. Confirmed by screening 12 distinct randomized encodings of
+CHEMBL84347's core: **9 at 4/4 core retention, 3 at 0/4, nothing in between.** Core
+retention is deterministic in the encoding. The failures all carry an attachment digit on
+the first atom (`C4CN...`, `C5CN...`, `c16ccc...`) while the structurally similar
+`C(C5)Nc1cc...`, same core with the attachment in a branch, retains 4/4 -- the model
+appears to close that digit internally instead of leaving it for the next fragment.
+
+This also explains the dead-group excess, and the explanation is good news for the
+mechanism. Measured 30% against a predicted 17.5%, which decomposes as **5 of 30 from
+gate failures with the core intact (17%, matching `(1-p)^G` almost exactly)** plus **4 of
+30 from off-core batches, which the model does not claim to cover.** The theory is right;
+the excess has its own cause.
+
+`scripts/screen_prompts.py` fixes it, run once per lead on the **frozen** policy so the
+surviving set is arm-independent by construction, exactly like the floor calibration in
+`docs/01` change 4. The prompt set is hashed into `run_arm.py`'s fingerprint, since two
+arms trained on different encodings are not a controlled comparison, and `run_arm.py`
+refuses to start on an unscreened set unless `--allow-unscreened` is passed. Verified:
+with screening, `core_frac_mean` is 1.0.
+
+Worth noting for the writeup that this would not have **biased** the arms -- all three
+would have paid the same tax -- but it would have wasted roughly an eighth of the compute
+and diluted the effect being measured.
+
+### Slice timing, measured
+
+126 s/update at G=8 against 59.5 s at G=4, so roughly linear in G. That is ~44 hours for
+one 1,250-update run on CPU, confirming 90 runs is strictly a GPU job. Reward scoring is
+1.7 s of 3,780 s, **0.045% of wall time**: risk 2 in the table below is closed.
+
+Reward mean rose from 0.0617 to 0.1063 across the run and core retention drifted up
+0.821 -> 0.875. At n=30 that is not a result, but the loop moves in the right direction
+rather than collapsing. Gate pass rate came in at 0.196 against this lead's 0.195 in
+`bestofn_final`, so the frozen-policy floor calibration holds under training.
 
 ## Phase 2 — Runs and oracle, in parallel (Nov 23-27, 5 days)
 

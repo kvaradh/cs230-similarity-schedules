@@ -99,8 +99,10 @@ notebooks/        Exploration only. Nothing load-bearing.
 The Nov 10 milestone is submitted. Phases 0 to 4 are done (data, surrogate, feasibility
 probe, reward + best-of-N), and **Phase 1's GRPO vertical slice runs end to end** --
 `scripts/grpo_slice.py`, one lead, real reward, TRL + LoRA. **Next are the three arms and
-the oracle evaluation.** `src/eval/` is still empty and the primary-endpoint question is
-the one thing blocking it. **`docs/04-endgame-plan.md` is the operative plan**, dated and
+the oracle evaluation.** `src/eval/` is still empty. The primary endpoint is **settled**
+(`docs/01` change 1, confirmed 2026-11-25: agreement-conditioned across Vina and
+Boltz-2, top-k 25), so what blocks `src/eval/` is now only the CDK2 receptor choice and
+the redocking control. **`docs/04-endgame-plan.md` is the operative plan**, dated and
 scoped to the Dec 4 deadline; its "Phase 0 results" section records what the unblocking
 work measured, and it supersedes the "After the milestone" section of `docs/02` wherever
 they compete for time.
