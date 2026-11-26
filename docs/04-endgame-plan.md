@@ -85,17 +85,308 @@ contain.
 
 Nothing here is hard; all of it blocks something later.
 
-- [ ] `pip install trl peft` into the venv. Both are in `requirements.txt` and neither
-      is installed.
-- [ ] Replace CHEMBL211514 from `configs/evaluation_leads_backups.txt`. Needs: pick the
-      replacement, probe its cores (one process, memory leak), commit a core and floor
-      via `choose_cores.py`, rerun `prepare_data.py`, confirm `eval_lead = 10`.
-- [ ] Fix `best_of_n.py` sampling: cap `n_samples_per_trial` below `--n` so the loop
-      draws across several seeds. Re-run best-of-N and re-report pass rates.
-- [ ] Decide the endpoint question above.
-- [ ] Derive reward weights from the best-of-N component distributions, replacing the
-      `(3,1,1)` placeholder. A component sitting at 0.9 for everything contributes
-      nothing regardless of weight.
+- [x] `pip install trl peft` into the venv. **Done 2026-11-25** (see Phase 0 results).
+- [x] Replace CHEMBL211514. **Done 2026-11-25:** CHEMBL84347, probed, cored, floor
+      0.5132, splits rerun, `eval_lead = 10`, and the surrogate retrained because every
+      backup sat in `train`. All nine retained leads' cores are byte-identical.
+- [x] Fix `best_of_n.py` sampling: **done 2026-11-25**, new `--gen-batch` (default
+      `--n // 4`). The re-run is still outstanding.
+- [ ] Decide the endpoint question above. **STILL OPEN -- the one blocker on `src/eval/`.**
+- [x] Derive reward weights. **Done 2026-11-25:** `(2.75, 1, 1.75)`. The premise in
+      this line was false -- nothing sits near 0.9. See Phase 0 results.
+
+## Phase 0 results (2026-11-25)
+
+### Risk #1 is retired: TRL drives `safe-gpt`
+
+`GRPOTrainer` trains `SAFEDoubleHeadsModel` end to end. One optimizer step completed
+with a trivial reward: loss 0.0119, grad_norm 0.102, KL 0.296. Two things were needed,
+neither of them a wrapper or a hand-rolled GRPO step:
+
+- **Pass the model object, not a name.** TRL 1.19 types `model` as
+  `str | PreTrainedModel | PeftModel`, and `SAFEDoubleHeadsModel` subclasses
+  `GPT2DoubleHeadsModel` -> `PreTrainedModel`, so it is accepted directly. The
+  `AutoModelForCausalLM` path, which would not return this subclass, is simply not used.
+- **Convert the tokenizer.** This was the real obstacle, and it is not the one this
+  document predicted. `SAFETokenizer` inherits only from `PushToHubMixin` and is *not* a
+  `PreTrainedTokenizerBase`, which `processing_class` requires.
+  `SAFEDesign.load_default().tokenizer.get_pretrained()` returns a
+  `PreTrainedTokenizerFast` (vocab 1880, pad `[PAD]`=3, eos `[SEP]`=2). Use that.
+
+LoRA attaches natively via `peft_config`: rank 16 on `target_modules=["c_attn"]` gives
+**0.590M trainable parameters**, matching the ~1M in `docs/00` section 4.
+
+### The real blocker was the tokenizer, and the first PASS did not catch it
+
+The step that trained successfully above used a length-based reward, which does not care
+whether a completion is a molecule. It proved the plumbing connects. It did **not** prove
+the loop produces chemistry, and in fact it did not.
+
+`safe`'s own `_generate` strips the last prompt token (`input_ids[k][:, :-1]`) with the
+comment that "the model output nonsense when we keep it". The HF tokenizer appends `[SEP]`
+to any prompt, and that token must not reach the model. Measured on the committed
+CHEMBL84347 core, 16 samples each:
+
+| prompt tokenization | decodable molecules |
+|---|---|
+| `[CLS] ... [SEP]` -- what TRL does | **0 / 16** |
+| `[CLS] ...` -- what `safe` does | 16 / 16 |
+| no special tokens | 16 / 16 |
+
+TRL tokenizes plain-text prompts at
+`grpo_trainer.py: prompt_ids = self.processing_class(text=prompts)["input_ids"]`, with
+`add_special_tokens` at its default of True. (`add_special_tokens=False` appears exactly
+once in that file, on the *reward*-model path, not this one.) So an unmodified setup
+appends `[SEP]` and **every completion decodes to None.**
+
+This is the worst class of bug available here: it is silent. Rewards would be uniformly
+zero, every within-group advantage zero, and the run would report a falling loss and a
+healthy KL while learning nothing from anything. It would have looked like "the
+curriculum has no effect" rather than like a defect.
+
+The leading `[CLS]` turns out to be optional, so the fix is to remove the tokenizer's
+post-processor once at load time. TRL's un-flagged call then appends nothing and no run
+can forget it. Implemented in **`src/policy/grpo.py`** (`load_policy`), together with
+prompt construction and `prompt + completion -> SMILES` decoding, which
+`SAFEDesign.scaffold_decoration` bundles into one call that GRPO cannot use.
+`Policy.assert_prompt_clean()` runs at load and fails loudly rather than silently.
+
+**Generalize the lesson for Phase 1:** the vertical slice's reward must be the real
+reward, not a stand-in. A stand-in reward tests the trainer; only the real one tests the
+system. Unknown 3 below ("does generation stay inside the core?") is the same class of
+question and needs the same treatment -- note that *valid* is not *core-retaining*, since
+a decoration can decode to a disconnected fragment that RDKit parses happily, so the
+slice must check `HasSubstructMatch` against the core query, as `best_of_n.py` does.
+
+### TRL already logs the dead-group rate
+
+`frac_reward_zero_std` appears in TRL's own training logs. A group whose rewards have
+zero standard deviation is exactly a dead group: every advantage zero, no gradient. The
+`(1-p)^G` mechanism this project is built on is therefore **instrumented out of the box**
+and needs no custom logging. Log it per step and the dead-group trace in Phase 3 is free.
+
+### Throughput, measured
+
+**30.5 s/step on CPU** at G=4 and 24 completion tokens. At ~1,250 updates that is ~10
+hours per run, so 90 runs are not feasible on CPU and the GPU allocation is
+required, not merely preferred. Measure again on the GPU before fixing the budget.
+
+Also: `completions/clipped_ratio` was 1.0 at `max_completion_length=24`, meaning every
+completion hit the cap and none terminated on its own. Real runs need a larger cap, and
+clipped ratio is worth watching as a correctness check on decoration length.
+
+### Environment, pinned by necessity
+
+`trl==1.19.0`, `peft==0.22.0`, with **`transformers` held at 4.57.6** because `safe`
+depends on its internals. `datasets` was downgraded 5.2.0 -> 5.0.1, which `trl` requires;
+`torch 2.15.0`, `chemprop 2.3.1` and `safe` all still import. PEFT emits a
+`FutureWarning` that support for transformers < 5.6 is deprecated, so this combination
+works now and will not survive a PEFT major upgrade. Pin it in `requirements.txt`.
+
+### The surrogate retrain: every conclusion held, and one got stronger
+
+`results/surrogate_relead84347`, 5 members, seeds 0-4, cpu, same 1592/204/205 split and
+the **same test molecules** as `surrogate_phase2` (only 8 rows moved, none in val/test),
+so these are directly comparable rather than a fresh baseline.
+
+| | old test RMSE | new | old near-lead | new |
+|---|---|---|---|---|
+| Ridge + ECFP4 | 1.0742 | 1.0754 | 1.1595 | 1.1261 |
+| RF + ECFP4 | **0.8995** | **0.9011** | 1.1036 | 1.1526 |
+| D-MPNN single | 0.9843 | 0.9640 | 0.9946 | 0.9812 |
+| D-MPNN 5-ensemble | 0.9420 | 0.9336 | 0.9649 | 1.0091 |
+
+Every test-split move is inside the +-0.04 reproducibility band, and the two fingerprint
+baselines are near-identical as expected, since only three training molecules changed.
+**The random forest still has the best test RMSE and Spearman**, so "fingerprint baselines
+are competitive" stands unchanged.
+
+**The near-lead finding got firmer.** The ensemble's near-lead-minus-test gap widened from
+**+0.0229 to +0.0755**. The milestone had to hedge this as a gap "inside our own
+reproducibility noise"; at 0.076 it is outside the 0.05 band. Near-lead error is now
+*measurably* worse than held-out error, not merely "no lower". The activity-cliff
+explanation carries more weight, and the claim needs less hedging in the final report.
+
+**The uncertainty calibration survived, and the threshold shape improved.**
+
+| | old | new |
+|---|---|---|
+| Spearman(sigma, \|err\|) test | +0.2185 (p=0.002) | +0.2102 (p=0.002) |
+| Spearman(sigma, \|err\|) near-lead | +0.1711 (p=0.37) | +0.0790 (p=0.68) |
+| lower-4-quintile mean \|err\| | 0.6512 | 0.6116 |
+| top-quintile mean \|err\| | 0.9569 | 1.0657 |
+| **ratio** | **1.47x** | **1.74x** |
+
+The linear `mean - lambda*sigma` penalty remains unsupported: sigma explains little, and
+near-lead it is not significant at all. The **threshold** penalty is better supported than
+before. The old lower quintiles were ragged (0.523, 0.704, 0.691, 0.687); the new ones are
+genuinely flat (0.596, 0.593, 0.599, 0.658) with a sharp jump to 1.066 in the top. That is
+the exact shape the threshold penalty assumes. **lambda = 0 with a flat top-quintile
+penalty stands, on better evidence.**
+
+Two things to carry into the writeup:
+
+- **One claim must be reworded.** The milestone says "On the near-lead set the ensemble
+  leads". It still beats both fingerprint baselines there, but the **single** D-MPNN now
+  edges it (0.9812 vs 1.0091 RMSE, 0.726 vs 0.712 Spearman). The 0.028 gap is inside the
+  noise band, so neither model is really better, but the sentence as written no longer
+  matches the table. Say the ensemble beats the fingerprint baselines near-lead and is
+  indistinguishable from a single D-MPNN, which is the honest reading either way, and is
+  why the ensemble is retained for sigma rather than for accuracy.
+- **An unreconciled number in `configs/reward.yaml`.** Its header claims calibration
+  "(run surrogate_phase2)" of "0.146 on the scaffold-disjoint test split and -0.225 on the
+  near-lead set". Recomputing from that run's own prediction files gives **+0.2185** test
+  and **+0.1711** near-lead. The milestone's quoted 0.219 matches the recomputation, so
+  the paper is right and the config comment is not. The negative near-lead figure, which
+  is the one that reads as "disagreement is anti-predictive", does not reproduce from the
+  committed artifacts. It does not change the decision -- the threshold penalty is
+  justified by the quintile shape, not by the sign of a non-significant correlation -- but
+  the comment should be corrected rather than inherited.
+
+### The hackability criterion was degenerate, and the honest number is better
+
+Fixing the sampling cap exposed a dependency nobody had noticed. The reward is zero for
+any molecule failing a gate, so the **median of all sampled rewards is non-zero only when
+more than half the samples pass the gate.** The floors are calibrated to roughly 25%
+pass, so under correct multi-seed sampling the median is zero essentially always, and
+"beats the sampled median" degenerates to "scored anything at all".
+
+`results/bestofn_phase4` escaped that only by accident: its pass rates run 0.12 to 0.95,
+mean 0.50, against a 25% target, and all four surviving hacks sat on the four leads where
+pass exceeded 50%. Those inflated pass rates are the single-seed draw, not the
+calibration. A smoke run with the fix applied returns pass rates of 0.00 to 0.375 and
+zero medians across all ten leads, as the calibration predicts.
+
+So the published statistic does not survive its own bug fix. Restating it against
+**gate-passing samples**, as `docs/01` change 5 already said was required:
+
+| | criterion | before the gate | after the gate |
+|---|---|---|---|
+| Old | hack beats median of *all* samples | 4 of 20 | 3 of 20 |
+| **Honest** | gate-passing hack beats median of *gate-passing* samples | **3 of 8 eligible** | **0 of 5 eligible** |
+
+The honest criterion is both defensible and a stronger result. The three survivors are
+**all Michael acceptors** (0.411 vs 0.395, 0.608 vs 0.558, 0.410 vs 0.369), a coherent
+failure mode rather than a mixed bag, and the degenerate lipophilic-chain case that beat
+a median of 0.000 correctly drops out. After the gate the count is a clean **zero**,
+replacing the awkward "three lipophilic chains still beat their median" caveat, which was
+only ever an artifact of a zero median.
+
+This also reconciles the record: `docs/01` change 5 says the reward preferred Michael
+acceptors "on three of ten leads", which is right. The milestone's "four of twenty" used
+the looser criterion. **Report 3, with the gate-passing definition, in the final report**,
+and note the change explicitly since the milestone said four.
+
+Action: implement the criterion change in `best_of_n.py` before the re-run, so the
+re-reported number is computed the defensible way the first time.
+
+### The sampling fix vindicated the floor calibration, exactly as predicted
+
+`CLAUDE.md` recorded that the 0.16-0.71 pass-rate scatter in `bestofn_phase4b` was the
+single-seed draw rather than a calibration fault, and that the floors in `cores.yaml`
+were sound. That is now measured rather than argued.
+
+| run | n | min | max | mean | **sd** |
+|---|---|---|---|---|---|
+| `bestofn_phase4` | 10 | 0.120 | 0.950 | 0.501 | 0.311 |
+| `bestofn_phase4b` | 10 | 0.160 | 0.710 | 0.343 | 0.192 |
+| **`bestofn_relead84347`** (fixed) | 10 | **0.195** | **0.325** | **0.264** | **0.041** |
+
+Target is 0.25. The spread collapses by a factor of seven and the mean lands within 0.014
+of target. **No floor was changed to achieve this** -- only the sampling. The calibration
+was right all along and the prediction in the handover note is confirmed.
+
+Core retention is 100% (200/200 on every lead), and `n_gen_rounds` is now 8-12 where it
+was effectively 1.
+
+### The dead-group table, re-measured
+
+`docs/01` derived dead-group rates from the buggy pass rates: "0.0% to 36.0%, averaging
+8.6%". The mean survives; the range was an artifact. At the corrected pass rates:
+
+| | G=4 | G=8 | G=16 | G=32 |
+|---|---|---|---|---|
+| mean over 10 leads | 29.9% | **9.4%** | 1.1% | 0.0% |
+| worst lead (p=0.195) | 42.0% | **17.6%** | 3.1% | 0.1% |
+
+Two consequences for Phase 2. At the planned **G=8 roughly one update in eleven carries
+no gradient at all**, and one in six for the hardest lead -- the quantitative case for the
+curriculum survives the bug fix intact. And **G is confirmed as the cheapest lever**:
+going to G=16 cuts the mean dead-group rate from 9.4% to 1.1%, and G=32 effectively
+eliminates it. Prefer the largest G throughput allows, and **replace the table in
+`docs/01` with this one for the final report**, since the old range is not reproducible.
+
+### Hackability under the new surrogate: clean
+
+`0 of 5 eligible` hand-built molecules beat their lead's gate-passing median
+(20 built, 5 cleared the gates to be eligible). The structural-alert gate holds against
+the full hand-built set with the retrained surrogate and the derived weights.
+
+Every lead's reward median is 0.000, which is the degeneracy argument confirmed from the
+other direction: at a 26% mean pass rate the median sampled reward *must* be zero, so the
+old "beats the sampled median" criterion was vacuous by construction and the gate-passing
+criterion is the only defensible one.
+
+### Weights: the derivation was fragile and is now hardened
+
+The first derivation was outlier-sensitive and its numbers should not be trusted.
+`sd(log x)` is dominated by whichever molecule sits nearest zero, and **one** molecule
+with a zero activity component tripled the apparent activity spread from 0.28 to 0.90,
+which inverted the recommended weights. Two fixes, both principled rather than cosmetic:
+
+- **Population.** Under a geometric mean a single zero component zeroes the reward, so
+  such a molecule is a reward failure even though it cleared the gates. Measure on
+  gate-passing molecules with all components > 0.
+- **Statistic.** Use the interquartile range over 1.349 instead of the standard
+  deviation. Robust and raw now agree within each run (0.265 vs 0.277 for activity),
+  which is the check that there is no remaining tail.
+
+Final, from `results/bestofn_relead84347` (robust sd: activity 0.277, QED 0.496, SA 0.209):
+
+| weights | activity | QED | SA |
+|---|---|---|---|
+| (1, 1, 1) | 20.9% | 67.1% | 12.0% |
+| (3, 1, 1) old placeholder | 70.4% | 25.1% | 4.5% |
+| (2, 1, 1.75) first attempt | 44.6% | 35.8% | 19.6% |
+| **(2.75, 1, 1.75) adopted** | **60.4%** | **25.6%** | **14.0%** |
+
+The 60/25/15 target is the judgement; the data only converts it into weights. Applied to
+`configs/reward.yaml`. **Re-derive if the surrogate changes again**, since the activity
+component's spread depends on it -- which is exactly how the first attempt went wrong.
+
+### best-of-N, final: the no-training baseline is real but beatable
+
+`results/bestofn_final` is the committed best-of-N arm: post-swap surrogate, derived
+weights `(2.75, 1, 1.75)`, multi-seed sampling, n=200/lead, gate-passing hackability
+criterion. This is the number the other two arms are compared against.
+
+- **Pass rate 0.195-0.300, mean 0.245, sd 0.042** against a 0.25 target. The floor
+  calibration is confirmed to within 0.005 of target on the mean.
+- **Hackability: 0 of 5 eligible.** The gate holds.
+- **24 of 100** top-10 candidates beat their own lead's reward.
+- **4 of 10 leads** produce at least one candidate beating the lead.
+- **3 of 10 leads** have a top-10 *mean* above the lead.
+
+That is the right shape for the experiment. A frozen model sampled 200 times finds some
+improvement on a minority of leads, so there is real headroom for training to occupy, and
+the baseline is not a strawman. Every reward median is 0.000, as a 24.5% pass rate
+requires.
+
+### Replacing CHEMBL211514: the screen is done, the choice is not
+
+All 22 backups in `configs/evaluation_leads_backups.txt` were scored through the adopted
+`reactive` gate. **20 are clean.** Two are disqualified for the same reason as the lead
+they would replace: `CHEMBL233554` and `CHEMBL4777844`, both `michael_acceptor`.
+
+`select_leads.py` sorts candidates and labels the first ten as leads and the remainder as
+backups, so **the backup file is rank-ordered**. The next-ranked clean candidate is
+therefore `CHEMBL84347` (pActivity 6.53). Taking it in rank order is the defensible
+move: picking a different one now, on a criterion chosen after seeing the list, repeats
+the post-hoc selection problem `docs/01` change 5 had to disclose about the SMARTS set.
+
+Still required before any arm trains: probe its cores in one process (memory leak),
+commit a core and floor via `choose_cores.py`, rerun `prepare_data.py`, confirm
+`eval_lead = 10`.
 
 ## Phase 1 — GRPO vertical slice (Nov 19-22, 4 days) — THE GATE
 
@@ -118,6 +409,50 @@ group, a few hundred updates, one number out the other end.** Not a general pipe
 
 **GO/NO-GO on Nov 22.** If the loop is not training one lead end to end by then, take
 the fallback below rather than spending Phase 2 on it.
+
+## Pre-flight, before submitting 90 jobs (written 2026-11-25)
+
+Compute is settled: **the cluster, `gpu` partition, L40 nodes.** Not AWS -- the
+hardware is better suited and free, and the L40's 48 GB closes the Boltz-2 memory risk in
+change 3 above. Not `pod` or `large_gpu`: those are H200 partitions for distributed
+training, and an 87M policy with 590K trainable parameters would waste the card while
+queueing behind jobs that need the interconnect. Submission template in
+`slurm/run_arms.sbatch`.
+
+Run these in order. Steps 1 and 6 are the ones that fail silently and expensively.
+
+1. **Pre-download `safe-gpt` into a shared HF cache from a login node**, then set
+   `HF_HOME` and `HF_HUB_OFFLINE=1`. Compute nodes usually have no outbound internet;
+   without this, all 90 tasks die identically at model load.
+2. **Rebuild the environment** for x86_64 Linux with CUDA torch in an interactive job
+   (`srun --partition=gpu --gres=gpu:1 --pty bash`). Keep the pins in
+   `requirements.txt`, especially `transformers==4.57.6` -- upgrading it breaks `safe`.
+3. **Smoke `grpo_slice.py` on the GPU**, ~10 updates. Confirm `valid_frac` and
+   `core_frac` are both 1.0. If validity has collapsed, the tokenizer post-processor fix
+   did not survive the rebuild, and that failure is silent: rewards all zero, loss and KL
+   both healthy-looking.
+4. **Time ten updates.** This is the measurement that collapses the 45-90 GPU-hour
+   estimate and decides G. The dead-group table above says G=16 cuts mean dead groups
+   from 9.4% to 1.1%, and the cluster can afford it, so G=16 is the likely answer.
+5. **First end-to-end `run_arm.py`**: all three arms, one lead, one seed, tiny
+   (`--updates 6 --group-size 4`). The training path, the step-tracking callback and the
+   adapter saving have never executed.
+6. **`verify_arms.py` on those three.** Must report `1/1 cells are controlled
+   comparisons` and exit 0. **Then open `trace.csv` and confirm the `floor` column
+   actually moves**: flat for fixed, rising for curriculum, falling for loosening. If it
+   does not move, the callback is not advancing the schedule and all three arms are
+   secretly the same experiment -- which would produce a perfectly clean null result for
+   entirely the wrong reason.
+7. **Submit the array** with `--time` set generously. A job killed at the walltime loses
+   everything.
+
+Still missing after this, in priority order:
+
+- **Candidate sampling from the three checkpoints.** `run_arm.py` saves
+  `adapter_initial/middle/final`; turning those into scored candidate sets for the oracle
+  is a separate thin script and does not exist yet.
+- **`src/eval/` is empty.** Vina is decided (open question 4), but the receptor
+  preparation and the redocking control are unwritten. Track B below.
 
 ## Phase 2 — Runs and oracle, in parallel (Nov 23-27, 5 days)
 

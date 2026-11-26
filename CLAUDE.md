@@ -78,6 +78,7 @@ src/policy/       safe-gpt loading, SAFE decoration, sampling.
 src/reward/       Reward components and composition.
 src/eval/         Docking, Boltz-2, metrics.
 scripts/          Entry points. Thin — logic lives in src/.
+slurm/            Cluster submission scripts (the cluster `gpu` partition).
 results/<run_id>/ Outputs + a copy of the config that produced them.
 docs/             Project context. Read these before planning.
 notebooks/        Exploration only. Nothing load-bearing.
@@ -95,10 +96,13 @@ notebooks/        Exploration only. Nothing load-bearing.
 
 ## Current phase
 
-The Nov 10 milestone is submitted. Phases 1 to 4 are done (data, surrogate, feasibility
-probe, reward + best-of-N). **Next is the GRPO training loop**, then the arms and oracle
-evaluation. **`docs/04-endgame-plan.md` is the operative plan**, dated and scoped to
-the Dec 4 deadline; it supersedes the "After the milestone" section of `docs/02` wherever
+The Nov 10 milestone is submitted. Phases 0 to 4 are done (data, surrogate, feasibility
+probe, reward + best-of-N), and **Phase 1's GRPO vertical slice runs end to end** --
+`scripts/grpo_slice.py`, one lead, real reward, TRL + LoRA. **Next are the three arms and
+the oracle evaluation.** `src/eval/` is still empty and the primary-endpoint question is
+the one thing blocking it. **`docs/04-endgame-plan.md` is the operative plan**, dated and
+scoped to the Dec 4 deadline; its "Phase 0 results" section records what the unblocking
+work measured, and it supersedes the "After the milestone" section of `docs/02` wherever
 they compete for time.
 
 ## Do not
@@ -124,13 +128,20 @@ they compete for time.
 
 ## Status note (handover)
 
-Updated 2026-11-10, after the milestone was submitted.
+Updated 2026-11-25, after Phase 0 and the GRPO vertical slice.
 
 What exists and works: `scripts/prepare_data.py`, `select_leads.py`,
 `train_surrogate.py`, `bindingness_probe.py`, `choose_cores.py`, `best_of_n.py`,
-`test_reward_fix.py`, `figure_phase3.py`, `combine_probe.py`, `emit_tables.py`.
-`src/reward/` and `src/policy/decompose.py` are implemented. `src/eval/` is still empty,
-and there is no GRPO loop.
+`test_reward_fix.py`, `figure_phase3.py`, `combine_probe.py`, `emit_tables.py`,
+`derive_weights.py`, `grpo_slice.py`, `run_arm.py`, `verify_arms.py`. `src/reward/`,
+`src/policy/decompose.py`, `src/policy/grpo.py` and `src/policy/schedules.py` are
+implemented, and `slurm/run_arms.sbatch` submits the 90-run array.
+**`run_arm.py` has never executed end to end** -- see the pre-flight list in `docs/04`. **`src/eval/` is still empty** -- no smina, no
+prepared receptor, no Boltz-2 -- and that is the critical path.
+
+Current artifacts: surrogate `results/surrogate_relead84347`, best-of-N
+`results/bestofn_final`, weights `results/weights_relead84347`, slice
+`results/grpo_slice_84347`.
 
 Settled, with reasoning in the docs: the ten evaluation leads and individual holdout
 (open question 1), one core per lead in `configs/cores.yaml` (question 2), and a
@@ -143,14 +154,35 @@ Five things a future session must not re-derive from scratch:
   RMSE differences as noise.
 - **The probe leaks memory across configurations** (about 6.8 GB after a few) on a 16 GB
   machine. Run one process per lead.
-- **CHEMBL211514 is disqualified** by the adopted structural-alert gate and must be
-  replaced from `configs/evaluation_leads_backups.txt` before any arm trains.
-- **The floors in `configs/cores.yaml` are correct and verified.** Each reproduces
-  0.22-0.29 pass on the 2,000-4,000 probe samples it was fitted to. The 0.16-0.71
-  scatter seen in `results/bestofn_phase4b` is not a calibration fault: `best_of_n.py`
-  passes `n_samples_per_trial=max(args.n, 50)`, so at `--n 100` the first round returns
-  everything and all 100 samples come from one generation batch under one seed, where
-  the probe spans four. Cap `n_samples_per_trial` below `--n` before quoting pass rates.
+- **The tokenizer must not append its EOS token to a GRPO prompt.** This is the one that
+  will waste days if rediscovered the hard way, because it fails silently. `safe`'s
+  tokenizer appends `[SEP]`, and with it present generation yields **0/16** decodable
+  molecules; without it, 16/16. TRL tokenizes plain-text prompts with
+  `add_special_tokens` at its default, so it *would* append it, every reward would be
+  zero, every advantage zero, and the run would report a healthy loss and KL while
+  learning nothing. `src/policy/grpo.py: load_policy()` strips the tokenizer's
+  post-processor and asserts the prompt is clean. **Always load the policy through it.**
+- **A vertical slice's reward must be the real reward.** A length-based stand-in trained
+  happily through the bug above. And note *valid* is not *core-retaining*: a decoration
+  can decode to a disconnected molecule RDKit parses fine, so check `HasSubstructMatch`.
+- **The reward is not the bottleneck; generation is.** Measured in the slice, reward
+  scoring (5-member ensemble + RDKit) is **0.1% of wall time** against ~60 s/update on
+  CPU. Do not optimize the reward. Do get on a GPU: at 60 s/update, 1,250 updates is ~21
+  hours for ONE run, and Phase 2 wants 90.
+- **CHEMBL211514 was disqualified and is now replaced by CHEMBL84347** (2026-11-25).
+  Do not re-derive this: every one of the 22 backups sat in the surrogate's `train`
+  split, so the swap forced a surrogate retrain to keep `held_out_from_surrogate: true`
+  honest. The retrain moved nothing qualitatively; see `docs/04` Phase 0 results.
+- **The floors in `configs/cores.yaml` are correct, and this is now measured.** With
+  multi-seed sampling the ten leads realize pass rates of **0.195-0.300, mean 0.245,
+  sd 0.042** against a 0.25 target. The old 0.16-0.71 scatter was the single-seed draw,
+  exactly as predicted, and no floor was changed to fix it. `best_of_n.py` now takes
+  `--gen-batch` (default `--n // 4`); keep it below `--n` or the loop draws one seed.
+- **Reward weights are `(2.75, 1, 1.75)`, derived not guessed**, and the derivation is
+  fragile in a specific way: `sd(log x)` is dominated by whichever molecule sits nearest
+  zero, and a **single** zero-component molecule once tripled the apparent activity
+  spread and inverted the answer. `scripts/derive_weights.py` uses a robust spread over
+  molecules with all components > 0. Re-derive whenever the surrogate changes.
 - **Probe frames must be deduped on `core_smiles`, not `core_label`.** A core re-probed
   in a later run gets a new label for the same physical core, so label-based dedup
   counted five cores twice and reported 27 configurations where there are 22. Fixed in
