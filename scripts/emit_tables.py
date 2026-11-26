@@ -27,10 +27,15 @@ FLOORS = ("0.35", "0.40", "0.45", "0.50", "0.55")
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--bestofn", type=Path, default=REPO / "results/bestofn_phase4b")
+    # NOTE 2026-11-25: once the post-swap best-of-N re-run exists, point this at it.
     ap.add_argument("--cores", type=Path, default=REPO / "configs/cores.yaml")
+    # Must match configs/cores.yaml _provenance.runs, or the table and the
+    # committed floors describe different core choices. probe_wiring is
+    # deliberately absent: it was not an input to the committed cores.
     ap.add_argument("--probes", nargs="+", default=[
         "results/probe_phase3", "results/probe_phase3b",
-        "results/probe_211514_recore", "results/probe_refloor"])
+        "results/probe_211514_recore", "results/probe_refloor",
+        "results/probe_84347"])
     ap.add_argument("--out", type=Path, default=REPO / "writeup/tables_refloor.tex")
     args = ap.parse_args()
 
