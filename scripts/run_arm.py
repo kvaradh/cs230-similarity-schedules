@@ -52,7 +52,8 @@ def core_query(core_smiles: str):
     return Chem.AdjustQueryProperties(m, p)
 
 
-def fingerprint(args, core_smiles: str, mapping: dict, reward_text: str) -> dict:
+def fingerprint(args, core_smiles: str, mapping: dict, reward_text: str,
+                prompts: list[str]) -> dict:
     """Everything that must be identical across arms, and its hash.
 
     `arm` and `shape` are excluded on purpose: they are the independent
@@ -76,6 +77,12 @@ def fingerprint(args, core_smiles: str, mapping: dict, reward_text: str) -> dict
         "lora_rank": args.lora_rank,
         "surrogate_run": args.surrogate_run,
         "reward_config_sha256": hashlib.sha256(reward_text.encode()).hexdigest(),
+        # The prompt set is part of the control, not an implementation detail:
+        # two arms trained on different core encodings are not comparable, and
+        # a screened set (scripts/screen_prompts.py) must be shared.
+        "n_prompts_used": len(prompts),
+        "prompts_sha256": hashlib.sha256(
+            "\n".join(prompts).encode()).hexdigest(),
     }
     blob = json.dumps(shared, sort_keys=True, separators=(",", ":"))
     return {"shared": shared, "sha256": hashlib.sha256(blob.encode()).hexdigest()}
@@ -102,6 +109,10 @@ def main() -> int:
     ap.add_argument("--final-sample-n", type=int, default=200,
                     help="candidates drawn from the trained policy for the oracle")
     ap.add_argument("--cores", type=Path, default=REPO / "configs/cores.yaml")
+    ap.add_argument("--prompts", type=Path, default=REPO / "configs/prompts.yaml",
+                    help="screened core encodings from scripts/screen_prompts.py")
+    ap.add_argument("--allow-unscreened", action="store_true",
+                    help="train on unscreened prompts; wastes updates, see docs/04")
     ap.add_argument("--reward-config", type=Path, default=REPO / "configs/reward.yaml")
     ap.add_argument("--data-config", type=Path, default=REPO / "configs/data.yaml")
     ap.add_argument("--surrogate-run", default="surrogate_relead84347")
@@ -133,7 +144,32 @@ def main() -> int:
     mapping = cores[args.lead].get("floor_by_pass_fraction") or {}
     q = core_query(core_smi)
 
-    fp = fingerprint(args, core_smi, mapping, reward_text)
+    policy = load_policy()
+    # Screened prompts, or a loud failure. An unscreened set costs real
+    # updates: whether generation stays inside the core is a property of the
+    # encoding (4/4 or 0/4, measured), and one bad encoding zeroes a whole
+    # group because an update draws all G completions from a single prompt.
+    # In the 30-update slice that pushed dead groups from the predicted 17% to
+    # a measured 30%.
+    if args.prompts.exists():
+        pdoc = yaml.safe_load(args.prompts.read_text()) or {}
+        entry = (pdoc.get("leads") or {}).get(args.lead) or {}
+        prompts = list(entry.get("prompts") or [])
+    else:
+        prompts = []
+    if not prompts:
+        if not args.allow_unscreened:
+            raise SystemExit(
+                f"no screened prompts for {args.lead} in {args.prompts}.\n"
+                f"Run: python scripts/screen_prompts.py\n"
+                f"Or pass --allow-unscreened to train on raw encodings anyway.")
+        print(f"  WARNING: unscreened prompts for {args.lead}")
+        prompts = [policy.core_prompt(core_smi, args.seed * 10_000 + i)
+                   for i in range(args.n_prompts)]
+    else:
+        print(f"  screened prompts: {len(prompts)}")
+
+    fp = fingerprint(args, core_smi, mapping, reward_text, prompts)
     (out_dir / "fingerprint.json").write_text(json.dumps(fp, indent=2))
 
     rcfg = compose.RewardConfig.from_yaml(rcfg_raw)
@@ -144,9 +180,6 @@ def main() -> int:
     print(f"  fingerprint {fp['sha256'][:16]}")
 
     members = dmpnn.load_ensemble(REPO / "results" / args.surrogate_run / "members")
-    policy = load_policy()
-    prompts = [policy.core_prompt(core_smi, args.seed * 10_000 + i)
-               for i in range(args.n_prompts)]
 
     # The floor moves during training, so the reward closure reads it from
     # mutable state that a callback advances. Deriving it from reward-call

@@ -28,7 +28,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import datamol as dm
+import numpy as np
 import safe as sf
+import torch
 from rdkit import Chem
 
 
@@ -101,3 +103,65 @@ def load_policy() -> Policy:
                     safe_encoder=designer.safe_encoder)
     policy.assert_prompt_clean()
     return policy
+
+
+def core_query(core_smiles: str):
+    """Substructure query for a core, with its attachment points as wildcards."""
+    m = Chem.MolFromSmiles(core_smiles)
+    par = Chem.AdjustQueryParameters.NoAdjustments()
+    par.makeDummiesQueries = True
+    return Chem.AdjustQueryProperties(m, par)
+
+
+def screen_prompts(policy: Policy, core_smiles: str, n_candidates: int = 64,
+                   n_probe: int = 4, max_new_tokens: int = 72,
+                   threshold: float = 1.0, seed: int = 0) -> dict:
+    """Keep only the core SAFE encodings the policy can actually decorate.
+
+    Whether generation stays inside the core is a property of the *encoding*,
+    not of chance. Measured on CHEMBL84347's committed core, 12 distinct
+    randomized encodings split 9 at 4/4 core retention and 3 at 0/4, with
+    nothing in between. One GRPO update samples one prompt and draws G
+    completions from it, so a bad encoding zeroes the whole group: in the
+    30-update slice that cost 4 of 30 updates outright and pushed the
+    dead-group rate from the predicted 17% to a measured 30%.
+
+    Screening therefore recovers real signal rather than tidying up. Run it on
+    the FROZEN policy, like the floor calibration in docs/01 change 4, so the
+    surviving prompt set cannot be influenced by, or tuned to, an arm's
+    outcome, and is identical across arms by construction.
+    """
+    q = core_query(core_smiles)
+    seen: list[str] = []
+    for i in range(n_candidates):
+        pr = policy.core_prompt(core_smiles, seed * 10_000 + i)
+        if pr not in seen:
+            seen.append(pr)
+
+    kept, rejected = [], []
+    for pr in seen:
+        ids = policy.tokenizer(pr, return_tensors="pt")["input_ids"]
+        torch.manual_seed(seed)
+        out = policy.model.generate(
+            input_ids=ids, attention_mask=torch.ones_like(ids), do_sample=True,
+            max_new_tokens=max_new_tokens,
+            pad_token_id=policy.tokenizer.pad_token_id,
+            eos_token_id=policy.tokenizer.eos_token_id,
+            num_return_sequences=n_probe)
+        comps = policy.tokenizer.batch_decode(out[:, ids.shape[1]:],
+                                              skip_special_tokens=True)
+        smis = [policy.to_smiles(pr, c) for c in comps]
+        mols = [Chem.MolFromSmiles(s) if s else None for s in smis]
+        frac = float(np.mean([m is not None and m.HasSubstructMatch(q)
+                              for m in mols]))
+        (kept if frac >= threshold else rejected).append(
+            {"prompt": pr, "core_frac": round(frac, 3)})
+
+    return {
+        "core_smiles": core_smiles, "seed": seed,
+        "n_candidates": n_candidates, "n_distinct": len(seen),
+        "n_probe": n_probe, "threshold": threshold,
+        "kept": [k["prompt"] for k in kept],
+        "n_kept": len(kept), "n_rejected": len(rejected),
+        "rejected": rejected,
+    }
