@@ -191,12 +191,33 @@ alpha-aminonitrile (Brenk reports it as "cyanamide"; the group is actually N-CH2
 A lead the reward rejects cannot clear its own reward and so cannot host the experiment.
 
 It is **retained for the Nov 10 milestone**, where the lead set is not load-bearing and
-the tables are about tested assumptions rather than final results. Its replacement from
-`configs/evaluation_leads_backups.txt` (22 candidates) is **pending**.
+the tables are about tested assumptions rather than final results.
 
-**Deadline: before phase 4+ training runs begin.** A swap is nearly free until then -- it
-costs a core probe, a split rerun and a best-of-N rerun. Once arms train against the
-lead set, it is not free, because every run keys to it.
+**RESOLVED 2026-11-25: replaced by CHEMBL84347.** All 22 backups were scored through the
+adopted `reactive` gate; 20 are clean, and CHEMBL233554 and CHEMBL4777844 are disqualified
+for the same alpha-aminonitrile/Michael-acceptor reason as the lead they would replace.
+`select_leads.py` writes backups in rank order, so CHEMBL84347 is the next-ranked clean
+candidate (rank 11, pActivity 6.53) and was taken on that basis. Choosing differently
+now, on a criterion formed after seeing the list, would repeat the post-hoc selection
+problem `docs/01` change 5 had to disclose about the SMARTS set. CHEMBL211514 is **not**
+returned to the backup pool; it is disqualified, not deprioritized.
+
+**The claim that a swap is "nearly free" was wrong, and this is the correction.** It was
+costed at a core probe, a split rerun and a best-of-N rerun. It also costs a **surrogate
+retrain**, because `held_out_from_surrogate: true` with `holdout_granularity: individual`
+requires the lead's own row to be outside surrogate training, and **all 22 backups sit in
+the `train` split**. There was no replacement that avoided this. Promoting one without
+retraining would hand the policy a reward model that had memorized the new lead's
+activity, in a project whose subject is surrogate exploitation.
+
+Mitigating, and verified: the split diff is exactly 8 rows -- the two leads trading
+places and three near-lead analogs following each -- and `val` and `test` are unchanged,
+so the retrained surrogate is scored on the same test molecules as the published one.
+What does change is every surrogate number in the milestone, since the surrogate is not
+reproducible to better than ~0.04 RMSE. Watch the Spearman(sigma, |error|) = 0.219
+calibration in particular: it is the whole justification for the threshold uncertainty
+penalty, so if a retrain moves it the penalty design needs re-examining rather than
+inheriting.
 
 This is also the second independent check to flag this lead. It was questioned on
 chemistry grounds when selected, since by the standard that dropped two imine indoles and
@@ -269,7 +290,7 @@ defined, and which redocking control validates it.
 
 ---
 
-## 5. The curriculum schedule shape — OPEN, needed before phase 4+
+## 5. The curriculum schedule shape — RESOLVED 2026-11-25
 
 Linear versus step. The final report ablates both, so this is a question of which is the
 primary arm. Also open: the starting floor value and over how many updates it rises.
@@ -281,11 +302,46 @@ turns out to be. Without it, a curriculum arm beating a fixed arm shows that mov
 floor helps, not that tightening it helps, and that is the claim. Recorded in the arms
 tables in `CLAUDE.md` and the README.
 
-**Still open:** primary shape, starting floor, number of updates.
+**Resolved 2026-11-25.** Implemented in `src/policy/schedules.py`.
+
+**Primary shape: linear.** It assumes the least. `cosine` and `step` are implemented
+behind `--shape` so the ablation remains cheap if time allows, but `docs/04` cut the
+five-shape ablation and three arms already answer the question being asked.
+
+**Schedules move in pass-fraction space, not Tanimoto space.** This is the substantive
+part. The floor that admits 25% of a lead's samples is a different Tanimoto number for
+every lead (change 4 above), so interpolating Tanimoto directly would mean a different
+constraint *tightness* per lead at the same point in training -- precisely the
+comparability failure change 4 exists to prevent. The schedule interpolates the target
+pass fraction and maps it through each lead's own measured `floor_by_pass_fraction`, so
+the constraint is equally tight **in probability** across leads throughout the run.
+
+**Starting floor: `p_start = 0.75`**, tightening to `p_end = 0.25` (the configured
+`floor_pass_fraction`). Reasoning, and it is the dead-group argument rather than taste:
+at G=8 a 75% pass rate leaves `(1-0.75)^8` = 0.0015% of groups dead, so the curriculum
+starts with essentially the whole learning signal intact and arrives at the ~10% dead
+rate the fixed arm pays for the entire run. 0.90 would start looser still, but it sits at
+the edge of what the probe actually measured, so its floor would rest on the least
+supported end of the interpolation; `floor_for_pass_fraction` clamps rather than
+extrapolates for the same reason. 0.75 is interior to the measured range on every lead.
+
+**Number of updates: the full run**, i.e. the floor traverses the interval across all
+`--updates` steps rather than reaching the final floor early and holding. Holding at the
+end would make the arm a hybrid of curriculum and fixed and blur what is being compared.
+
+**`fixed` and `curriculum` end at the same floor**, so the comparison is between paths,
+not destinations (`docs/00` section 7). `loosening` is `curriculum` reversed over the
+same interval, which is what isolates direction from mere movement.
+
+One asymmetry to state in the writeup rather than hide: `loosening` finishes training
+under a looser constraint than the evaluation filter it is judged against, while
+`curriculum` finishes matched to it. That is not a flaw in the control, it is the
+hypothesis -- ending tight is the thing claimed to matter -- but a reader will notice it,
+so name it first.
 
 ---
 
-## 6. Reward weights — OPEN, derived not guessed
+## 6. Reward weights — RESOLVED 2026-11-25, derived not guessed
 
 Starting point roughly 3 for activity, 1 each for QED and SA, but these should be set
 from the component distributions observed in the phase 4 best-of-N run. A component that
@@ -294,9 +350,66 @@ weight.
 
 Also open: lambda, the coefficient on the ensemble standard deviation penalty.
 
-**Decision:**
-**Date:**
-**Reasoning:**
+**Decision:** `(activity, qed, sa) = (2, 1, 1.75)`, replacing the `(3,1,1)` placeholder.
+**Date:** 2026-11-25. Numbers provisional pending the best-of-N re-run.
+**Reasoning:** see `scripts/derive_weights.py`, which reproduces all of this.
+
+The premise above turns out to be false, and that is the first finding. **No component
+sits near its ceiling.** Across gate-passing phase 4 samples, 0.0% exceed 0.9 on activity,
+QED or SA. So "weight is wasted on a saturated component" applies to none of them and
+cannot be the basis for the derivation.
+
+The right basis follows from the reward being a weighted **geometric** mean. Since
+`log R = sum_k w_k log x_k / sum_k w_k`, component k's share of the variance of log R is
+`(w_k/W)^2 Var(log x_k)`: **weight acts on spread in log space, not on the raw value.**
+
+Spreads are measured on **gate-passing molecules only**. A gate failure scores zero
+whatever its components say, so the weights shape only the variation among molecules that
+clear the gates. Measured on all 1,000 samples instead, SA's log-spread inflates from
+0.20 to 0.70 on a tail of near-zero values that the reward never distinguishes anyway,
+which inverts the conclusion. The population matters more than the statistic here.
+
+| component | sd(log x), gate-passing (n=501) |
+|---|---|
+| activity | 0.352 |
+| QED | 0.455 |
+| SA | **0.203** |
+
+Share of log-reward variance:
+
+| weights (act, qed, sa) | activity | QED | SA |
+|---|---|---|---|
+| (1,1,1) equal | 33.3% | **55.6%** | 11.1% |
+| **(3,1,1) current** | **81.8%** | 15.2% | **3.0%** |
+| (4,1,1) | 88.9% | 9.3% | 1.9% |
+| **(2,1,1.75) solved** | **59.8%** | **25.0%** | **15.3%** |
+
+Two things are wrong with the current placeholder. At `(3,1,1)` predicted activity takes
+**82%** of the gradient and synthetic accessibility **3%**, so SA is very nearly inert:
+the policy has almost no incentive to improve it, and the geometric mean protects only
+against SA collapsing to zero, not against it drifting poorly. At equal weights the
+opposite happens and QED takes 56%.
+
+Since share is proportional to `(w_k sd_k)^2`, target shares `s_k` are delivered by
+`w_k` proportional to `sqrt(s_k)/sd_k`. Asking for 60/25/15 -- activity as the objective,
+the other two as live constraints -- gives **`(2, 1, 1.75)`**, achieving 59.8/25.0/15.3.
+
+The counterintuitive part is that **SA needs more weight than QED**, because its
+log-spread is the narrowest of the three. Equal weights do not mean equal influence under
+a geometric mean, and that is the whole content of this question.
+
+**Applied to `configs/reward.yaml` 2026-11-25**, with the derivation recorded there.
+The 60/25/15 target is a judgement about what the reward should value -- activity as the
+objective, QED and SA as live constraints -- and the data only converts that target into
+weights. That judgement was signed off rather than derived.
+
+**Still to re-verify.** The spreads rest on `bestofn_phase4`, which carries the
+single-seed sampling bug and the pre-swap surrogate; both move the activity component.
+**Rerun `derive_weights.py` after the best-of-N re-run and confirm activity still lands
+near 60%.** If it has drifted far, the weights follow the data, not the other way round.
+
+Lambda remains 0 with a threshold penalty instead (`docs/01` change 2, revised), resting
+on the Spearman(sigma, |error|) calibration that the retrain may move.
 
 ---
 
