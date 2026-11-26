@@ -16,11 +16,15 @@ chembl_webresource_client
 requests          # used directly by src/data/fetch.py
 
 # Policy / RL
-transformers
-peft
-trl
+# Pinned 2026-11-25. safe depends on transformers internals, so transformers must
+# NOT be upgraded: peft 0.22 already warns that <5.6 is deprecated, and taking that
+# upgrade breaks safe-gpt loading. datasets is held at the version trl 1.19 resolves
+# to. Verified working set: GRPOTrainer trains SAFEDoubleHeadsModel end to end.
+transformers==4.57.6
+peft==0.22.0
+trl==1.19.0
 accelerate
-datasets
+datasets==5.0.1
 
 # Eval (install when phase 5 starts)
 # boltz
