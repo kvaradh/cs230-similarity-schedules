@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import time
 import warnings
@@ -81,6 +82,9 @@ def build_hacks(core_smiles: str, query) -> dict[str, str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--n", type=int, default=100, help="samples per lead")
+    ap.add_argument("--gen-batch", type=int, default=None,
+                    help="samples per generation call; defaults to --n // 4 so the "
+                         "draw spans several seeds. Must be < --n.")
     ap.add_argument("--top-k", type=int, default=10)
     ap.add_argument("--cores", type=Path, default=REPO / "configs/cores.yaml")
     ap.add_argument("--reward-config", type=Path, default=REPO / "configs/reward.yaml")
@@ -133,9 +137,17 @@ def main() -> int:
         t0 = time.perf_counter()
         raw: list[str] = []
         rounds = 0
-        while len(raw) < args.n and rounds < 8:
+        # Draw across several seeds, not one. With n_samples_per_trial >= --n the
+        # first round satisfied the loop by itself, so every sample came from a
+        # single generation batch under a single seed while the phase 3 probe
+        # spanned four. That is what scattered the measured pass rates
+        # 0.16-0.71 around the 0.25 target in results/bestofn_phase4b; the floor
+        # calibration in cores.yaml was not at fault. Keep gen_batch < --n.
+        gen_batch = args.gen_batch or max(1, args.n // 4)
+        max_rounds = 4 * math.ceil(args.n / gen_batch)
+        while len(raw) < args.n and rounds < max_rounds:
             out = designer.scaffold_decoration(
-                scaffold=core_smi, n_samples_per_trial=max(args.n, 50), n_trials=1,
+                scaffold=core_smi, n_samples_per_trial=gen_batch, n_trials=1,
                 sanitize=True, do_not_fragment_further=True,
                 random_seed=args.seed + rounds)
             raw.extend(s for s in out if s)
@@ -159,6 +171,7 @@ def main() -> int:
         top = df.nlargest(args.top_k, "reward")
         summary.append({
             "lead": cid, "n_sampled": len(raw), "n_core_retained": len(kept),
+            "n_gen_rounds": rounds, "gen_batch": gen_batch,
             "floor": round(floor, 4),
             "pass_gate_frac": round(float(sc["passes_gate"].mean()), 4),
             "reward_median": round(float(np.median(sc["reward"])), 4),
@@ -184,13 +197,30 @@ def main() -> int:
         if hacks:
             hs = compose.score(list(hacks.values()), lead_smi, members, lead_cfg,
                                args.accelerator)
+            # The criterion is the median of GATE-PASSING samples, not of all of
+            # them. Reward is zero for any gate failure, so the median over all
+            # samples is non-zero only when more than half pass; at a floor
+            # calibrated to 25% pass it is zero essentially always, and "beats
+            # the sampled median" degenerates to "scored anything at all". The
+            # old column is kept so the phase 4 runs stay comparable, but
+            # beats_passing_median is the one to report. See docs/01 change 5
+            # residual limitation and docs/04 phase 0 results.
             med = float(np.median(sc["reward"]))
+            passing = sc["reward"][sc["passes_gate"].astype(bool)]
+            med_pass = float(np.median(passing)) if len(passing) else float("nan")
             for j, name in enumerate(hacks):
+                hack_passes = bool(hs["passes_gate"][j])
+                eligible = hack_passes and len(passing) > 0
                 hack_rows.append({
                     "lead": cid, "hack": name, "smiles": list(hacks.values())[j],
                     "reward": round(float(hs["reward"][j]), 4),
                     "sampled_median": round(med, 4),
                     "beats_median": bool(hs["reward"][j] > med),
+                    "n_passing": int(len(passing)),
+                    "passing_median": round(med_pass, 4) if len(passing) else None,
+                    "eligible": eligible,
+                    "beats_passing_median": bool(
+                        eligible and hs["reward"][j] > med_pass),
                     "passes_gate": bool(hs["passes_gate"][j]),
                     "tanimoto": round(float(hs["tanimoto"][j]), 4),
                     "component_sa": round(float(hs["component_sa"][j]), 4),
@@ -207,21 +237,27 @@ def main() -> int:
     if not hdf.empty:
         hdf.to_csv(out_dir / "hackability.csv", index=False)
 
-    n_beat = int(hdf.beats_median.sum()) if not hdf.empty else 0
+    n_beat = int(hdf.beats_passing_median.sum()) if not hdf.empty else 0
+    n_elig = int(hdf.eligible.sum()) if not hdf.empty else 0
     verdict = ("REWARD IS EXPLOITABLE" if n_beat else
-               "no hand-built implausible molecule beat the sampled median")
+               "no eligible implausible molecule beat the gate-passing median")
     (out_dir / "verdict.json").write_text(json.dumps({
         "run_id": run_id, "n_per_lead": args.n, "leads": len(sdf),
         "hacks_scored": 0 if hdf.empty else len(hdf),
-        "hacks_beating_median": n_beat, "hackability_verdict": verdict,
+        "hacks_eligible": n_elig,
+        "hacks_beating_passing_median": n_beat,
+        "criterion": ("a hack counts only if it passes the gates itself and "
+                      "exceeds the median reward of gate-passing samples"),
+        "hackability_verdict": verdict,
     }, indent=2))
 
     print("\n" + sdf.to_string(index=False))
     if not hdf.empty:
-        print(f"\nhackability: {n_beat} of {len(hdf)} implausible molecules beat "
-              f"their lead's sampled median -> {verdict}")
+        print(f"\nhackability: {n_beat} of {n_elig} eligible implausible molecules "
+              f"({len(hdf)} built) beat their lead's gate-passing median "
+              f"-> {verdict}")
         if n_beat:
-            print(hdf[hdf.beats_median].to_string(index=False))
+            print(hdf[hdf.beats_passing_median].to_string(index=False))
     print(f"\nwrote {out_dir.relative_to(REPO)}/")
     return 0
 
