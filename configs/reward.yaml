@@ -25,13 +25,44 @@ synthetic_accessibility:
   easy: 1.0
   hard: 6.0
 
-# PROVISIONAL. docs/00 section 5 and open question 6 require these to be
-# derived from the component distributions observed in the best-of-N run, not
-# guessed. These are the documented starting point until that run reports.
+# Derived 2026-11-25 from results/bestofn_relead84347 (post-swap surrogate,
+# multi-seed sampling, n=200/lead). See scripts/derive_weights.py and docs/03
+# question 6. Replaces the (3, 1, 1) placeholder.
+#
+# docs/00 section 5 expected the diagnostic to show saturated components that
+# earn no weight. It showed none: 0.0% of molecules exceed 0.9 on any
+# component. The operative mechanism is instead that the reward is a weighted
+# GEOMETRIC mean, so log R = sum_k w_k log x_k / sum_k w_k and component k's
+# share of the variance of log R is (w_k/W)^2 Var(log x_k). Weight therefore
+# acts on spread in LOG space.
+#
+# Measured on molecules that clear the gates AND have all components > 0 -- a
+# single zero component zeroes the reward under a geometric mean, so such a
+# molecule is a reward failure even though it passed the gates. Spread is the
+# interquartile range over 1.349, not the standard deviation: sd(log x) is
+# dominated by whichever molecule sits nearest zero, and ONE such molecule in
+# this run tripled the apparent activity spread from 0.28 to 0.90.
+#
+#   robust sd(log x), n=527:  activity 0.277   qed 0.496   sa 0.209
+#
+# Share of log-reward variance:
+#   (1,    1, 1   )  activity 20.9%  qed 67.1%  sa 12.0%
+#   (3,    1, 1   )  activity 70.4%  qed 25.1%  sa  4.5%   <- old placeholder
+#   (2,    1, 1.75)  activity 44.6%  qed 35.8%  sa 19.6%
+#   (2.75, 1, 1.75)  activity 60.4%  qed 25.6%  sa 14.0%   <- adopted
+#
+# The target is 60/25/15: activity as the objective, QED and SA as live
+# constraints. That split is a judgement about what the reward should value;
+# the data only converts it into weights, via w_k proportional to
+# sqrt(s_k)/sd_k. At the old (3, 1, 1) synthetic accessibility carried 4.5% of
+# the gradient and was close to inert; at equal weights QED would take 67%.
+#
+# Re-derive if the surrogate changes again: the activity component's spread
+# depends on it, and these weights follow from that spread.
 weights:
-  activity: 3.0
+  activity: 2.75
   qed: 1.0
-  sa: 1.0
+  sa: 1.75
 
 # Per-lead numeric floors live in configs/cores.yaml as a quantile mapping
 # (docs/01 change 4). This value is only the fallback for a lead with no
@@ -55,7 +86,9 @@ floor_pass_fraction: 0.25
 # The set now includes cyanamide and alpha-aminonitrile. Its first version
 # omitted them, which was chemically arbitrary beside epoxide and aziridine and
 # happened to spare the one lead a stricter filter had rejected. See docs/01
-# change 5. CHEMBL211514 is disqualified as a result; replacement is pending.
+# change 5. CHEMBL211514 is disqualified as a result; it was replaced by
+# CHEMBL84347 on 2026-11-25 (docs/03 question 1), which required retraining the
+# surrogate because every backup sat in the train split.
 # 'reactive' is adopted: it closes the hole the check found at an eighth of
 # Brenk's collateral cost and disqualifies no lead.
 alert_catalogs:
