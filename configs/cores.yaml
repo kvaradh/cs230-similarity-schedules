@@ -4,6 +4,7 @@ _provenance:
   - results/probe_phase3b
   - results/probe_211514_recore
   - results/probe_refloor
+  - results/probe_84347
   rule: usable = some floor in 0.35-0.55 with pass fraction in [0.10, 0.90]; prefer most usable
     floors, tie-break on median Tanimoto nearest 0.475
   note: floor_by_pass_fraction maps a target pass fraction to the Tanimoto that achieves it
@@ -31,27 +32,6 @@ leads:
       '0.50': 0.5
       '0.75': 0.4767
       '0.90': 0.4598
-  CHEMBL211514:
-    core_smiles: '*CN(c1cc(Nc2ccc(*)cc2)ncn1)c1cc(C)ccc1Cl'
-    core_hac: 23
-    side_hac: 10
-    core_fraction: 0.697
-    attachment_points: 2
-    tanimoto_median: 0.4578
-    usable_floors:
-    - 0.45
-    pass_fractions:
-      '0.35': 0.9975
-      '0.40': 0.971
-      '0.45': 0.66
-      '0.50': 0.0865
-      '0.55': 0.0025
-    floor_by_pass_fraction:
-      '0.10': 0.4935
-      '0.25': 0.475
-      '0.50': 0.4578
-      '0.75': 0.4405
-      '0.90': 0.4222
   CHEMBL102926:
     core_smiles: '*c1ccc(Nc2nccc(-c3c(*)nc4ccccn34)n2)cc1'
     core_hac: 22
@@ -230,3 +210,25 @@ leads:
       '0.50': 0.4483
       '0.75': 0.4194
       '0.90': 0.3881
+  CHEMBL84347:
+    core_smiles: '*CCNc1cc(-c2ccc[nH]2)c2c3c(ccc(*)c13)NC2=O'
+    core_hac: 21
+    side_hac: 6
+    core_fraction: 0.778
+    attachment_points: 2
+    tanimoto_median: 0.4865
+    usable_floors:
+    - 0.45
+    - 0.5
+    pass_fractions:
+      '0.35': 0.9965
+      '0.40': 0.9745
+      '0.45': 0.828
+      '0.50': 0.4045
+      '0.55': 0.0615
+    floor_by_pass_fraction:
+      '0.10': 0.5373
+      '0.25': 0.5132
+      '0.50': 0.4865
+      '0.75': 0.4576
+      '0.90': 0.4337
