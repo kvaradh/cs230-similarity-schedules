@@ -183,8 +183,10 @@ Ten leads is thin when the lead is the unit of the paired test. `configs/evaluat
 holds 22 already-screened candidates, so **20-30 leads** is reachable. Each added lead
 needs a core committed through `scripts/choose_cores.py` and a calibrated floor.
 
-Note the outstanding prerequisite: CHEMBL211514 is disqualified by the structural-alert
-gate and must be replaced before any arm trains.
+~~Note the outstanding prerequisite: CHEMBL211514 is disqualified by the structural-alert
+gate and must be replaced before any arm trains.~~ **Done 2026-11-25:** replaced by
+CHEMBL84347, which required retraining the surrogate because every backup sat in the
+train split. See `docs/03` question 1 and `docs/04` Phase 0 results.
 
 ### 5. Oracle coverage beyond top-k
 

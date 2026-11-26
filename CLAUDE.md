@@ -82,6 +82,7 @@ slurm/            Cluster submission scripts (the cluster `gpu` partition).
 results/<run_id>/ Outputs + a copy of the config that produced them.
 docs/             Project context. Read these before planning.
 notebooks/        Exploration only. Nothing load-bearing.
+writeup/          Overleaf inputs for the report (see the Writeup section).
 ```
 
 ## Conventions
