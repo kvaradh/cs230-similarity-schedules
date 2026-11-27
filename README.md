@@ -80,27 +80,36 @@ recorded in [`docs/01-design-decisions.md`](docs/01-design-decisions.md).
 | curriculum-GRPO | yes | rises on schedule | the contribution |
 | loosening-GRPO | yes | falls on schedule | whether tightening matters, or only movement (planned) |
 
-Ten or more seeds, twenty to thirty held-out evaluation leads. Everything except the floor schedule is held
-identical between the two GRPO arms.
+Ten seeds x ten held-out evaluation leads x eight configurations (two fixed floors,
+three curriculum shapes, three loosening shapes) = 800 runs. Everything except the floor
+schedule is held identical between the two GRPO arms, and `scripts/verify_arms.py`
+checks that claim mechanically: it compares a fingerprint over the config, the git SHA,
+a hash of eighteen source files, the library versions and the GPU model, and reports how
+many (lead, seed) cells are controlled comparisons.
 
 ## Results
 
-_The GRPO loop is verified on one lead; the training arms have not been run, and the
-held-out scorers are not built._ What has been measured:
+_The 800-run arm array is executing; the held-out scorers are built and both have been
+validated._ What has been measured:
 
 - **Dataset.** 4,902 raw ChEMBL records to 2,041 unique IC50 compounds, scaffold-disjoint
   1,592 / 204 / 205, plus 30 near-lead analogs and 10 evaluation leads held out.
-- **Surrogate.** 5-member D-MPNN ensemble, test RMSE 0.934 / Spearman 0.634
-  (`results/surrogate_relead84347`). ECFP4 baselines are competitive and the random
-  forest is in fact ahead on the test split (0.9011 / 0.6685); a paired bootstrap crosses
-  zero on every comparison, so neither is significantly better. The ensemble is retained
-  because the design needs a per-molecule uncertainty estimate, not because it won.
+- **Surrogate.** 5-member D-MPNN ensemble, test RMSE 0.9305 / Spearman 0.6330
+  (`results/surrogate_notautomer`, scaffold-disjoint 1594/204/205). ECFP4 baselines are
+  competitive and the random forest is in fact ahead on the test split (0.8762 / 0.6588);
+  a paired bootstrap crosses zero on every comparison, so neither is significantly
+  better. On the **near-lead** analogs -- the regime the reward actually operates in --
+  the D-MPNN ensemble is the best of the four (RMSE 0.9656, Spearman 0.7402 against the
+  forest's 1.1047 / 0.6338). The ensemble is retained because the design needs a
+  per-molecule uncertainty estimate, and because it wins where it is used.
 - **Uncertainty is weakly informative, and the penalty was withdrawn.**
-  Spearman(ensemble std, |error|) is +0.210 (p=0.002) on the test split but +0.079
-  (p=0.68) near-lead -- uninformative in the regime the reward operates in. The linear
-  `mean - lambda*std` penalty was dropped for a flat penalty above the top uncertainty
-  quintile, which the data does support: top-quintile error is 1.74x the mean of the
-  lower four.
+  Spearman(ensemble std, |error|) is +0.2965 (p<0.0001, n=205) on the test split but
+  +0.0670 (p=0.73, n=30) near-lead -- uninformative in the regime the reward operates
+  in. The linear `mean - lambda*std` penalty was dropped for a flat penalty above the
+  top uncertainty quintile, which the data does support: top-quintile mean absolute
+  error is 1.60x the mean of the lower four (1.0035 against 0.6290). The threshold in
+  `configs/reward.yaml` is 0.3400, which is that quintile's lower edge measured on this
+  surrogate, not a round number.
 - **Bindingness probe (the assumption test).** 22 core configurations, 2,000 samples
   each. 5 of 22 put *every* sample below the floor, which would leave GRPO with no
   gradient at all; 3 of 22 never bind. A usable core needs fraction >= 0.69 and >= 2
@@ -112,13 +121,46 @@ held-out scorers are not built._ What has been measured:
   after**. All three survivors were Michael acceptors. The fix is a targeted electrophile
   filter rejecting 2.6% of sampled molecules, against 15.9% for the full Brenk catalog
   for the same exploit coverage.
-- **best-of-N.** N=200 per lead across ten leads (`results/bestofn_final`): the
+- **best-of-N.** N=2000 per lead across ten leads (`results/bestofn_final2`): the
   no-training baseline the training arms are compared against. Gate pass rates land
-  0.200-0.305, mean 0.2470 against a 0.25 target, confirming the per-lead floor
-  calibration. 13 of 100 top-10 candidates beat their own lead, on 3 of 10 leads -- a
-  deliberately hard baseline, because generated molecules carry higher ensemble
-  disagreement than the held-out leads do, so the uncertainty penalty falls on candidates
+  0.1315-0.3600, mean 0.2690 against a 0.25 target, confirming the per-lead floor
+  calibration. 126 of 250 top-25 candidates beat their own lead, on 6 of 10 leads, and
+  **five of those six saturate at 25/25** -- which is itself an argument for the
+  per-lead mean-rank-change endpoint over a top-k count, since a ceiling-bound counter
+  cannot distinguish the arms on half the leads. Generated molecules carry higher
+  ensemble disagreement than the held-out leads do, so the uncertainty penalty falls on candidates
   more often than on the lead they are measured against.
+- **Oracle validation (the gate docs/01 pre-registered).** A scorer that cannot rank
+  molecules whose activity is known cannot rank molecules whose activity is not, so both
+  held-out scorers were tested on the same 40 molecules held out of surrogate training
+  (10 evaluation leads + 30 near-lead analogs, pActivity spanning 4.23-9.48). **Boltz-2
+  passes**: Spearman -0.4380 (p=0.0047). The subset split is *not* informative -- leads
+  -0.2857 (p=0.42) against near-leads -0.4692 (p=0.0089) differ by z=0.50, p=0.62, so
+  the two are indistinguishable and no claim is made that Boltz is better where it is
+  used. One honest caveat: all 40 are measured compounds, hence in ChEMBL, hence in
+  Boltz-2's training corpus, so -0.44 is an optimistic ceiling for novel generated
+  molecules. Vina, which has no such leakage, faces the identical gate in
+  `scripts/vina_gate.py`.
+- **Redocking control.** The docking setup is validated against PDB 1OIR, chosen because
+  its ligand HDY is InChIKey-identical to evaluation lead CHEMBL102926 -- the only lead
+  with a crystal structure, found by scanning all 539 CDK2 structures at 2.5 A or better.
+  Redocking from scratch (not from the bound pose) recovers the crystal pose: over five
+  Vina seeds the top-scored pose has **median core RMSD 0.24 A** (range 0.20-1.28) on the
+  24 core atoms of 31. The whole-molecule RMSD is 1.39 A and is tail-dominated -- HDY's
+  solvent-exposed `-OCH2CH(OH)CH2N(CH3)2` is 8 of 31 heavy atoms, one carbon of which has
+  no protein atom within 5 A -- so the core figure is the one that speaks to whether the
+  scaffold is placed correctly.
+
+  Two setup choices turned out to dominate, and both are easy to get wrong silently.
+  **Vina treats `--seed 0` as "pick a random seed"**, so a run pinned to 0 is not
+  reproducible at all; the apparent ~0.4 A "CPU-count sensitivity" first attributed to
+  threading was simply this. And **box size matters more than anything else tried**: at
+  2.5 A padding per side (2,857 A^3) the median core RMSD is 0.24 A, while at 5.0 A
+  (7,163 A^3) it is 2.23 A -- an over-large box lets Vina find an off-site pocket that
+  outscores the true pose. Ligand charge state, which was the initial hypothesis for the
+  near-miss, turned out not to matter much: protonated-at-pH-7.4 and neutral differ by
+  0.24 A against 0.28 A median in the tight box. The box was the cause; the charge state
+  was not.
 - **The GRPO loop runs.** Verified end to end on one lead with the real reward
   (`results/grpo_slice_84347`, 30 updates at G=8): 97.9% of completions decode to valid
   molecules, and reward scoring is 0.045% of wall time, so generation is the bottleneck.
@@ -160,14 +202,16 @@ python scripts/choose_cores.py results/probe_phase3 results/probe_phase3b \
     results/probe_211514_recore results/probe_refloor results/probe_84347
 
 # frozen reward model
-python scripts/train_surrogate.py --run-id surrogate_relead84347
-
-# reward weights, derived from the component distributions
-python scripts/derive_weights.py --bestofn results/bestofn_relead84347
+python scripts/train_surrogate.py --run-id surrogate_notautomer
 
 # the no-training arm
-python scripts/best_of_n.py --n 200 --gen-batch 25 \
-    --surrogate-run surrogate_relead84347 --run-id bestofn_final
+python scripts/best_of_n.py --n 2000 --gen-batch 500 \
+    --surrogate-run surrogate_notautomer --run-id bestofn_final2
+
+# reward weights, derived from that run's component distributions. Weights are a
+# FIXED POINT: derived from a best-of-N that already ran at (3.25, 1, 2.0), the
+# derivation re-recommends (3.25, 1, 2.0). Re-derive whenever the surrogate changes.
+python scripts/derive_weights.py --bestofn results/bestofn_final2
 
 # GRPO: screen prompts once on the frozen policy, then run the arms
 python scripts/screen_prompts.py
