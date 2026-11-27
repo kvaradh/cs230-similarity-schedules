@@ -33,6 +33,16 @@ import safe as sf
 import torch
 from rdkit import Chem
 
+# core_query lives in decompose.py because it is pure RDKit, while this
+# module imports safe/datamol/torch. The offline evaluators (docking,
+# Boltz) run in an env WITHOUT the training stack -- importing it from
+# here raised ModuleNotFoundError('datamol'), which redock_control.py's
+# except-branch swallowed into a note, silently dropping core RMSD from
+# five seeds of the redocking control. Re-exported, not duplicated: two
+# copies could drift and then the control would measure a different core
+# than the experiment decorates.
+from src.policy.decompose import core_query  # noqa: F401
+
 
 @dataclass
 class Policy:
@@ -103,14 +113,6 @@ def load_policy() -> Policy:
                     safe_encoder=designer.safe_encoder)
     policy.assert_prompt_clean()
     return policy
-
-
-def core_query(core_smiles: str):
-    """Substructure query for a core, with its attachment points as wildcards."""
-    m = Chem.MolFromSmiles(core_smiles)
-    par = Chem.AdjustQueryParameters.NoAdjustments()
-    par.makeDummiesQueries = True
-    return Chem.AdjustQueryProperties(m, par)
 
 
 def screen_prompts(policy: Policy, core_smiles: str, n_candidates: int = 64,
