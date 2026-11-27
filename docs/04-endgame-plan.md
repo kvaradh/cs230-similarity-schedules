@@ -79,9 +79,10 @@ contain.
 
 **Decided 2026-11-25: none of the above -- the endpoint stands as originally written,
 with Boltz-2 kept in.** Option (a) was recommended on 17 Nov because Boltz-2 was a
-stretch on memory and time. Both reasons went away: the cards available meet the
-container's stated minimum, and the cost is immaterial on the compute available. So the
-primary stays **agreement-conditioned** rather than degrading to a single scorer.
+stretch on memory and time. Both reasons went away: the smallest card available meets
+the container's stated minimum, and the cost is immaterial against a cluster with no
+per-user allocation. So the primary stays **agreement-conditioned** rather than
+degrading to a single scorer.
 
 Two changes to the endpoint as written, both recorded in `docs/01` change 1:
 
@@ -328,30 +329,32 @@ was effectively 1.
 `docs/01` derived dead-group rates from the buggy pass rates: "0.0% to 36.0%, averaging
 8.6%". The mean survives; the range was an artifact. At the corrected pass rates:
 
+From `results/bestofn_final`, the **committed** baseline -- post-swap surrogate,
+corrected uncertainty threshold (0.3010), derived weights `(2.75, 1, 1.75)`, pass rates
+0.200-0.305 with mean 0.2470:
+
 | | G=4 | G=8 | G=16 | G=32 |
 |---|---|---|---|---|
-| mean over 10 leads | 29.9% | **9.4%** | 1.1% | 0.0% |
-| worst lead (p=0.195) | 42.0% | **17.6%** | 3.1% | 0.1% |
+| mean over 10 leads | 32.5% | **10.9%** | 1.3% | 0.0% |
+| worst lead (p=0.200, CHEMBL84347) | 41.0% | **16.8%** | 2.8% | 0.1% |
 
-Those are computed from `bestofn_relead84347`. The **committed** baseline is
-`bestofn_final`, re-run under the corrected uncertainty threshold (0.3010) and the
-re-derived weights `(3.0, 1, 1.75)`. Its pass rates are 0.200-0.305, mean 0.2470, giving
-**10.9% at G=8** on average, 16.8% for the hardest lead, 32.5% at G=4 and 1.3% at G=16.
-**Quote those in the report**, since `bestofn_final` is the run the arms are compared
-against.
+**These are the figures to quote**, since `bestofn_final` is the run the arms are compared
+against. The earlier `bestofn_relead84347` draw gave 29.9% / 9.4% / 1.1% at G=4/8/16 off
+pass rates with mean 0.245; the difference is sampling noise in the pass rates, not a
+change in the mechanism.
 
 Note also that correcting the threshold made the baseline measurably harder: top-10
-candidates beating their own lead fell from 24 to 13, on 3 leads rather than 4. That is
+candidates beating their own lead fell from 24 to 13, on 3 leads rather than 5. That is
 the penalty behaving as designed rather than a regression -- generated molecules carry
 higher ensemble disagreement than the held-out leads, so a correctly placed threshold
 falls on candidates more often than on the lead they are measured against. It leaves more
 headroom for training to occupy, and it should be stated in the report rather than left
 for a reader to notice.
 
-Two consequences for Phase 2. At the planned **G=8 roughly one update in eleven carries
+Two consequences for Phase 2. At the planned **G=8 roughly one update in nine carries
 no gradient at all**, and one in six for the hardest lead -- the quantitative case for the
 curriculum survives the bug fix intact. And **G is confirmed as the cheapest lever**:
-going to G=16 cuts the mean dead-group rate from 9.4% to 1.1%, and G=32 effectively
+going to G=16 cuts the mean dead-group rate from 10.9% to 1.3%, and G=32 effectively
 eliminates it. Prefer the largest G throughput allows, and **replace the table in
 `docs/01` with this one for the final report**, since the old range is not reproducible.
 
@@ -393,22 +396,37 @@ The 60/25/15 target is the judgement; the data only converts it into weights. Ap
 `configs/reward.yaml`. **Re-derive if the surrogate changes again**, since the activity
 component's spread depends on it -- which is exactly how the first attempt went wrong.
 
+Re-measured afterwards on `bestofn_final` (the committed run, under the corrected 0.3010
+threshold, which tightened the activity spread from 0.277 to 0.252), the same weights give
+**56.9% / 26.9% / 16.2%**. That is the split to quote; see the derivation note in
+`configs/reward.yaml`. The weights were not re-chased to hit 60.0% exactly -- the inverse
+solve moves between 2.93 and 3.09 with sampling noise, so chasing the decimal would be
+fitting one run's sample.
+
 ### best-of-N, final: the no-training baseline is real but beatable
 
 `results/bestofn_final` is the committed best-of-N arm: post-swap surrogate, derived
 weights `(2.75, 1, 1.75)`, multi-seed sampling, n=200/lead, gate-passing hackability
 criterion. This is the number the other two arms are compared against.
 
-- **Pass rate 0.195-0.300, mean 0.245, sd 0.042** against a 0.25 target. The floor
-  calibration is confirmed to within 0.005 of target on the mean.
+- **Pass rate 0.200-0.305, mean 0.2470, sd 0.0344** against a 0.25 target. The floor
+  calibration is confirmed to within 0.003 of target on the mean.
 - **Hackability: 0 of 5 eligible.** The gate holds.
-- **24 of 100** top-10 candidates beat their own lead's reward.
-- **4 of 10 leads** produce at least one candidate beating the lead.
-- **3 of 10 leads** have a top-10 *mean* above the lead.
+- **13 of 100** top-10 candidates beat their own lead's reward.
+- **3 of 10 leads** produce at least one candidate beating the lead.
+- **2 of 10 leads** have a top-10 *mean* above the lead.
+
+Corrected 2026-11-27. Every figure in this list previously came from
+`bestofn_relead84347`, the superseded draw, while the paragraph above it named
+`bestofn_final` -- so the operative plan quoted the wrong run's numbers under the right
+run's heading. Recomputed from `results/bestofn_final/best_of_n_summary.csv` and
+`verdict.json`. Note the old pass-rate figure (0.195-0.300, mean 0.245, sd 0.042)
+reproduces from **no** run on disk: `bestofn_relead84347` gives 0.195-0.325, mean 0.2640,
+sd 0.0437. Treat it as lost provenance, not as a third measurement.
 
 That is the right shape for the experiment. A frozen model sampled 200 times finds some
 improvement on a minority of leads, so there is real headroom for training to occupy, and
-the baseline is not a strawman. Every reward median is 0.000, as a 24.5% pass rate
+the baseline is not a strawman. Every reward median is 0.000, as a 24.7% pass rate
 requires.
 
 ### Replacing CHEMBL211514: the screen is done, the choice is not
@@ -451,19 +469,77 @@ the fallback below rather than spending Phase 2 on it.
 
 ## Pre-flight, before submitting 90 jobs (written 2026-11-25)
 
-Compute is settled: **a Slurm cluster's GPU partition.** Not AWS -- the hardware is
-better suited and free, and it closes the Boltz-2 memory risk in change 3 above. An 87M
-policy with 590K trainable parameters does not belong on a partition built for
-distributed training. Submission template in `slurm/run_arms.sbatch`.
+Compute is **a Slurm cluster's GPU partition.** Not AWS: the hardware is better suited
+and effectively free.
+
+The general GPU partition is the right one: this is 90 independent single-GPU jobs on an
+87M policy with 590K trainable parameters, not distributed training. Track B belongs on
+a CPU partition instead -- Vina is CPU-bound.
+
+**One design consequence: `--gres=gpu:1` is untyped**, so on a partition that mixes GPU
+models the 90 runs would be spread across them. See "Pin the GPU model" below.
+Submission template in `slurm/run_arms.sbatch`; run `slurm/preflight_probe.sh` on a
+login node first for the site's limits, the GRES type strings and the real scratch path.
+
+### Pin the GPU model, or the arms are not controlled
+
+`--gres=gpu:1` requests *a* GPU, not a particular one, and a partition can mix GPU
+models. Submitted untyped, the 90 array tasks are distributed across them by whatever is
+free, which means the `fixed` run for a given (lead, seed) can land on one model while
+its `curriculum` twin lands on another. Different cards run different matmul kernels and
+different reduction orders, so the two trajectories diverge for a reason that is not the
+floor schedule.
+
+This is the one confound in the design that is created by the cluster rather than by the
+code, and it is invisible after the fact unless the device is recorded. CLAUDE.md's rule
+is that everything except the floor schedule must be identical between `fixed-GRPO` and
+`curriculum-GRPO`; a mixed-hardware array breaks it quietly.
+
+Two mitigations, both cheap, and both applied:
+
+1. **Constrain the type** so every run uses the same card. The exact GRES type string is
+   whatever `sinfo` prints, so `slurm/run_arms.sbatch` carries the line commented out
+   with the probe's output as the thing that settles it. **Uncomment it before
+   submitting.**
+2. **Record and check it.** `run_arm.py` writes `device_name` into `summary.json`, and
+   `verify_arms.py` fails a cell whose arms report different devices. Belt and braces: if
+   the constraint is forgotten, or Slurm satisfies it in some way not anticipated, the
+   verifier refuses the comparison instead of letting it into a table.
+
+Note this is a different question from how many GPUs to ask for. One per task is right;
+the policy is 87M parameters with a 590K-parameter adapter, and requesting more GPUs
+does not make an application use them.
 
 Run these in order. Steps 1 and 6 are the ones that fail silently and expensively.
+
+0. **Get on the cluster and survey it.** The access steps are deliberately not recorded
+   in this repository.
+
+0a. **Run `bash slurm/preflight_probe.sh | tee preflight_$(date +%F).txt`.** Read-only.
+   It reports the site's walltime, array and per-user limits, the GRES type strings and
+   the scratch path, which set `--time`, `--array`, `--gres` and where the repo lives.
+   Do it first; the rest of the list is sized by its output.
 
 1. **Pre-download `safe-gpt` into a shared HF cache from a login node**, then set
    `HF_HOME` and `HF_HUB_OFFLINE=1`. Compute nodes usually have no outbound internet;
    without this, all 90 tasks die identically at model load.
 2. **Rebuild the environment** for x86_64 Linux with CUDA torch in an interactive job
-   (`srun --partition=gpu --gres=gpu:1 --pty bash`). Keep the pins in
-   `requirements.txt`, especially `transformers==4.57.6` -- upgrading it breaks `safe`.
+   (`salloc --partition=gpu --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=02:00:00`).
+   Keep the pins in `requirements.txt`, especially `transformers==4.57.6` -- upgrading it
+   breaks `safe`. Two cluster specifics:
+   - **Not in `$HOME`.** Home directories are usually small; the macOS `.venv` here is
+     already 1.3 GB and a CUDA build is several times that before the HF cache. Clone
+     the repo onto scratch and put `HF_HOME` under it. Scratch is not backed up and is
+     cleared periodically, so push results to git as they land.
+   - **The Python environment** may be a module plus a conda env, not a `.venv`, so write
+     `slurm/env.sh` to load and activate it; `run_arms.sbatch` sources that in preference
+     to `.venv` and needs no edit.
+   - **Outbound access needs checking.** The probe's step 6a settles it. If the login
+     node cannot reach `huggingface.co`, the HF cache has to be built on the laptop and
+     moved in, which is slower than it sounds and should be discovered now rather than
+     on Dec 2.
+   The sbatch now refuses to start if `torch.cuda.is_available()` is false, because a
+   CPU-only wheel would silently run all 90 jobs at the measured 126 s/update.
 3. **Smoke `grpo_slice.py` on the GPU**, ~10 updates. Confirm `valid_frac` is ~1.0. If
    validity has collapsed, the tokenizer post-processor fix did not survive the rebuild,
    and that failure is silent: rewards all zero, loss and KL both healthy-looking. Do
@@ -476,7 +552,7 @@ Run these in order. Steps 1 and 6 are the ones that fail silently and expensivel
    survive.
 4. **Time ten updates.** This is the measurement that collapses the 45-90 GPU-hour
    estimate and decides G. The dead-group table above says G=16 cuts mean dead groups
-   from 9.4% to 1.1%, and the cluster can afford it, so G=16 is the likely answer.
+   from 10.9% to 1.3%, and the cluster can afford it, so G=16 is the likely answer.
 5. **End-to-end `run_arm.py`**: all three arms, one lead, one seed, tiny
    (`--updates 6 --group-size 4`). **Passed locally 2026-11-25** -- identical
    fingerprints across all three arms, floors flat/rising/falling as designed, all three
@@ -488,6 +564,17 @@ Run these in order. Steps 1 and 6 are the ones that fail silently and expensivel
    does not move, the callback is not advancing the schedule and all three arms are
    secretly the same experiment -- which would produce a perfectly clean null result for
    entirely the wrong reason.
+6a. **Reckon with queue time, which is now the schedule risk rather than compute.** The
+   partition is shared, in the week before the deadline, with fair share actively
+   deprioritising us as the array consumes. Three consequences:
+   - **Submit early.** The array draining slowly is survivable; starting it on Dec 2 is
+     not. This is the argument for finishing pre-flight before the holiday.
+   - **Ask whether a higher priority is available.** It is one email and the largest
+     single lever on queue time.
+   - **G=16 doubles generation cost per update.** The dead-group table makes G=16 look
+     free; under queue pressure it is not, and G=8 with the full update budget may be
+     the better trade. Decide after timing ten updates, not before.
+
 7. **Submit the array** with `--time` set generously. A job killed at the walltime loses
    everything.
 
@@ -560,7 +647,8 @@ allocation; the whole set should be hours, not days, once one run works.
 
 **Track B, oracle.** Build `src/eval/` from nothing:
 
-- Install smina. Prepare the CDK2 receptor (a PDB structure with a bound ligand,
+- Install Vina (`vina==1.2.7`; smina is superseded -- see "Scorers are Vina and
+  Boltz-2" above). Prepare the CDK2 receptor (a PDB structure with a bound ligand,
   protonated, with a box defined around the ligand).
 - **Redocking control before anything else:** redock the crystal ligand and report RMSD
   to the crystal pose. If that fails, the oracle is not measuring binding and nothing

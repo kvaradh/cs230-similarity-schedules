@@ -38,7 +38,8 @@ from datasets import Dataset  # noqa: E402
 from rdkit import Chem, RDLogger  # noqa: E402
 
 from src.policy.grpo import load_policy  # noqa: E402
-from src.policy.schedules import ARMS, SHAPES, floor_at  # noqa: E402
+from src.policy.schedules import (  # noqa: E402
+    ARMS, SHAPES, floor_at, floor_for_pass_fraction)
 from src.reward import compose  # noqa: E402
 from src.surrogate import dmpnn  # noqa: E402
 
@@ -52,21 +53,111 @@ def core_query(core_smiles: str):
     return Chem.AdjustQueryProperties(m, p)
 
 
+def code_identity() -> dict:
+    """Git commit, dirty flag, and a hash over the modules that define the run.
+
+    Without this the fingerprint is blind to the thing most likely to differ
+    between two tasks of a long-draining array: the code. An 800-task array
+    takes hours; an edit to src/reward/compose.py between a cell's `fixed` and
+    `curriculum` tasks would produce IDENTICAL fingerprints and verify_arms
+    would report "all checks passed".
+    """
+    import subprocess
+    def git(*a):
+        try:
+            return subprocess.run(["git", "-C", str(REPO), *a], capture_output=True,
+                                  text=True, timeout=10).stdout.strip() or None
+        except Exception:
+            return None
+    srcs = sorted((REPO / "src").rglob("*.py")) + [REPO / "scripts" / "run_arm.py"]
+    h = hashlib.sha256()
+    for p in srcs:
+        h.update(p.relative_to(REPO).as_posix().encode())
+        h.update(p.read_bytes())
+    return {
+        "git_commit": git("rev-parse", "HEAD"),
+        "git_dirty": bool(git("status", "--porcelain")),
+        "source_sha256": h.hexdigest(),
+        "n_source_files": len(srcs),
+    }
+
+
+def library_versions() -> dict:
+    """Pinned libraries, asserted at runtime rather than trusted to requirements.txt.
+
+    `pip install -U` between two tasks of the same cell would otherwise change
+    the experiment silently and leave the report unable to state what ran.
+    """
+    import importlib.metadata as md
+    out = {}
+    for p in ("torch", "transformers", "peft", "trl", "datasets", "accelerate",
+              "chemprop", "rdkit", "safe-mol", "numpy"):
+        try:
+            out[p] = md.version(p)
+        except Exception:
+            out[p] = None
+    return out
+
+
+def grpo_knob_snapshot(args) -> dict:
+    """Every GRPO knob that drives the update, for the fingerprint.
+
+    Read from TRL's dataclass defaults plus what run_arm.py sets, rather than
+    from a constructed GRPOConfig: instantiating one requires a GPU (it
+    validates bf16 support), and the fingerprint has to be written before
+    training starts. The constructed config is asserted against the two
+    load-bearing values separately.
+    """
+    import dataclasses
+    from trl import GRPOConfig as _G
+    defaults = {}
+    for f in dataclasses.fields(_G):
+        d = f.default
+        if d is dataclasses.MISSING and f.default_factory is not dataclasses.MISSING:
+            d = f.default_factory()
+        defaults[f.name] = d
+    explicit = {
+        "lr_scheduler_type": args.lr_scheduler_type,
+        "warmup_steps": 0,
+        "disable_dropout": True,
+        "learning_rate": args.lr,
+        "beta": args.beta,
+        "temperature": args.temperature,
+        "num_generations": args.group_size,
+        "per_device_train_batch_size": args.group_size,
+        "max_completion_length": args.max_completion_length,
+        "max_steps": args.updates,
+        "seed": args.seed,
+    }
+    keys = ("lr_scheduler_type", "warmup_steps", "warmup_ratio", "disable_dropout",
+            "scale_rewards", "loss_type", "epsilon", "num_iterations",
+            "steps_per_generation", "gradient_accumulation_steps",
+            "max_grad_norm", "optim", "beta", "learning_rate", "temperature",
+            "num_generations", "max_completion_length", "seed")
+    return {k: str(explicit.get(k, defaults.get(k))) for k in keys}
+
+
 def fingerprint(args, core_smiles: str, mapping: dict, reward_text: str,
-                prompts: list[str]) -> dict:
+                prompts: list[str], grpo_knobs: dict) -> dict:
     """Everything that must be identical across arms, and its hash.
 
-    `arm` and `shape` are excluded on purpose: they are the independent
-    variable. Anything else appearing here and differing between two runs
-    invalidates their comparison.
+    EXCLUDED on purpose, because they are the independent variable: `arm`,
+    `shape`, `p_start`, `p_end`. The last two joined this list on 2026-11-27
+    when the mean-matched `fixed @ p=0.50` arm was added -- the floor
+    trajectory is the treatment, so its endpoints cannot also be part of the
+    control. What replaces them is `eval_pass_fraction`: the quantile the
+    EVALUATION filter uses, which must be shared by every arm in a cell
+    (docs/01 change 4, role 2).
+
+    Anything else appearing here and differing between two runs invalidates
+    their comparison.
     """
     shared = {
         "lead": args.lead,
         "seed": args.seed,
         "core_smiles": core_smiles,
         "floor_by_pass_fraction": {k: float(v) for k, v in sorted(mapping.items())},
-        "p_start": args.p_start,
-        "p_end": args.p_end,
+        "eval_pass_fraction": args.eval_pass_fraction,
         "updates": args.updates,
         "group_size": args.group_size,
         "n_prompts": args.n_prompts,
@@ -83,6 +174,12 @@ def fingerprint(args, core_smiles: str, mapping: dict, reward_text: str,
         "n_prompts_used": len(prompts),
         "prompts_sha256": hashlib.sha256(
             "\n".join(prompts).encode()).hexdigest(),
+        # Every GRPO knob that drives the update. These were all TRL defaults,
+        # recorded nowhere, which is how the linear-LR-decay interaction with
+        # the curriculum went unnoticed until the 2026-11-27 audit.
+        "grpo": grpo_knobs,
+        "code": code_identity(),
+        "libs": library_versions(),
     }
     blob = json.dumps(shared, sort_keys=True, separators=(",", ":"))
     return {"shared": shared, "sha256": hashlib.sha256(blob.encode()).hexdigest()}
@@ -98,6 +195,13 @@ def main() -> int:
                     help="loose end of the traversed interval (pass fraction)")
     ap.add_argument("--p-end", type=float, default=None,
                     help="tight end; default is reward.yaml floor_pass_fraction")
+    ap.add_argument("--eval-pass-fraction", type=float, default=None,
+                    help="quantile the EVALUATION filter uses, shared by every "
+                         "arm in a cell. Defaults to reward.yaml "
+                         "floor_pass_fraction. Kept separate from --p-end so a "
+                         "fixed arm can train at a different constraint (the "
+                         "mean-matched fixed @ p=0.50 control) while still "
+                         "being judged on the common floor.")
     ap.add_argument("--updates", type=int, default=1250)
     ap.add_argument("--group-size", type=int, default=8)
     ap.add_argument("--n-prompts", type=int, default=256)
@@ -114,6 +218,11 @@ def main() -> int:
     ap.add_argument("--reward-config", type=Path, default=REPO / "configs/reward.yaml")
     ap.add_argument("--data-config", type=Path, default=REPO / "configs/data.yaml")
     ap.add_argument("--surrogate-run", default="surrogate_relead84347")
+    ap.add_argument("--lr-scheduler-type", default="constant",
+                    help="constant by default, deliberately. See the comment at "
+                         "the GRPOConfig construction: HF's linear decay spends "
+                         "the curriculum arm's learning budget at the wrong end "
+                         "of its own schedule.")
     ap.add_argument("--accelerator", default="cpu")
     ap.add_argument("--run-id", default=None)
     args = ap.parse_args()
@@ -122,8 +231,18 @@ def main() -> int:
     rcfg_raw = yaml.safe_load(reward_text)
     if args.p_end is None:
         args.p_end = float(rcfg_raw.get("floor_pass_fraction", 0.25))
+    if args.eval_pass_fraction is None:
+        args.eval_pass_fraction = float(rcfg_raw.get("floor_pass_fraction", 0.25))
 
-    run_id = args.run_id or f"arm_{args.arm}_s{args.seed}_{args.lead}"
+    # `arm` alone no longer identifies a configuration. Since 2026-11-27 the
+    # design carries TWO fixed arms -- the tight baseline at the eval quantile
+    # and a mean-matched control at p=0.50 -- and ablates the three schedule
+    # shapes, so a run is identified by (arm, p_end) for fixed and
+    # (arm, shape) for the moving arms. Without this the two fixed arms would
+    # write to the same results/ directory and silently overwrite each other.
+    arm_label = (f"{args.arm}@p{args.p_end:g}" if args.arm == "fixed"
+                 else f"{args.arm}-{args.shape}")
+    run_id = args.run_id or f"arm_{arm_label}_s{args.seed}_{args.lead}"
     out_dir = REPO / "results" / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
     for c in (args.reward_config, args.cores):
@@ -167,11 +286,16 @@ def main() -> int:
     else:
         print(f"  screened prompts: {len(prompts)}")
 
-    fp = fingerprint(args, core_smi, mapping, reward_text, prompts)
+    fp = fingerprint(args, core_smi, mapping, reward_text, prompts,
+                     grpo_knob_snapshot(args))
     (out_dir / "fingerprint.json").write_text(json.dumps(fp, indent=2))
 
     rcfg = compose.RewardConfig.from_yaml(rcfg_raw)
-    _, eval_floor = floor_at("fixed", 1.0, mapping, args.p_start, args.p_end)
+    # The evaluation filter is the COMMON quantile, not this arm's endpoint.
+    # Deriving it from p_end (as this did until 2026-11-27) silently gave the
+    # mean-matched fixed @ p=0.50 arm a different filter from every other arm,
+    # which would have made its cell an uncontrolled comparison.
+    eval_floor = floor_for_pass_fraction(mapping, args.eval_pass_fraction)
     print(f"arm={args.arm} lead={args.lead} seed={args.seed} shape={args.shape}")
     print(f"  pass fraction {args.p_start} -> {args.p_end}")
     print(f"  evaluation filter floor (identical across arms): {eval_floor:.4f}")
@@ -254,7 +378,29 @@ def main() -> int:
         max_steps=args.updates, logging_steps=10, save_strategy="no",
         report_to=[], use_vllm=False, use_cpu=(args.accelerator == "cpu"),
         seed=args.seed,
+        # CONSTANT, not TRL/HF's default linear-decay-to-zero. Under the
+        # default, the curriculum arm reaches its tight floor at the last step,
+        # when the learning rate is ~0: measured over 1250 updates it spends
+        # 4.0% of its learning-rate budget at p<=0.35 while the loosening arm
+        # spends 36.0%. That 9x asymmetry de-matches the one contrast in the
+        # design that isolates DIRECTION of movement from average constraint,
+        # which is the project's actual claim. Constant LR puts both at 20.0%.
+        lr_scheduler_type=args.lr_scheduler_type,
+        warmup_steps=0,
+        # safe-gpt carries attn/resid/embd dropout of 0.1 and TRL does not
+        # switch to eval mode for generation, so by default every completion is
+        # sampled from a dropout-perturbed policy and the KL reference is noisy
+        # too. That is injected variance a 10-lead paired design cannot absorb.
+        disable_dropout=True,
     )
+
+    # Assert the two corrections actually took, rather than trusting the kwargs.
+    # GRPOConfig.__post_init__ can normalise or override, and both of these are
+    # load-bearing for the comparison.
+    assert str(gcfg.lr_scheduler_type).endswith("constant"), (
+        f"lr_scheduler_type is {gcfg.lr_scheduler_type!r}, not constant: the "
+        f"curriculum/loosening contrast would be de-matched 9:1")
+    assert gcfg.disable_dropout is True, "dropout is still active during GRPO"
     trainer = GRPOTrainer(
         model=policy.model, reward_funcs=[reward_fn], args=gcfg,
         train_dataset=Dataset.from_dict({"prompt": prompts}),
@@ -276,9 +422,25 @@ def main() -> int:
     pd.DataFrame(trainer.state.log_history).to_csv(out_dir / "trainer_log.csv",
                                                    index=False)
     q1, q4 = tr.head(max(1, len(tr) // 4)), tr.tail(max(1, len(tr) // 4))
+    # The `gpu` partition mixes L40, H100 NVL and RTX 6000 Blackwell cards, and
+    # `--gres=gpu:1` is untyped, so two arms in the same (lead, seed) cell can
+    # train on different hardware. That is a confound the floor schedule does
+    # not explain, and it is undetectable later unless recorded here.
+    # verify_arms.py refuses a cell whose arms disagree on this.
+    try:
+        import torch
+        device_name = (torch.cuda.get_device_name(0)
+                       if torch.cuda.is_available() else "cpu")
+    except Exception:  # pragma: no cover - diagnostic only, never fatal
+        device_name = "unknown"
+
     summary = {
         "run_id": run_id, "arm": args.arm, "lead": args.lead, "seed": args.seed,
-        "shape": args.shape, "fingerprint_sha256": fp["sha256"],
+        "device_name": device_name,
+        "shape": args.shape, "arm_label": arm_label,
+        "p_start": args.p_start, "p_end": args.p_end,
+        "eval_pass_fraction": args.eval_pass_fraction,
+        "fingerprint_sha256": fp["sha256"],
         "evaluation_filter_floor": round(eval_floor, 4),
         "updates": args.updates, "group_size": args.group_size,
         "wall_seconds": round(wall, 1),

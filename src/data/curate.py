@@ -47,29 +47,55 @@ class StageCounts:
 
 
 def _build_standardizer():
-    """Salt stripping, charge neutralization, canonical tautomer.
+    """Salt stripping and charge neutralization. NOT tautomer canonicalization.
 
-    `tautomerRemoveSp3Stereo` is turned off deliberately. RDKit's default
-    tautomer canonicalization strips defined sp3 stereocentres whenever they sit
-    near a tautomeric system, and on this dataset that silently flattened 105 of
-    the 611 stereo-bearing CDK2 compounds -- merging enantiomers onto one
-    InChIKey and median-aggregating their activities together. Tautomer
-    canonicalization is still wanted (docs/00); destroying stereochemistry is
-    not.
+    Tautomer canonicalization was removed on 2026-11-27, and the reason is
+    measured rather than stylistic. RDKit's tautomer scorer prefers an aromatic
+    hydroxy-heteroarene over the corresponding lactam:
+
+        ScoreTautomer(oxindole   O=C1Nc2ccccc2C1)      = 255
+        ScoreTautomer(indoxyl    Oc1c[nH]c2ccccc12)    = 350
+
+    so `Canonicalize` rewrote every 3-substituted oxindole as a 3-hydroxyindole
+    plus an exocyclic imine, and every hydroxamic acid as an imidic acid. On the
+    4,019 unique raw CHEMBL301 SMILES it destroyed an amide or lactam in **247
+    molecules -- 11.6% of every amide-bearing compound, 6.15% of the dataset**:
+
+        O=C1Nc2ccccc2C1                     ->  Oc1cc2ccccc2[nH]1
+        O=C(/C=C/c1ccc(Cl)o1)NO             ->  ON=C(O)/C=C/c1ccc(Cl)o1
+
+    Oxindoles and indirubins are a canonical CDK2 chemotype (SU9516), so this
+    landed on the target's own chemistry, and the surrogate is a reward model --
+    it would have been learning structure-activity relationships for molecules
+    that were not the molecules measured.
+
+    What the step bought: **3 compounds merged, out of 4,019.** InChIKey is
+    itself tautomer-normalizing, so the dedup key barely moves without it.
+    3 merges against 247 rewrites is not a trade worth making.
+
+    It also defeated the electrophile gate it feeds: compounds matching
+    `michael_acceptor` as drawn matched nothing after canonicalization, because
+    the enone had been aromatized away.
+
+    `tautomerRemoveSp3Stereo = False` is kept on the parameters even though no
+    enumerator is constructed here now: `Cleanup` reads the same
+    CleanupParameters, and the flag's original justification stands -- RDKit's
+    default strips defined sp3 stereocentres near a tautomeric system, which on
+    this dataset flattened 105 of 611 stereo-bearing compounds and
+    median-aggregated enantiomers onto one InChIKey.
     """
     params = rdMolStandardize.CleanupParameters()
     params.tautomerRemoveSp3Stereo = False
     remover = rdMolStandardize.LargestFragmentChooser()
     uncharger = rdMolStandardize.Uncharger()
-    enumerator = rdMolStandardize.TautomerEnumerator(params)
-    return remover, uncharger, enumerator
+    return remover, uncharger
 
 
 def standardize_smiles(smiles: str, tools=None) -> tuple[str | None, str | None]:
     """Return (canonical SMILES, InChIKey), or (None, None) on any failure."""
     if not isinstance(smiles, str) or not smiles:
         return None, None
-    remover, uncharger, enumerator = tools or _build_standardizer()
+    remover, uncharger = tools or _build_standardizer()
 
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
@@ -82,7 +108,7 @@ def standardize_smiles(smiles: str, tools=None) -> tuple[str | None, str | None]
         mol = rdMolStandardize.Cleanup(mol)
         mol = remover.choose(mol)
         mol = uncharger.uncharge(mol)
-        mol = enumerator.Canonicalize(mol)
+        # NO enumerator.Canonicalize(mol) here -- see _build_standardizer.
         Chem.SanitizeMol(mol)
     except Exception:
         return None, None

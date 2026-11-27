@@ -1,3 +1,15 @@
+# Stereochemistry corrected 2026-11-27. Two cores carried inverted
+# stereocentres relative to their own leads: CHEMBL5950534's alpha-methyl
+# centre was the enantiomer, and CHEMBL361348's second ring centre flipped the
+# 1,4-diaminocyclohexane from cis to trans. Both are real SAR determinants in
+# these series, and nothing in the pipeline could have caught them: the Morgan
+# generator in src/reward/components.py is built with includeChirality=False,
+# so T(enantiomer pair) = 1.0000 and core retention is checked without
+# chirality too. Every molecule generated from these two cores therefore
+# carried the wrong configuration and passed the similarity floor at full
+# credit. The floors below are unchanged, and that is not an oversight: the
+# same stereo-blindness means the measured Tanimoto distributions, and hence
+# floor_by_pass_fraction, are identical before and after this fix.
 _provenance:
   runs:
   - results/probe_phase3
@@ -99,7 +111,7 @@ leads:
       '0.75': 0.4844
       '0.90': 0.4615
   CHEMBL5950534:
-    core_smiles: '*c1cnc(Nc2ccc3c(n2)C[C@H](*)NC3)nc1-c1cc(*)c2nc(C)n(*)c2c1'
+    core_smiles: '*c1cnc(Nc2ccc3c(n2)C[C@@H](*)NC3)nc1-c1cc(*)c2nc(C)n(*)c2c1'
     core_hac: 27
     side_hac: 7
     core_fraction: 0.794
@@ -167,7 +179,7 @@ leads:
       '0.75': 0.4026
       '0.90': 0.369
   CHEMBL361348:
-    core_smiles: '*c1ccc(Nc2cc(N[C@H]3CC[C@@H](*)CC3)nc3c(*)cnn23)cc1'
+    core_smiles: '*c1ccc(Nc2cc(N[C@H]3CC[C@H](*)CC3)nc3c(*)cnn23)cc1'
     core_hac: 23
     side_hac: 10
     core_fraction: 0.697

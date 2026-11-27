@@ -22,16 +22,28 @@ activity:
 # this comment was not. In particular the negative near-lead figure, the one that
 # reads as "disagreement is anti-predictive", is not in the artifacts.
 #
-# Current frozen surrogate (results/surrogate_relead84347):
-#   Spearman(std, |error|)  test +0.2102 (p=0.002)   near-lead +0.0790 (p=0.68)
-#   top-quintile mean |error| / lower-four mean = 1.74x
-# The threshold-penalty decision is therefore better supported than before.
+# Current frozen surrogate (results/surrogate_notautomer), 2026-11-27:
+#   Spearman(std, |error|)  test +0.2965 (p=1.6e-05)  near-lead +0.0670 (p=0.73)
+#   top-quintile mean |error| / lower-four mean = 1.595x
+# Previous surrogate (surrogate_relead84347), for comparison:
+#   test +0.2102 (p=0.002)  near-lead +0.0790 (p=0.68)   ratio 1.743x
 #
-# `threshold` was 0.322, which matched no population: the 80th percentile of
-# test-split ensemble std is 0.3087 for surrogate_phase2 and 0.3010 for the
-# current surrogate. Corrected to 0.3010, which implements the design docs/01
-# change 2 already specifies ("a flat penalty above the top quintile") rather
-# than changing it.
+# The threshold-penalty design is better supported than before: the test-split
+# correlation strengthened from +0.21 to +0.30 and its p-value fell two orders
+# of magnitude, while the error ratio eased slightly from 1.74x to 1.60x. The
+# near-lead correlation remains indistinguishable from zero, which is why
+# lambda stays 0 and the penalty stays a threshold rather than a linear term.
+# This surrogate was retrained after tautomer canonicalization was removed from
+# curation (src/data/curate.py): the old training set stored 121 of 128
+# oxindoles as 3-hydroxyindoles.
+#
+# History of this value, since it has moved twice and each move was a
+# correction rather than a tuning choice. It was 0.322, which matched no
+# population at all. Corrected to 0.3010, the 80th percentile of
+# surrogate_relead84347's test-split ensemble std (surrogate_phase2 gives
+# 0.3087). Now 0.3400, the same quantile for surrogate_notautomer. Each value
+# implements the design docs/01 change 2 already specifies -- "a flat penalty
+# above the top uncertainty quintile" -- rather than changing it.
 #
 # It is deliberately a TEST-SPLIT quantile, not a quantile of the generated
 # distribution, and that is the one judgement here. Generated molecules sit
@@ -46,7 +58,7 @@ activity:
 # penalty behaving as intended: further off-distribution, more penalty.
 uncertainty:
   lambda: 0.0
-  threshold: 0.3010     # 80th pct of test-split ensemble std, surrogate_relead84347
+  threshold: 0.3400     # 80th pct of test-split ensemble std, surrogate_notautomer
   penalty: 0.5          # pActivity units, flat, applied above the threshold
 
 # SA score is 1 (easy) to 10 (hard); inverted and clamped to this window, so
@@ -92,18 +104,31 @@ synthetic_accessibility:
 # sqrt(s_k)/sd_k. At the old (3, 1, 1) synthetic accessibility carried 5.3% of
 # the gradient and was close to inert; at equal weights QED would take 70%.
 #
-# 2.75 is kept rather than chased to exactly 60.0%. The inverse solve landed at
-# activity 3.09 on one run and 2.93 on another, so it moves with sampling noise
-# in the component spreads, and 2.75 (56.9%) and 3.00 (61.1%) straddle the target
-# from either side of that noise. Targeting 60.0% to a decimal would be fitting
-# one run's sample. 56.9/26.9/16.2 honours the judgement the target encodes.
+# Re-derived 2026-11-27 against results/weights_notautomer, after the surrogate
+# was retrained on re-curated data (tautomer canonicalization removed). Adopted
+# **(3.25, 1.0, 2.0)**, achieving 61.5 / 24.5 / 14.0 against the 60/25/15
+# target. Measured robust log-spreads: activity 0.2369, qed 0.4865, sa 0.1837.
+#
+# This REVERSES the previous note, which kept 2.75 rather than chasing the
+# target on the grounds that "the inverse solve landed at activity 3.09 on one
+# run and 2.93 on another, so it moves with sampling noise". That reasoning was
+# sound for the evidence it had: those solves rested on 494 gate-passing
+# molecules. This one rests on **5,295** (n=19,999 sampled at 2000/lead), so
+# the solve at 3.182 is roughly an order of magnitude better supported and the
+# sampling-noise objection no longer carries. The old weights would have
+# delivered 55.5 / 31.0 / 13.5 on this surrogate -- six points short on
+# activity, six over on QED.
+#
+# The 60/25/15 split is the judgement; the weights are only the mechanism that
+# realizes it. Missing it by six points means the reward is not encoding the
+# intended priorities, which is the one thing the derivation exists to prevent.
 #
 # Re-derive if the surrogate OR the uncertainty threshold changes: the activity
 # component's spread depends on both, and these weights follow from that spread.
 weights:
-  activity: 2.75
+  activity: 3.25
   qed: 1.0
-  sa: 1.75
+  sa: 2.0
 
 # Per-lead numeric floors live in configs/cores.yaml as a quantile mapping
 # (docs/01 change 4). This value is only the fallback for a lead with no
