@@ -154,13 +154,29 @@ validated._ What has been measured:
   Two setup choices turned out to dominate, and both are easy to get wrong silently.
   **Vina treats `--seed 0` as "pick a random seed"**, so a run pinned to 0 is not
   reproducible at all; the apparent ~0.4 A "CPU-count sensitivity" first attributed to
-  threading was simply this. And **box size matters more than anything else tried**: at
-  2.5 A padding per side (2,857 A^3) the median core RMSD is 0.24 A, while at 5.0 A
-  (7,163 A^3) it is 2.23 A -- an over-large box lets Vina find an off-site pocket that
-  outscores the true pose. Ligand charge state, which was the initial hypothesis for the
-  near-miss, turned out not to matter much: protonated-at-pH-7.4 and neutral differ by
-  0.24 A against 0.28 A median in the tight box. The box was the cause; the charge state
-  was not.
+  threading was simply this.
+
+  And **box size dominates everything else tried.** A 5 seeds x {protonated, neutral} x
+  {2.5, 5.0 A padding} grid, 20 runs:
+
+  | box | charge | core RMSD, top pose | core RMSD, best of 20 | top score |
+  |---|---|---|---|---|
+  | 2.5 A/side (2,857 A^3) | protonated | **0.24 A** | 0.24 A | -8.19 |
+  | 2.5 A/side | neutral | **0.28 A** | 0.23 A | -7.99 |
+  | 5.0 A/side (7,165 A^3) | protonated | **2.22 A** | 0.24 A | -8.77 |
+  | 5.0 A/side | neutral | **2.23 A** | 0.29 A | -8.71 |
+
+  Medians over five seeds. The informative column is the fourth: best-of-20 core RMSD is
+  ~0.24 A in *every* cell, so the correct pose is always generated. The wide box only
+  mis-*ranks* it -- and does so while reporting a **better** score (-8.77 against -8.19).
+  That is an off-site pocket caught in the act: the box that scores better is the box
+  that is wrong, which is why score alone cannot validate a docking setup and a
+  pose-level control is required.
+
+  Ligand charge state, the initial hypothesis for the near-miss, turned out not to
+  matter: 0.24 A against 0.28 A in the tight box, 2.22 against 2.23 in the wide one. The
+  control refuted the reason it was written for, which is the useful outcome -- the box
+  was the cause.
 - **The GRPO loop runs.** Verified end to end on one lead with the real reward
   (`results/grpo_slice_84347`, 30 updates at G=8): 97.9% of completions decode to valid
   molecules, and reward scoring is 0.045% of wall time, so generation is the bottleneck.
