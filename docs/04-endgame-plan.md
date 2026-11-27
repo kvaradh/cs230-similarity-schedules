@@ -764,3 +764,156 @@ a half-finished training run described as if it worked.
 | Surrogate non-reproducibility muddies arm comparison | Already known: sub-0.05 RMSE is noise. The arms share one frozen surrogate, so this affects absolute scores, not the comparison |
 | Trained policy drifts off-core | Check core retention in Phase 1, not after 90 runs |
 | Five pages, three days | Reuse the milestone text. Appendix is free |
+
+---
+
+## Phase 2 results: the evaluation harness (2026-11-27)
+
+Written the day the 800-run array was submitted, as the oracle side was built. Numbers
+here are measured, not projected.
+
+### The receptor, and why 1OIR
+
+All 539 CDK2 structures at 2.5 A or better were scanned. **1OIR's ligand HDY is
+InChIKey-identical to evaluation lead CHEMBL102926** (measured pActivity 8.00). That is
+the only one of the ten leads with a crystal structure, so it is the only lead that
+permits a redocking control at all, and it fixes the receptor choice without a judgement
+call. The other nine leads are cross-docked into the same receptor.
+
+Seven residues (36, 37, 88, 96, 122, 150, 178) have side chains unresolved beyond CB and
+meeko's templates reject them. They are **relabelled ALA, not deleted**. The earlier
+plan deleted them with `mk_prepare_receptor -x`, which was wrong: Lys88's atoms sit
+**1.04 A inside the docking box**, adjacent to Lys89 which contacts the ligand. All seven
+retain only backbone+CB, so they are legitimately alanines and nothing is discarded.
+
+### The redocking control: a 20-run grid, not one number
+
+5 seeds x {protonated pH 7.4, neutral} x {2.5, 5.0 A padding per side}. Medians:
+
+| box | charge | core RMSD, top | core RMSD, best of 20 | top score |
+|---|---|---|---|---|
+| 2.5 A/side (2,857 A^3) | protonated | **0.24** | 0.24 | -8.19 |
+| 2.5 A/side | neutral | **0.28** | 0.23 | -7.99 |
+| 5.0 A/side (7,165 A^3) | protonated | **2.22** | 0.24 | -8.77 |
+| 5.0 A/side | neutral | **2.23** | 0.29 | -8.71 |
+
+Core = the 24 atoms of `configs/cores.yaml`'s committed scaffold for this lead, out of 31
+heavy atoms. The core is used rather than the whole molecule because HDY's
+`-OCH2CH(OH)CH2N(CH3)2` tail is 8 of 31 heavy atoms and nearly solvent-exposed -- one tail
+carbon has **zero** protein atoms within 5 A -- while every anchoring contact is on the
+core (anilino NH to Leu83 N at 3.08 A, pyrimidine N to Leu83 O at 2.84 A, the canonical
+2-anilinopyrimidine hinge pair). The whole-molecule number is tail-dominated and
+understates a setup that places the buried scaffold correctly.
+
+Three findings, in order of how much trouble each would have caused:
+
+1. **Box size dominates.** The fourth column is the point: best-of-20 core RMSD is
+   ~0.24 A in *every* cell, so the correct pose is always generated. The wide box only
+   mis-ranks it -- and does so **while reporting a better score** (-8.77 against -8.19).
+   An off-site pocket outscores the true pose. The consequence for the report: a docking
+   score cannot validate a docking setup, because the misconfigured setup scores better.
+   Only a pose-level control catches this.
+2. **Vina reads `--seed 0` as "choose a seed at random"** (`if (seed == 0) return
+   auto_seed()`). Verified: seed 0 gave 313897791, -737424037, -571691632 on three calls;
+   seed 42 gives 42. An earlier ~0.4 A spread attributed to CPU count was this, not
+   threading. `redock_control.py` now defaults to 42 and asserts `v._vina.seed() == 42`.
+3. **Ligand charge state does not matter here**, against the explicit hypothesis in
+   `src/eval/protonate.py` that a neutral amine was causing the near-miss: 0.24 vs 0.28 A
+   tight, 2.22 vs 2.23 A wide. The control refuted the reason it was written for.
+   Protonation is kept on, since it is chemically right for a pKa ~9.5 dimethylamino
+   group at pH 7.4, but it earns no credit for the result.
+
+**Decision: the evaluation box is 2.5 A padding per side**, pending the Vina gate
+confirming that candidates larger than the 31-heavy-atom lead still dock in it. The
+redocking control is run at the same padding as the evaluation, so the setup is validated
+at the box actually used rather than at a flattering one.
+
+### Waters: excluded, pre-registered
+
+123 waters in 1OIR; 3 inside the tight box, 7 inside the wide one. Two genuinely bridge
+(HOH2050 at 2.84 A from ligand / 2.60 A from protein; HOH2025 at 3.33 / 2.73). They are
+still dropped, for a reason specific to this design rather than a default:
+
+- only one lead has a structure, so keeping 1OIR's waters would give that lead a
+  solvation shell shaped by its own bound pose while the other nine get one shaped by a
+  molecule they are not -- an asymmetry across leads, in a design whose unit of analysis
+  is the lead
+- a water positioned by HDY's H-bonds rewards candidates shaped like HDY, and similarity
+  to the lead is **the axis this experiment manipulates** -- that would let the oracle
+  prefer molecules for being near their lead rather than for binding, confounding the
+  tight-floor arms with a scoring artefact
+- nothing is given up: the control reaches 0.24 A with the site empty
+
+### Oracle validation
+
+Both scorers face the gate `docs/01` pre-registered -- *a scorer that cannot rank
+molecules whose activity is known cannot rank molecules whose activity is not* -- on the
+same 40 molecules held out of surrogate training (10 `eval_lead` + 30 `near_lead`,
+pActivity 4.23-9.48).
+
+**Boltz-2 passes**: Spearman -0.4380, p = 0.0047, n = 40. Binary probability +0.3644,
+p = 0.021. ~23 s/complex at default settings.
+
+One claim here was withdrawn rather than kept. The subset split (eval_lead -0.2857
+p = 0.42 against near_lead -0.4692 p = 0.0089) looked like evidence that Boltz is
+stronger in the regime it is used in. Tested, the two differ by **z = 0.50, p = 0.62** --
+indistinguishable. No such claim is made.
+
+The honest caveat, which belongs in the report: all 40 are measured compounds, hence in
+ChEMBL, hence in **Boltz-2's own training corpus**. -0.44 is an optimistic ceiling for
+novel generated molecules. Vina, a physics-based scoring function with no training on
+these molecules, has no such leakage -- so a numerically weaker Vina number may transfer
+more honestly. `scripts/vina_gate.py` runs the identical test and additionally reports a
+**partial Spearman controlling for heavy-atom count**, because Vina scores scale with
+size and a raw correlation could be molecular weight in disguise. (For the surrogate that
+confound was retired directly: rho(MW, pActivity) = -0.038, p = 0.82.)
+
+### Code
+
+`src/eval/` is no longer empty: `receptor.py` (fetch/split/box/ALA relabelling/
+symmetry-corrected RMSD), `poses.py` (PDBQT to RDKit with template bond orders),
+`protonate.py` (pH 7.4), `dock.py` (reusable Vina, maps cached per box so a 40-molecule
+gate costs minutes not an hour). `scripts/redock_control.py`, `scripts/vina_gate.py` and
+`scripts/sample_candidates.py` are the entry points.
+
+Two bugs worth not rediscovering:
+
+- **Pose parsing.** `MolFromPDBBlock(removeHs=True)` does *not* strip hydrogens when
+  `sanitize=False`, so poses came back with 34 atoms against a 31-atom template, and the
+  protonated amine hit `Explicit valence for atom N, 4, is greater than permitted`.
+  Hydrogens are now filtered in the PDBQT text. 20/20 poses parse.
+- **Poses are parsed against the NEUTRAL template**, never the docked protonated one.
+  `AssignBondOrdersFromTemplate` matches formal charge, so an `[NH+]` template fails
+  against uncharged PDBQT atoms -- which is how the protonated arm silently lost all 20
+  poses and reported "missing" for an entire run.
+
+And one process failure: the control reported core RMSD as `n/a` on five seeds while
+exiting 0, because `core_query` was imported from `src.policy.grpo`, which imports
+datamol, which the eval environment does not have -- a bare `except` turned that into a
+`note:` and a `grep` in the submission script filtered the note out of the log. Three
+layers of silence over a missing number. `core_query` now lives in
+`src/policy/decompose.py` (pure RDKit, re-exported from `grpo.py` so call sites are
+unchanged), the branch re-raises, and submission scripts do not filter logs.
+
+### Throughput, and why the array stays on one GPU type
+
+All 800 tasks request `--gres=gpu:nvidia_l40s:1`. This is deliberate: `fixed` and
+`curriculum` for the same (lead, seed) must share a card model, or kernel and reduction
+differences become indistinguishable from the floor schedule, which is the entire claim.
+`verify_arms.py` checks `device_name` agreement within each cell mechanically.
+
+Measured throughput: 8 runs in 42 min, ~5.25 min/run effective, so ~70 h for 800.
+Switching to the apparently-idle RTX PRO 6000 cards was considered and **rejected on
+data**: pending demand is 129 jobs for `nvidia_rtx_pro_6000` against 44 for
+`nvidia_l40s`, so the idle snapshot was a transient window, and this array already holds
+the highest priority of any real pending job in the partition (16305 against the next
+user's 14197). It is first in line for L40S slots as they free.
+
+If contention ever does force a split, the only correct way is **by seed**: all 8
+configurations of cell `k` sit at array indices `k, 100+k, ..., 700+k`, so sending even
+seeds to one card type and odd seeds to the other keeps every cell internally uniform
+while every lead still appears on both. Splitting by index block would cut cells apart;
+splitting by lead would confound card type with lead.
+
+The real schedule unlock is not throughput: **evaluation does not wait for the array.**
+`sample_candidates.py` operates per run, so the oracle processes runs as they land.
