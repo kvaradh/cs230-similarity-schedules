@@ -186,3 +186,11 @@ def verify(core: Core, lead_smiles: str) -> bool:
     params = Chem.AdjustQueryParameters.NoAdjustments()
     params.makeDummiesQueries = True
     return lead.HasSubstructMatch(Chem.AdjustQueryProperties(core_mol, params))
+
+
+def core_query(core_smiles: str):
+    """Substructure query for a core, with its attachment points as wildcards."""
+    m = Chem.MolFromSmiles(core_smiles)
+    par = Chem.AdjustQueryParameters.NoAdjustments()
+    par.makeDummiesQueries = True
+    return Chem.AdjustQueryProperties(m, par)
