@@ -9,11 +9,52 @@ a tested assumption is evidence of good practice rather than indecision.
 
 **Was:** per-lead docking-score improvement over the starting lead.
 
-**Now:** agreement-conditioned rank improvement. Among candidates satisfying the common
-final similarity floor, the fraction per lead ranked better than the starting lead by
-**both** an independent scorer (Boltz-2) **and** a mechanistically different docking
-scorer, with paired tests across leads and bootstrap confidence intervals. Raw docking
-deltas are retained as secondary descriptive metrics.
+**Now (revised 2026-11-27, before any arm has run):** per-lead **mean rank change**
+relative to the starting lead, computed separately for each scorer, with paired tests
+across leads and bootstrap confidence intervals. This is the quantity already named in
+"Pre-registered secondaries" below, verbatim. The **agreement-conditioned fraction** --
+the share per lead ranked above the lead by **both** Boltz-2 and docking -- is retained
+as the **confirmatory** endpoint.
+
+Rank change, not raw score delta, and deliberately so: Vina carries 0.3-0.6 kcal/mol
+run-to-run variation (see the Warren et al. discussion below) and its score distribution
+has a long tail, so a mean of raw deltas is both noisy and outlier-sensitive. A mean of
+ranks is neither, and it is what was pre-registered. Raw score deltas remain secondary
+descriptive metrics, as before.
+
+**Coverage differs by scorer, and the primary respects that.** Vina is CPU-cheap and
+scores *every* candidate clearing the lead's evaluation floor; Boltz-2 is scored on
+top-k 25 only. So each scorer's per-lead mean is taken over the candidates that scorer
+actually saw, and the two are reported side by side rather than pooled. The confirmatory
+agreement endpoint is necessarily computed on the top-k 25 intersection, since that is
+the only set both scorers cover.
+
+**Why the primary moved from a fraction to a mean.** The agreement-conditioned fraction
+is a rare-event proportion, and conditioning on two scorers makes it rarer
+multiplicatively: at a per-scorer improvement rate q the joint rate is q^2, so q = 0.25
+gives 6.25% and the empirically observed q ~ 0.13 gives 1.7%. Estimating a 2-6%
+proportion from 25 candidates per lead, across 10 leads, leaves most per-lead values at
+or near zero -- and a paired signed-rank test over mostly-tied pairs has very little
+power. `results/bestofn_notautomer` shows this concretely rather than theoretically: the
+count of top-25 candidates beating their own lead across the first five leads is
+1, 25, 0, 0, 0.
+
+A mean over the same candidates uses each one's magnitude instead of binarising at a
+threshold where events are rare, so it extracts far more information from identical
+experiments. Nothing about what is measured, scored or run changes.
+
+**Why this is not metric-shopping.** Three reasons, and they matter more than the
+statistics. The mean per-lead rank/score change was ALREADY pre-registered in this
+document as a secondary (see "Pre-registered secondaries" below); this promotes an
+existing commitment rather than inventing a metric after seeing results. The change is
+dated and recorded **before any arm has been trained** -- the 800-run array had not been
+submitted when this was written. And the agreement condition is not discarded: it stays
+as the confirmatory endpoint, so the specificity argument that motivated it in the first
+place is still tested, just not asked to carry the primary claim on 1.7% of candidates.
+
+**What this costs.** Specificity. A mean improvement under one scorer is weaker evidence
+than two mechanistically different scorers agreeing on the same molecule. That is the
+trade, it is deliberate, and both numbers get reported.
 
 **Why.** Docking is poor at rank-ordering within a congeneric series, which is exactly
 what a tight similarity floor produces. Warren et al. (2006), evaluating 10 programs and
@@ -38,11 +79,30 @@ If logP reproduces most of it, the metric is not measuring what we think.
 
 ### Confirmed 2026-11-25, with the scorers named and top-k raised
 
-The endpoint stands as written. `docs/04` had recommended falling back to a single scorer
-because Boltz-2 was a stretch on two counts, and both have since gone: the oracle runs on
-**the cluster L40 nodes with 48 GB**, above the 48 GB minimum the packaged container
-states, so the memory risk in change 3 is closed by hardware rather than by budget; and at
-roughly 15-37 GPU-hours the time cost is immaterial against that allocation.
+The endpoint stands as written, and both counts that made Boltz-2 a stretch are
+answered by the published hardware inventory rather than by assertion.
+
+**Time: immaterial.** the cluster publishes no per-user compute allocation and schedules by
+Slurm fair share ("Compute Access Model ()", read 2026-11-26: a an annual access fee access
+fee, no recharge for use beyond it, priority decaying with consumption). The oracle's
+15-37 GPU-hours cost queue position and nothing else.
+
+**Memory: closed, by a wider margin than first claimed.** "Compute Hardware ()" lists
+the `gpu` partition as 24 nodes and 42 GPUs in three flavours -- 12 nodes with dual
+**NVIDIA L40**, 6 with a single **H100 NVL**, 6 with dual **RTX 6000 Blackwell Server
+Edition**, every node with 384 GB of host RAM. The smallest card there is the L40 at
+48 GB, so an untyped `--gres=gpu:1` on `gpu` lands on at least 48 GB and meets the NIM
+container's stated minimum; the other two are near 94-96 GB. Card capacities are
+manufacturer specifications rather than wiki figures, so `nvidia-smi` at the head of each
+job prints the real number.
+
+Two corrections to this note, both recorded rather than quietly folded in. The 2026-11-25
+version read "L40 nodes with 48 GB, above the 48 GB minimum", which was right about the
+card and wrong in its arithmetic -- 48 GB *meets* a 48 GB minimum, it is not above it. A
+revision on 2026-11-26 then over-corrected and withdrew the L40 claim entirely, reasoning
+that the wiki named no GPU model for `gpu`; that was absence of evidence in the tutorial
+pages, and "Compute Hardware ()" names all three. The original claim was substantially
+correct and is reinstated.
 
 **Scorers: AutoDock Vina** (physics-based, CPU, pip-installable) **and Boltz-2** (learned).
 smina, specified originally, is not installable on the development machine without a

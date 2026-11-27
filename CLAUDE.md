@@ -177,8 +177,9 @@ Five things a future session must not re-derive from scratch:
   split, so the swap forced a surrogate retrain to keep `held_out_from_surrogate: true`
   honest. The retrain moved nothing qualitatively; see `docs/04` Phase 0 results.
 - **The floors in `configs/cores.yaml` are correct, and this is now measured.** With
-  multi-seed sampling the ten leads realize pass rates of **0.195-0.300, mean 0.245,
-  sd 0.042** against a 0.25 target. The old 0.16-0.71 scatter was the single-seed draw,
+  multi-seed sampling the ten leads realize pass rates of **0.200-0.305, mean 0.2470,
+  sd 0.0344** against a 0.25 target (`results/bestofn_final`, the committed baseline;
+  corrected 2026-11-27 from figures that reproduce from no run on disk). The old 0.16-0.71 scatter was the single-seed draw,
   exactly as predicted, and no floor was changed to fix it. `best_of_n.py` now takes
   `--gen-batch` (default `--n // 4`); keep it below `--n` or the loop draws one seed.
 - **Reward weights are `(2.75, 1, 1.75)`, derived not guessed**, and the derivation is

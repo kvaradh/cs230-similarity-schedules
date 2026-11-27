@@ -89,7 +89,13 @@ def main() -> int:
     ap.add_argument("--cores", type=Path, default=REPO / "configs/cores.yaml")
     ap.add_argument("--reward-config", type=Path, default=REPO / "configs/reward.yaml")
     ap.add_argument("--data-config", type=Path, default=REPO / "configs/data.yaml")
-    ap.add_argument("--surrogate-run", default="surrogate_phase2",
+    # surrogate_relead84347, not surrogate_phase2: the committed baseline
+    # (results/bestofn_final) was produced against the post-swap surrogate, and
+    # configs/reward.yaml's weights and uncertainty threshold were derived
+    # against it too. Defaulting to phase2 meant a re-run silently scored
+    # against a different reward model than the one the arms use, which is the
+    # kind of difference that reads as a result.
+    ap.add_argument("--surrogate-run", default="surrogate_relead84347",
                     help="results/<run>/members/ holding the frozen ensemble")
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--accelerator", default="cpu")

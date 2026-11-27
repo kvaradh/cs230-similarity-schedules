@@ -29,7 +29,11 @@ REPO = Path(__file__).resolve().parents[1]
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("runs", nargs="+", type=Path)
-    ap.add_argument("--expect-arms", default="fixed,curriculum,loosening")
+    ap.add_argument("--expect-arms",
+                    default="fixed@p0.25,fixed@p0.5,"
+                            "curriculum-linear,curriculum-cosine,curriculum-step,"
+                            "loosening-linear,loosening-cosine,loosening-step",
+                    help="arm_label values that must all be present in a cell")
     ap.add_argument("--expect-seeds", type=int, default=3)
     args = ap.parse_args()
     expect_arms = set(args.expect_arms.split(","))
@@ -41,10 +45,15 @@ def main() -> int:
         if not f.exists() or not s.exists():
             missing.append(str(r)); continue
         fp, sm = json.loads(f.read_text()), json.loads(s.read_text())
-        cells[(sm["lead"], sm["seed"])][sm["arm"]] = {
+        # arm_label, not arm: the design carries two fixed arms (the tight
+        # baseline and the mean-matched p=0.50 control) and three shapes for
+        # each moving arm, so `arm` is no longer a unique key within a cell.
+        label = sm.get("arm_label") or sm["arm"]
+        cells[(sm["lead"], sm["seed"])][label] = {
             "run": r.name, "sha": fp["sha256"], "shared": fp["shared"],
             "floor_first": sm.get("floor_first"), "floor_last": sm.get("floor_last"),
             "eval_floor": sm.get("evaluation_filter_floor"),
+            "device": sm.get("device_name"),
         }
 
     if missing:
@@ -72,8 +81,16 @@ def main() -> int:
             # The evaluation filter must also be common within the lead, whatever
             # path each arm took (docs/01 change 4, role 2).
             ef = {a: v["eval_floor"] for a, v in arms.items()}
+            dv = {a: v["device"] for a, v in arms.items()}
             if len(set(map(repr, ef.values()))) > 1:
                 problems.append(f"{lead} seed={seed}: evaluation floors differ {ef}")
+            elif len(set(map(repr, dv.values()))) > 1:
+                # The gpu partition mixes L40, H100 NVL and RTX 6000 Blackwell
+                # cards. Two arms on different cards diverge for a reason that
+                # is not the floor schedule, so the cell is not controlled.
+                # Pin the GRES type (docs/04 "Pin the GPU model") and re-run.
+                problems.append(f"{lead} seed={seed}: arms trained on different "
+                                f"GPU models {dv}")
             elif not absent:
                 # A cell is only a controlled comparison if it is also complete:
                 # agreeing fingerprints across two arms says nothing about the
@@ -82,7 +99,8 @@ def main() -> int:
         for a in sorted(arms):
             v = arms[a]
             print(f"        {a:11s} floor {v['floor_first']} -> {v['floor_last']}"
-                  f"   eval {v['eval_floor']}   {v['sha'][:12]}")
+                  f"   eval {v['eval_floor']}   {v['sha'][:12]}"
+                  f"   {v['device'] or 'device?'}")
 
     seeds = {s for _, s in cells}
     if cells and len(seeds) < args.expect_seeds:

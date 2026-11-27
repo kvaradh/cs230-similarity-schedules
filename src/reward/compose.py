@@ -20,6 +20,7 @@ import numpy as np
 from rdkit import Chem
 
 from . import components
+from ..data.curate import _build_standardizer, standardize_smiles
 
 
 @dataclass
@@ -92,6 +93,25 @@ def weighted_geometric_mean(parts: dict[str, np.ndarray], weights: dict) -> np.n
     return out
 
 
+# Elements a drug-like organic can be made of, plus the halogens and the
+# biologically ordinary heteroatoms. Deliberately excludes metals: the
+# surrogate is a D-MPNN trained on 2,041 organic CDK2 ligands and has no
+# training signal for a platinum or rhenium complex, so a prediction for one is
+# extrapolation dressed as a number.
+_ALLOWED_ELEMENTS = frozenset(
+    "H B C N O F Si P S Cl Se Br I".split())
+
+_STD_TOOLS = None
+
+
+def _std_tools():
+    """Build the standardizer once. It is expensive to construct per call."""
+    global _STD_TOOLS
+    if _STD_TOOLS is None:
+        _STD_TOOLS = _build_standardizer()
+    return _STD_TOOLS
+
+
 def score(
     smiles: list[str],
     lead_smiles: str,
@@ -106,11 +126,43 @@ def score(
     section 5), and because a reward you cannot decompose is one you cannot
     debug when it turns out to be hackable.
     """
-    mols = [Chem.MolFromSmiles(s) for s in smiles]
+    # Standardize before scoring, through the SAME function the training data
+    # went through (CLAUDE.md: "molecules are standardized once, in src/data/,
+    # never ad hoc downstream"). Until 2026-11-27 this path did nothing but
+    # MolFromSmiles, so "valid" meant only that RDKit parsed the string -- and
+    # RDKit parses a great deal that is not a small molecule. Measured over the
+    # 2,000 best-of-N samples: 34 (1.7%) were multi-fragment and 265 (13.2%)
+    # carried a net formal charge, against 0 and 1 of 2,041 training molecules.
+    # Elements seen included Na, Si, Pt, Cu, Se, Ni, K, Re, Fe, B, Zn, Cr, Pb,
+    # and a platinum complex was scored at pActivity 7.00 -- better than six of
+    # the ten leads. On the salt-containing molecules, desalting moved Tanimoto
+    # by up to 0.182 and QED by up to 0.347, so the reward was partly pricing
+    # the counterion.
+    #
+    # The surrogate is a graph network trained on drug-like organics; it has no
+    # basis for an opinion about rhenium. Rejecting these is not fastidiousness,
+    # it is staying inside the model's domain.
+    std_smiles, mols, reject = [], [], []
+    for s in smiles:
+        cs, _ = standardize_smiles(s, _std_tools())
+        m = Chem.MolFromSmiles(cs) if cs else None
+        if m is None:
+            std_smiles.append(s); mols.append(None); reject.append("unparseable")
+            continue
+        off = sorted({a.GetSymbol() for a in m.GetAtoms()} - _ALLOWED_ELEMENTS)
+        if off:
+            std_smiles.append(cs); mols.append(None)
+            reject.append("element:" + ",".join(off))
+        elif len(Chem.GetMolFrags(m)) > 1:
+            std_smiles.append(cs); mols.append(None); reject.append("multi_fragment")
+        else:
+            std_smiles.append(cs); mols.append(m); reject.append("")
+
     valid = np.array([m is not None for m in mols])
     safe = [m if m is not None else Chem.MolFromSmiles("C") for m in mols]
 
-    mean, std = components.predicted_activity(members, smiles, accelerator)
+    # The surrogate sees the standardized form, matching how it was trained.
+    mean, std = components.predicted_activity(members, std_smiles, accelerator)
     penalised = mean - cfg.uncertainty_lambda * std
     if cfg.uncertainty_threshold is not None:
         # Flat penalty above the threshold, nothing below it. This is the form
@@ -139,6 +191,8 @@ def score(
 
     return {
         "valid": valid,
+        "std_smiles": np.array(std_smiles, dtype=object),
+        "reject_reason": np.array(reject, dtype=object),
         "activity_pred_mean": mean,
         "activity_pred_std": std,
         "tanimoto": tan,
