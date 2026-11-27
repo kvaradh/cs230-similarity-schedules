@@ -111,6 +111,12 @@ def main() -> int:
               f"p={r.p_activity:.2f}  vina="
               f"{'n/a' if res.top_score is None else f'{res.top_score:.2f}'}"
               f"{flag}", flush=True)
+        # Written every molecule, not once at the end. 40 molecules is ~30
+        # minutes of docking, and a crash in the statistics section would
+        # otherwise discard all of it -- which is exactly what happened on the
+        # first attempt, where a bug in Docker.prepare() threw away the run
+        # two seconds in while Slurm reported COMPLETED 0:0.
+        pd.DataFrame(rows).to_csv(out / "vina_gate.csv", index=False)
     dt = time.time() - t0
 
     df = pd.DataFrame(rows)
