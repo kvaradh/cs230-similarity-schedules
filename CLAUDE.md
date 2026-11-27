@@ -151,18 +151,36 @@ Updated 2026-11-25, after Phase 0 and the GRPO vertical slice.
 What exists and works: `scripts/prepare_data.py`, `select_leads.py`,
 `train_surrogate.py`, `bindingness_probe.py`, `choose_cores.py`, `best_of_n.py`,
 `test_reward_fix.py`, `figure_phase3.py`, `combine_probe.py`, `emit_tables.py`,
-`derive_weights.py`, `grpo_slice.py`, `run_arm.py`, `verify_arms.py`. `src/reward/`,
-`src/policy/decompose.py`, `src/policy/grpo.py` and `src/policy/schedules.py` are
-implemented, and `slurm/run_arms.sbatch` submits the **800-run** array (8 configurations
-x 10 seeds x 10 leads).
-**`run_arm.py` runs end to end on GPU** -- 0.467 s/update, ~9.7 min per 1,250-update
-run, valid_frac 0.9964, core_frac 0.994, dead_group_frac 0.0064.
-**`src/eval/` is built**: `receptor.py` (1OIR fetch/split/box/RMSD, ALA relabelling),
-`poses.py` (PDBQT -> RDKit with template bond orders), `protonate.py` (pH 7.4),
-`dock.py` (reusable Vina with maps cached per box). Both oracles are validated --
-Boltz-2 Spearman -0.4380 p=0.0047 on 40 held-out molecules, and the 1OIR redocking
-control at median core RMSD 0.24 A. `scripts/vina_gate.py` puts Vina through the same
-gate as Boltz.
+`derive_weights.py`, `grpo_slice.py`, `run_arm.py`, `verify_arms.py`.
+
+**The evaluation chain**, in the order it runs:
+`sample_candidates.py` (adapter -> scored candidates; verified end to end on a
+trained run) -> `score_candidates.py` (oracle scores; sharded, resumable,
+deduplicated on canonical SMILES) -> `compute_endpoint.py` (the pre-registered
+primary and confirmatory endpoints; tested against synthetic data with a known
+answer). Supporting: `redock_control.py`, `vina_gate.py`, `boltz_replicates.py`.
+
+Measured on the first trained arm, with `sample_candidates.py --n 40`: the gate
+pass rate rises **3/40 (initial) -> 4/40 (middle) -> 16/40 (final)** and the
+Tanimoto range rises 0.312-0.581 -> 0.378-0.707, at one shared evaluation floor
+of 0.5303. Training moves the quantity it is supposed to move. One run, one
+lead, 40 draws -- it is a pipeline check, not a result.
+
+Oracle budget, from measured costs (Vina ~47 s at exhaustiveness 32 on 16 cores; Boltz
+~23 s on one GPU): Vina over **every** eval-filter survivor is affordable, so docs/01's
+coverage is honoured as written. Boltz is the constraint -- 25 per (lead, arm, seed) is
+~128 GPU-hours and is not affordable, 25 per (lead, arm) with seeds pooled is ~2,010
+complexes and ~13 GPU-hours, which is the chosen unit and is recorded in the output.
+`src/reward/`, `src/policy/decompose.py`, `src/policy/grpo.py` and
+`src/policy/schedules.py` are implemented, and `slurm/run_arms.sbatch` submits the
+**800-run** array (8 configurations x 10 seeds x 10 leads). **`run_arm.py` runs end to
+end on GPU** -- 0.467 s/update, ~9.7 min per 1,250-update run, valid_frac 0.9964,
+core_frac 0.994, dead_group_frac 0.0064. **`src/eval/` is built**: `receptor.py` (1OIR
+fetch/split/box/RMSD, ALA relabelling), `poses.py` (PDBQT -> RDKit with template bond
+orders), `protonate.py` (pH 7.4), `dock.py` (reusable Vina with maps cached per box).
+Both oracles are validated -- Boltz-2 Spearman -0.4380 p=0.0047 on 40 held-out
+molecules, and the 1OIR redocking control at median core RMSD 0.24 A.
+`scripts/vina_gate.py` puts Vina through the same gate as Boltz.
 
 Current artifacts (the `_notautomer`/`final2` chain -- everything earlier predates the
 tautomer-curation fix and the two core stereo corrections, so do not quote it): surrogate
