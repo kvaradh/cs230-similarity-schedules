@@ -1,0 +1,373 @@
+#!/usr/bin/env python
+"""The pre-registered endpoints, computed from candidates plus oracle scores.
+
+    python scripts/compute_endpoint.py --candidates results/arm_*/candidates_final.csv \
+        --vina results/oracle_vina.csv --boltz results/oracle_boltz.csv
+
+PRIMARY (docs/01 change 1, revised 2026-11-27 before any arm ran): per-lead
+**mean rank change relative to the starting lead**, computed separately for
+each scorer, with paired tests across leads and bootstrap confidence
+intervals.
+
+Made concrete, because "mean rank change" needs one definition and must keep
+the same one for every arm:
+
+  For each (lead, scorer), every molecule that scorer actually scored -- the
+  starting lead plus all candidates from every arm and seed for that lead --
+  goes into ONE pool and is assigned a percentile rank, 1.0 = best predicted
+  binder. An arm's statistic for that lead is
+
+      mean(percentile rank of that arm's candidates) - percentile rank of the lead
+
+  so it is positive when the arm's candidates out-rank the lead and zero when
+  they sit exactly where the lead does.
+
+Three properties this definition has, and each is the reason it was chosen:
+
+- **Pooled, so arms are commensurable.** Ranking each arm separately would
+  make its ranks depend on its own candidate count and its own score spread,
+  and the arms could not then be compared. One pool per (lead, scorer) gives
+  every arm the same ruler.
+- **Percentile, so leads are commensurable.** Raw ranks scale with pool size,
+  which differs by lead; percentiles do not, which matters because the primary
+  averages across leads.
+- **Rank, not raw score.** Vina carries 0.3-0.6 kcal/mol run-to-run variation
+  and a long-tailed score distribution, so a mean of raw deltas is noisy and
+  outlier-sensitive. docs/01 keeps raw deltas as secondary descriptives, and
+  they are reported here as such.
+
+Coverage differs by scorer and the primary respects it: Vina scores every
+candidate clearing the lead's evaluation floor, Boltz-2 only the top-k 25, so
+each scorer gets its own pool and the two are reported side by side, never
+pooled together.
+
+CONFIRMATORY: the agreement-conditioned fraction -- the share of a lead's
+top-k 25 ranked above the lead by **both** scorers. Computed on the top-k
+intersection, the only set both scorers cover.
+
+Also computed, because docs/01 requires it before the agreement metric may be
+relied on at all ("Watch out for"): the agreement a **logP-only** baseline
+produces on the same molecules. If a trivial descriptor reproduces most of the
+agreement, the agreement is not measuring what we think it measures, and this
+script says so in its output rather than leaving it to the reader.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+import yaml  # noqa: E402
+from scipy import stats  # noqa: E402
+
+# Sign conventions, in one place so no caller has to remember them.
+#   Vina affinity      kcal/mol, LOWER is tighter binding
+#   Boltz affinity     log10(IC50 uM), LOWER is tighter binding
+# Both are therefore negated before ranking, so that a higher percentile rank
+# always means a better predicted binder.
+LOWER_IS_BETTER = {"vina": True, "boltz": True}
+
+
+def percentile_rank(x: np.ndarray) -> np.ndarray:
+    """Rank in [0, 1], 1.0 = best. Ties share their average rank."""
+    r = stats.rankdata(x, method="average")
+    return (r - 1) / max(len(r) - 1, 1)
+
+
+def lead_smiles_table() -> pd.DataFrame:
+    dcfg = yaml.safe_load((REPO / "configs/data.yaml").read_text())
+    D = pd.read_csv(REPO / ("data/processed/%s_%s.csv" % (
+        dcfg["target"]["chembl_id"], dcfg["primary_endpoint"])))
+    return D.set_index("molecule_chembl_id")
+
+
+def add_lead_rows(cand: pd.DataFrame) -> pd.DataFrame:
+    """Ensure every lead appears once as its own molecule, flagged is_lead.
+
+    sample_candidates.py emits only generated candidates, so without this the
+    primary has no reference to measure "relative to the starting lead"
+    against and skips every lead. The lead's SMILES comes from
+    data/processed -- the authoritative, standardized table -- not from
+    anything downstream.
+    """
+    D = lead_smiles_table()
+    have = set(cand.loc[cand.is_lead, "lead"]) if "is_lead" in cand else set()
+    add = []
+    for lead in sorted(set(cand["lead"]) - have):
+        if lead not in D.index:
+            print(f"  [warn] {lead} not in data/processed; cannot add its row")
+            continue
+        add.append({"smiles": D.loc[lead, "smiles"], "lead": lead,
+                    "arm_label": "LEAD", "seed": -1, "is_lead": True,
+                    "checkpoint": "final"})
+    if add:
+        print(f"  added {len(add)} starting-lead reference rows")
+        cand = pd.concat([cand, pd.DataFrame(add)], ignore_index=True)
+    return cand
+
+
+def per_lead_rank_change(cand: pd.DataFrame, scorer: str) -> pd.DataFrame:
+    """Primary statistic, one row per (lead, arm_label, seed)."""
+    col = f"{scorer}_score"
+    out = []
+    for lead, g in cand.groupby("lead"):
+        g = g[g[col].notna()]
+        if g.empty:
+            continue
+        lead_rows = g[g.is_lead]
+        if lead_rows.empty:
+            # Without the lead's own score there is no "relative to the lead",
+            # so the lead is skipped loudly rather than silently compared to
+            # an implicit zero.
+            print(f"  [skip] {lead}: no {scorer} score for the starting lead")
+            continue
+        sign = -1.0 if LOWER_IS_BETTER[scorer] else 1.0
+        pr = percentile_rank(sign * g[col].to_numpy())
+        g = g.assign(_pr=pr)
+        lead_pr = float(g.loc[g.is_lead, "_pr"].mean())
+        for (arm, seed), h in g[~g.is_lead].groupby(["arm_label", "seed"]):
+            out.append({"lead": lead, "arm_label": arm, "seed": seed,
+                        "scorer": scorer, "n_scored": len(h),
+                        "mean_pr": float(h._pr.mean()),
+                        "lead_pr": lead_pr,
+                        "rank_change": float(h._pr.mean()) - lead_pr,
+                        "mean_score": float(h[col].mean()),
+                        "lead_score": float(g.loc[g.is_lead, col].mean())})
+    return pd.DataFrame(out)
+
+
+def paired_across_leads(stat: pd.DataFrame, a: str, b: str,
+                        n_boot: int = 10000, seed: int = 0) -> dict:
+    """Paired comparison of two arms across leads. Leads are the unit."""
+    # Average over seeds first, so each lead contributes once and the test is
+    # not inflated by treating ten seeds of one lead as ten observations.
+    m = (stat.groupby(["lead", "arm_label"]).rank_change.mean()
+         .unstack("arm_label"))
+    if a not in m or b not in m:
+        return {"error": f"missing arm: {a if a not in m else b}"}
+    d = (m[a] - m[b]).dropna()
+    if len(d) < 3:
+        return {"error": f"only {len(d)} paired leads"}
+    rng = np.random.default_rng(seed)
+    boot = np.array([rng.choice(d.values, d.size, replace=True).mean()
+                     for _ in range(n_boot)])
+    w = stats.wilcoxon(d.values) if len(d) >= 6 else None
+    return {"arm_a": a, "arm_b": b, "n_leads": int(len(d)),
+            "mean_difference": float(d.mean()),
+            "median_difference": float(np.median(d)),
+            "ci95": [float(np.percentile(boot, 2.5)),
+                     float(np.percentile(boot, 97.5))],
+            "wilcoxon_p": float(w.pvalue) if w is not None else None,
+            "ttest_p": float(stats.ttest_rel(m[a].dropna(), m[b].dropna()).pvalue)
+            if len(d) >= 3 else None,
+            "leads_favouring_a": int((d > 0).sum()),
+            "per_lead_difference": {k: float(v) for k, v in d.items()}}
+
+
+def agreement_confirmatory(cand: pd.DataFrame, top_k: int) -> pd.DataFrame:
+    """Share of a lead's top-k ranked above the lead by BOTH scorers.
+
+    The lead's own scores are looked up PER LEAD, not per (lead, arm, seed).
+    Grouping the lookup with the candidates was a bug: the lead row carries
+    its own arm_label, so no (lead, arm, seed) group ever contained both the
+    lead and the candidates it is the reference for, and this function
+    returned an empty frame while reporting "no molecules scored by both".
+    """
+    rows = []
+    both = cand[cand.vina_score.notna() & cand.boltz_score.notna()]
+    leadref = {}
+    for lead, g in both[both.is_lead].groupby("lead"):
+        leadref[lead] = (float(g.vina_score.mean()), float(g.boltz_score.mean()))
+    for (lead, arm, seed), g in both[~both.is_lead].groupby(
+            ["lead", "arm_label", "seed"]):
+        if lead not in leadref:
+            continue
+        cands = g
+        if cands.empty:
+            continue
+        # Boltz covers only the top-k, so a cell with more than top_k
+        # both-scored candidates is restricted to the top_k by surrogate
+        # reward -- the quantity selection actually used -- so that coverage
+        # matches what docs/01 pre-registered.
+        if len(cands) > top_k and "reward" in cands:
+            cands = cands.nlargest(top_k, "reward")
+        lv, lb = leadref[lead]
+        # Both scorers: lower is better.
+        beat_v = cands.vina_score < lv
+        beat_b = cands.boltz_score < lb
+        rows.append({"lead": lead, "arm_label": arm, "seed": seed,
+                     "n_both_scored": len(cands),
+                     "frac_beat_vina": float(beat_v.mean()),
+                     "frac_beat_boltz": float(beat_b.mean()),
+                     "frac_beat_both": float((beat_v & beat_b).mean()),
+                     "n_beat_both": int((beat_v & beat_b).sum())})
+    return pd.DataFrame(rows)
+
+
+def logp_baseline_agreement(cand: pd.DataFrame) -> dict:
+    """What agreement would a trivial descriptor produce? (docs/01 requires it)
+
+    If logP alone reproduces most of the two scorers' agreement, then the
+    agreement endpoint is tracking lipophilicity rather than two independent
+    opinions about binding.
+    """
+    from rdkit import Chem, RDLogger
+    from rdkit.Chem import Crippen
+    RDLogger.DisableLog("rdApp.*")
+    both = cand[cand.vina_score.notna() & cand.boltz_score.notna()].copy()
+    if both.empty:
+        return {"error": "no molecules scored by both"}
+    logp = []
+    for s in both.smiles:
+        m = Chem.MolFromSmiles(s) if isinstance(s, str) else None
+        logp.append(np.nan if m is None else Crippen.MolLogP(m))
+    both["logp"] = logp
+    both = both[both.logp.notna()]
+    out = {"n": int(len(both))}
+    if len(both) > 5:
+        out["spearman_vina_boltz"] = float(
+            stats.spearmanr(both.vina_score, both.boltz_score)[0])
+        out["spearman_logp_vina"] = float(
+            stats.spearmanr(both.logp, both.vina_score)[0])
+        out["spearman_logp_boltz"] = float(
+            stats.spearmanr(both.logp, both.boltz_score)[0])
+        # Partial correlation of the two scorers controlling for logP: what is
+        # left of their agreement once lipophilicity is removed.
+        rv = stats.rankdata(both.vina_score)
+        rb = stats.rankdata(both.boltz_score)
+        rl = stats.rankdata(both.logp)
+        ev = rv - np.polyval(np.polyfit(rl, rv, 1), rl)
+        eb = rb - np.polyval(np.polyfit(rl, rb, 1), rl)
+        out["partial_spearman_controlling_logp"] = float(
+            stats.pearsonr(ev, eb)[0])
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--candidates", nargs="+", required=True, type=Path)
+    ap.add_argument("--vina", type=Path, default=None,
+                    help="CSV with smiles + vina_score")
+    ap.add_argument("--boltz", type=Path, default=None,
+                    help="CSV with smiles + boltz_score")
+    ap.add_argument("--run-id", default="endpoint")
+    ap.add_argument("--top-k", type=int, default=25)
+    ap.add_argument("--primary-arms", nargs=2,
+                    default=["curriculum-linear", "fixed@p0.25"],
+                    help="the two arms the primary claim compares")
+    args = ap.parse_args()
+
+    out = REPO / "results" / args.run_id
+    out.mkdir(parents=True, exist_ok=True)
+
+    frames = [pd.read_csv(f) for f in args.candidates if f.exists()]
+    if not frames:
+        print("FAILED: no candidate files found")
+        return 1
+    cand = pd.concat(frames, ignore_index=True)
+    if "is_lead" not in cand:
+        cand["is_lead"] = False
+    cand = add_lead_rows(cand)
+    gen = cand[~cand.is_lead]
+    print(f"candidates: {len(gen)} generated rows, {cand.lead.nunique()} leads, "
+          f"{gen.arm_label.nunique()} arms, {gen.seed.nunique()} seeds")
+
+    for name, path in (("vina", args.vina), ("boltz", args.boltz)):
+        col = f"{name}_score"
+        if path is not None and path.exists():
+            s = pd.read_csv(path)
+            key = "smiles" if "smiles" in s else s.columns[0]
+            cand = cand.merge(s[[key, col]].drop_duplicates(key),
+                              on=key, how="left")
+            print(f"  {name}: {int(cand[col].notna().sum())} rows scored")
+        elif col not in cand:
+            cand[col] = np.nan
+            print(f"  {name}: no scores supplied")
+
+    rec: dict = {"run_id": args.run_id, "top_k": args.top_k,
+                 "n_candidate_rows": int(len(cand))}
+
+    print("\n######## PRIMARY: per-lead mean rank change vs the lead ########")
+    stats_all = []
+    for scorer in ("vina", "boltz"):
+        st = per_lead_rank_change(cand, scorer)
+        if st.empty:
+            print(f"\n  {scorer}: nothing scored")
+            continue
+        stats_all.append(st)
+        print(f"\n  -- {scorer} --")
+        tab = (st.groupby("arm_label")
+                 .agg(leads=("lead", "nunique"), seeds=("seed", "nunique"),
+                      mean_rank_change=("rank_change", "mean"),
+                      sd=("rank_change", "std"),
+                      mean_n_scored=("n_scored", "mean"))
+                 .sort_values("mean_rank_change", ascending=False))
+        print(tab.to_string(float_format=lambda v: f"{v:+.4f}"))
+        a, b = args.primary_arms
+        cmp = paired_across_leads(st, a, b)
+        rec[f"primary_{scorer}"] = cmp
+        if "error" in cmp:
+            print(f"  paired test unavailable: {cmp['error']}")
+        else:
+            print(f"\n  {a} vs {b}, paired over {cmp['n_leads']} leads:")
+            print(f"    mean difference {cmp['mean_difference']:+.4f}  "
+                  f"95% CI [{cmp['ci95'][0]:+.4f}, {cmp['ci95'][1]:+.4f}]")
+            print(f"    Wilcoxon p {cmp['wilcoxon_p']}   "
+                  f"paired t p {cmp['ttest_p']}")
+            print(f"    leads favouring {a}: "
+                  f"{cmp['leads_favouring_a']}/{cmp['n_leads']}")
+    if stats_all:
+        pd.concat(stats_all, ignore_index=True).to_csv(
+            out / "rank_change.csv", index=False)
+
+    print("\n######## CONFIRMATORY: agreement-conditioned fraction ########")
+    agr = agreement_confirmatory(cand, args.top_k)
+    if agr.empty:
+        print("  no molecules scored by both scorers yet")
+    else:
+        agr.to_csv(out / "agreement.csv", index=False)
+        print(agr.groupby("arm_label")
+                 .agg(leads=("lead", "nunique"),
+                      frac_beat_vina=("frac_beat_vina", "mean"),
+                      frac_beat_boltz=("frac_beat_boltz", "mean"),
+                      frac_beat_both=("frac_beat_both", "mean"))
+                 .sort_values("frac_beat_both", ascending=False)
+                 .to_string(float_format=lambda v: f"{v:.4f}"))
+
+    print("\n######## logP baseline for the agreement metric ########")
+    print("  docs/01 requires this BEFORE relying on agreement: two scorers")
+    print("  can agree for boring reasons, such as both tracking logP.")
+    lb = logp_baseline_agreement(cand)
+    rec["logp_baseline"] = lb
+    if "error" in lb:
+        print(f"  {lb['error']}")
+    else:
+        print(f"  n = {lb['n']}")
+        print(f"  rho(vina, boltz)              {lb['spearman_vina_boltz']:+.4f}")
+        print(f"  rho(logP, vina)               {lb['spearman_logp_vina']:+.4f}")
+        print(f"  rho(logP, boltz)              {lb['spearman_logp_boltz']:+.4f}")
+        print(f"  partial rho, logP controlled  "
+              f"{lb['partial_spearman_controlling_logp']:+.4f}")
+        raw = abs(lb["spearman_vina_boltz"])
+        par = abs(lb["partial_spearman_controlling_logp"])
+        if raw > 0:
+            print(f"  -> {par/raw:.0%} of the scorers' agreement survives "
+                  f"removing logP.")
+            if par / raw < 0.5:
+                print("  -> WARNING: most of the agreement is lipophilicity. "
+                      "The agreement endpoint should not be relied on.")
+
+    (out / "endpoint.json").write_text(json.dumps(rec, indent=2,
+                                                  default=str) + "\n")
+    print(f"\nwrote {out}/endpoint.json, rank_change.csv, agreement.csv")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
