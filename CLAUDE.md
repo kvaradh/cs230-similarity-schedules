@@ -97,16 +97,31 @@ writeup/          Overleaf inputs for the report (see the Writeup section).
 
 ## Current phase
 
-The Nov 10 milestone is submitted. Phases 0 to 4 are done (data, surrogate, feasibility
-probe, reward + best-of-N), and **Phase 1's GRPO vertical slice runs end to end** --
-`scripts/grpo_slice.py`, one lead, real reward, TRL + LoRA. **Next are the three arms and
-the oracle evaluation.** `src/eval/` is still empty. The primary endpoint is **settled**
-(`docs/01` change 1, confirmed 2026-11-25: agreement-conditioned across Vina and
-Boltz-2, top-k 25), so what blocks `src/eval/` is now only the CDK2 receptor choice and
-the redocking control. **`docs/04-endgame-plan.md` is the operative plan**, dated and
-scoped to the Dec 4 deadline; its "Phase 0 results" section records what the unblocking
-work measured, and it supersedes the "After the milestone" section of `docs/02` wherever
-they compete for time.
+Updated 2026-11-27. The Nov 10 milestone is submitted. Phases 0 to 4 are done (data,
+surrogate, feasibility probe, reward + best-of-N), the chemistry audit's fixes are in
+(tautomer canonicalization removed from curation, two inverted core stereocentres
+corrected, standardization and an element whitelist moved inside the reward), and the
+**800-run arm array is executing on the cluster**.
+
+`src/eval/` is built and both oracles are validated -- see the handover note below for
+the numbers. What remains before the Dec 4 report:
+
+1. the array finishing, then `scripts/verify_arms.py results/arm_*` reporting
+   **100/100 cells are controlled comparisons**
+2. `scripts/sample_candidates.py` turning adapters into scored candidate sets
+3. running the two oracles over those candidates and computing the endpoint
+
+The primary endpoint is **settled but was revised**: as of 2026-11-27, *before any arm
+run*, it is **per-lead mean rank change** -- the exact wording already pre-registered in
+`docs/01` as a secondary -- with the agreement-conditioned fraction demoted to
+confirmatory. The reason is in `docs/01` change 1: Vina scores every candidate while
+Boltz covers only the top-k, and five of the ten leads already saturate at 25/25 in
+best-of-N, so a top-k counter cannot separate the arms on half the leads.
+
+**`docs/04-endgame-plan.md` is the operative plan**, dated and scoped to the Dec 4
+deadline; its "Phase 0 results" section records what the unblocking work measured, and it
+supersedes the "After the milestone" section of `docs/02` wherever they compete for
+time.
 
 ## Do not
 
@@ -138,13 +153,23 @@ What exists and works: `scripts/prepare_data.py`, `select_leads.py`,
 `test_reward_fix.py`, `figure_phase3.py`, `combine_probe.py`, `emit_tables.py`,
 `derive_weights.py`, `grpo_slice.py`, `run_arm.py`, `verify_arms.py`. `src/reward/`,
 `src/policy/decompose.py`, `src/policy/grpo.py` and `src/policy/schedules.py` are
-implemented, and `slurm/run_arms.sbatch` submits the 90-run array.
-**`run_arm.py` has never executed end to end** -- see the pre-flight list in `docs/04`. **`src/eval/` is still empty** -- no smina, no
-prepared receptor, no Boltz-2 -- and that is the critical path.
+implemented, and `slurm/run_arms.sbatch` submits the **800-run** array (8 configurations
+x 10 seeds x 10 leads).
+**`run_arm.py` runs end to end on GPU** -- 0.467 s/update, ~9.7 min per 1,250-update
+run, valid_frac 0.9964, core_frac 0.994, dead_group_frac 0.0064.
+**`src/eval/` is built**: `receptor.py` (1OIR fetch/split/box/RMSD, ALA relabelling),
+`poses.py` (PDBQT -> RDKit with template bond orders), `protonate.py` (pH 7.4),
+`dock.py` (reusable Vina with maps cached per box). Both oracles are validated --
+Boltz-2 Spearman -0.4380 p=0.0047 on 40 held-out molecules, and the 1OIR redocking
+control at median core RMSD 0.24 A. `scripts/vina_gate.py` puts Vina through the same
+gate as Boltz.
 
-Current artifacts: surrogate `results/surrogate_relead84347`, best-of-N
-`results/bestofn_final`, weights `results/weights_relead84347`, slice
-`results/grpo_slice_84347`.
+Current artifacts (the `_notautomer`/`final2` chain -- everything earlier predates the
+tautomer-curation fix and the two core stereo corrections, so do not quote it): surrogate
+`results/surrogate_notautomer`, best-of-N `results/bestofn_final2`, weights
+`results/weights_final2`, slice `results/grpo_slice_84347`, receptor
+`src/eval/assets/1oir.pdb`. **`results/bestofn_final` has different `cores.yaml` from the
+repo** and is superseded; it is the single most likely stale citation.
 
 Settled, with reasoning in the docs: the ten evaluation leads and individual holdout
 (open question 1), one core per lead in `configs/cores.yaml` (question 2), and a
@@ -177,12 +202,17 @@ Five things a future session must not re-derive from scratch:
   split, so the swap forced a surrogate retrain to keep `held_out_from_surrogate: true`
   honest. The retrain moved nothing qualitatively; see `docs/04` Phase 0 results.
 - **The floors in `configs/cores.yaml` are correct, and this is now measured.** With
-  multi-seed sampling the ten leads realize pass rates of **0.200-0.305, mean 0.2470,
-  sd 0.0344** against a 0.25 target (`results/bestofn_final`, the committed baseline;
-  corrected 2026-11-27 from figures that reproduce from no run on disk). The old 0.16-0.71 scatter was the single-seed draw,
+  multi-seed sampling at N=2000/lead the ten leads realize pass rates of
+  **0.1315-0.3600, mean 0.2690** against a 0.25 target (`results/bestofn_final2`, the
+  committed baseline). The old 0.16-0.71 scatter was the single-seed draw,
   exactly as predicted, and no floor was changed to fix it. `best_of_n.py` now takes
   `--gen-batch` (default `--n // 4`); keep it below `--n` or the loop draws one seed.
-- **Reward weights are `(2.75, 1, 1.75)`, derived not guessed**, and the derivation is
+- **Reward weights are `(3.25, 1, 2.0)`, derived not guessed, and they are a FIXED
+  POINT**: derived from `bestofn_final2`, which itself ran at those weights, the
+  derivation re-recommends exactly `(3.25, 1, 2.0)`, and two independent derivations
+  (5,295 and 5,379 gate-passing molecules) agree to three decimals. The uncertainty
+  threshold is `0.3400`, the measured lower edge of the top quintile on
+  `surrogate_notautomer`. The derivation is
   fragile in a specific way: `sd(log x)` is dominated by whichever molecule sits nearest
   zero, and a **single** zero-component molecule once tripled the apparent activity
   spread and inverted the answer. `scripts/derive_weights.py` uses a robust spread over
