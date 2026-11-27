@@ -70,6 +70,7 @@ class Docker:
         self.truncate_residues = set(truncate_residues)
         self._v = None
         self.box = None
+        self.relabelled: list[int] = []
 
     # -- setup ----------------------------------------------------------
     def prepare(self) -> "Docker":
@@ -82,7 +83,12 @@ class Docker:
         pdb = fetch_pdb()
         protein, ligand = split_pdb(pdb)
         self.box = box_from_ligand(ligand, padding=self.padding)
-        protein = truncate_to_alanine(protein, self.truncate_residues)
+        # Returns (lines, relabelled) -- unpack it. Capturing the tuple
+        # made write_receptor_pdb fail with "expected str instance, list
+        # found", and the sbatch's trailing echo reset $? so Slurm still
+        # reported COMPLETED 0:0.
+        protein, self.relabelled = truncate_to_alanine(
+            protein, self.truncate_residues)
 
         rec_pdb = write_receptor_pdb(protein, self.workdir / "receptor.pdb")
         rec_pdbqt = self.workdir / "receptor.pdbqt"
