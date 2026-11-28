@@ -78,7 +78,7 @@ recorded in [`docs/01-design-decisions.md`](docs/01-design-decisions.md).
 | best-of-N | no | fixed at final value | whether training helps at all |
 | fixed-GRPO | yes | fixed at final value | matched control |
 | curriculum-GRPO | yes | rises on schedule | the contribution |
-| loosening-GRPO | yes | falls on schedule | whether tightening matters, or only movement (planned) |
+| loosening-GRPO | yes | falls on schedule | whether tightening matters, or only movement |
 
 Ten seeds x ten held-out evaluation leads x eight configurations (two fixed floors,
 three curriculum shapes, three loosening shapes) = 800 runs. Everything except the floor

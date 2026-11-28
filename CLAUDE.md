@@ -54,7 +54,7 @@ component. Only the similarity threshold moves, and only in the curriculum arm.
 | best-of-N | No (frozen model) | Fixed at final value | Whether training helps at all |
 | fixed-GRPO | Yes | Fixed at final value | Baseline |
 | curriculum-GRPO | Yes | Rises on schedule | **The contribution** |
-| loosening-GRPO | Yes | Falls on schedule | Whether *tightening* matters, or only movement (planned) |
+| loosening-GRPO | Yes | Falls on schedule | Whether *tightening* matters, or only movement |
 
 Everything except the floor schedule must be identical between `fixed-GRPO` and
 `curriculum-GRPO`. That difference is the entire claim.
