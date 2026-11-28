@@ -1093,3 +1093,27 @@ Vina) = -0.0401 (p = 0.834). Negative is the direction transfer would take, but 
 is significant at n = 30 and **Vina failed its own validation gate**, so this says as
 much about Vina as about the surrogate. The same check against Boltz, once candidates are
 scored, is the one that will mean something.
+
+### Deferred, on purpose: PoseBusters pose-validity checks
+
+**Decided 2026-11-27 (user: "save the posebuster for later").** Not done, and the
+omission belongs in the report's limitations rather than being left implicit.
+
+What it is: a geometry checker for docked poses (Buttenschoen et al., 2024) --- bond
+lengths and angles, internal clashes, protein clashes, ring planarity, stereochemistry,
+and whether the ligand actually sits in the pocket. It exists because deep-learning
+docking methods were found to produce a large share of poses that score well and are
+physically invalid.
+
+Why it is defensible to skip. The endpoint never uses the poses: candidates are ranked by
+Boltz-2's affinity number. The redocking control already establishes that the setup
+reproduces a known crystal pose to a median core RMSD of 0.24 A, so the geometry of *the
+one case that can be checked against ground truth* is verified.
+
+Why it is not free, stated honestly. An implausible pose can produce a misleadingly good
+score, so pose validity is not entirely orthogonal to a score-based claim. And nothing
+here checks the poses of the generated molecules, which are the ones the result rests on.
+
+When to revisit: if the arm comparison comes out marginal and every additional piece of
+defensibility matters. It is roughly an hour of work plus one dependency
+(`posebusters`), which CLAUDE.md requires asking before adding.
