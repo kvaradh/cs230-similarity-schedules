@@ -1293,3 +1293,65 @@ place. It costs nothing and it checks something the fingerprint cannot.
 - `slurm/score_vina.sbatch` widened to the same molecule set. Vina adjudicates
   nothing after failing its gate, but the agreement-conditioned confirmatory
   endpoint needs both scorers on the *same* molecules.
+
+## Change 7's budget, re-measured at 252 runs (2026-11-27, 23:40)
+
+Change 7 projected the full-coverage Boltz budget from the first **151** runs.
+At **252** runs the projection is confirmed and can be tightened, so no future
+session needs to re-derive it. The production command was rehearsed on the
+cluster with `--count-only`, which exercises the real selection, dedup and
+shard path without touching a GPU:
+
+```
+read 727 candidate files, 307,487 rows
+  boltz unit full: no subset, every survivor (155,033 rows before dedup)
+  5,472 unique candidate molecules + 10 starting leads
+shard 0/16: 343 molecules of 5,482
+```
+
+The distinct-molecule count **saturates hard** in the number of runs:
+
+| runs | distinct survivor molecules (arms only) |
+|---|---|
+| 20 | 1,817 |
+| 40 | 2,682 |
+| 100 | 3,059 |
+| 160 | 3,661 |
+| 200 | 3,883 |
+| 252 | 4,042 |
+
+The marginal run adds **3.1** new distinct molecules over the last 52 runs,
+against 90.8 per run over the first 20. Extrapolated to 800 runs that is
+**~5,700** arm molecules; unioned with best-of-N's 2,247 (current overlap 817)
+the oracle set lands near **6,900** -- the low end of change 7's 7,000-10,000
+projection, so the 41-58 GPU-hour figure is an upper bound.
+
+The extrapolation is trustworthy because the array is **executing in a
+balanced order**, not lead-by-lead: at 265 finished runs all 10 leads, all 8
+arms and all **80/80 (lead, arm) cells** are already represented, 33-34 runs
+per arm and 24-32 per lead. The remaining runs are therefore additional
+*seeds* of cells already sampled, which is the case that overlaps most. A
+lead-by-lead order would have made the flattening an ordering artifact; this
+order makes it real saturation.
+
+Two consequences:
+
+1. **16 shards and `--time=06:00:00` are correctly sized.** 6,900 molecules /
+   16 shards = ~431 each, at the measured ~23 s/complex = **~2.8 h per shard**,
+   less than half the walltime. Under the 8-GPU cap the 16 shards run as two
+   waves, ~5.6 h wall. No change to `slurm/score_boltz.sbatch`.
+2. **The saturation is itself a result, not just a budget input.** 252 runs of
+   a 1,250-update policy produce 4,042 distinct gate-passing molecules, and the
+   252nd run contributes three. This is mode collapse measured at the
+   population level rather than within a single run, and it belongs in the
+   report's Mode collapse paragraph alongside the per-run unique counts. It is
+   also the honest reason full coverage is affordable: the arms are not
+   exploring 150,000 molecules, they are re-proposing 4,000.
+
+Verification at the same point: `verify_arms.py results/arm_*` reports
+**33/34 cells are controlled comparisons**, the single failure being the cell
+still training (CHEMBL3648123 seed 3, five arms outstanding). Every *complete*
+cell passes, every lead carries a distinct floor, and `check_frozen.py` reports
+all 27 frozen inputs unchanged. `scripts/bestofn_candidates.py` has been run on
+the cluster, so `score_boltz.sbatch`'s precondition is already satisfied ahead
+of the watcher reaching it.
