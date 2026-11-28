@@ -1066,3 +1066,30 @@ in practice means "every survivor", the simplest and most complete choice.
 **For the report, this is the strongest statement available about the oracle.** Of the
 two scorers, the one that works is also reproducible to 0.06 kcal/mol, and the
 confidence interval on its headline correlation is measured rather than assumed.
+
+### The evaluation chain runs end to end (2026-11-27)
+
+One trained arm, all the way to an endpoint number, on real data:
+
+```
+400 draws -> 95 unique -> 312 pass the eval filter -> 33 DISTINCT survivors
+          -> 43 molecules docked (33 + the 10 leads) -> 40 scored
+          -> endpoint computed
+```
+
+`fixed@p0.25`, one lead, one seed: mean rank change **+0.2756 unique-weighted** against
+**+0.3502 row-weighted**, with `top_mol_share = 0.693`. The paired test correctly refused
+to run, naming the missing arm.
+
+**That gap is the mode-collapse correction working on real data, not just on the
+adversarial test.** One molecule is 69% of this cell's rows, and row-weighting moves the
+statistic by 27% relative as a result. The synthetic test showed row-weighting could
+inflate a wrong arm to significance; this shows the inflation is present in the actual
+runs at the scale that test assumed.
+
+Descriptive only, and reported as such: surrogate-to-Vina transfer over the 30 distinct
+scored molecules is rho(reward, Vina) = -0.2706 (p = 0.148), rho(predicted activity,
+Vina) = -0.0401 (p = 0.834). Negative is the direction transfer would take, but nothing
+is significant at n = 30 and **Vina failed its own validation gate**, so this says as
+much about Vina as about the surrogate. The same check against Boltz, once candidates are
+scored, is the one that will mean something.
