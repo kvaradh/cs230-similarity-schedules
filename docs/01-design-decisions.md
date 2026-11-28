@@ -250,6 +250,82 @@ experiment. Such leads are re-cored or replaced from the backup pool
 (`configs/evaluation_leads_backups.txt`) rather than carried with a floor that cannot
 bind, and the substitution is recorded.
 
+## Change 6: Vina failed its own validation gate, so Boltz-2 carries the primary
+
+**Dated 2026-11-27. Recorded before any arm result has been looked at.** The 800-run
+array was still executing and no candidate had been scored when this was written. What
+follows is a statement about the *instrument*, measured on held-out molecules with known
+activity, and is independent of the arms by construction.
+
+**The measurement.** Change 3's gate -- *a scorer that cannot rank molecules whose
+activity is known cannot rank molecules whose activity is not* -- applied to Vina on the
+same 40 held-out molecules Boltz-2 passed on (10 `eval_lead` + 30 `near_lead`, pActivity
+4.23-9.48), at exhaustiveness 32, at both candidate boxes:
+
+| box | Spearman(Vina, pActivity) | p | partial rho, size controlled | p |
+|---|---|---|---|---|
+| 2.5 A/side (2,857 A^3) | **+0.0702** | 0.667 | +0.0475 | 0.771 |
+| 5.0 A/side (7,165 A^3) | **+0.1221** | 0.453 | +0.1029 | 0.528 |
+
+A working scorer gives a *negative* rho here, since more negative Vina means tighter
+binding. Both are positive, both are far from significance, and both survive to the
+partial correlation. **Vina cannot rank these molecules by activity.** For comparison,
+Boltz-2 on the identical set: **-0.4380, p = 0.0047**.
+
+**What Vina does track: size.** rho(heavy atoms, Vina score) is -0.4079 (p = 0.0090) in
+the tight box and -0.5514 (p = 0.0002) in the wide one, while rho(heavy atoms,
+pActivity) is -0.0661 (p = 0.69). Vina's scores are substantially a function of how many
+atoms a molecule has, and molecular size does not predict activity in this series. A
+reward or endpoint leaning on Vina's magnitudes would partly be rewarding size.
+
+**This is not a broken setup, and that distinction is the whole reason the redocking
+control exists.** At this exact box the control reproduces the crystal pose to a median
+**core RMSD of 0.24 A** over five seeds. Pose prediction works; affinity ranking does
+not. That is a well-documented property of docking scoring functions rather than a
+defect here, and both halves are now measured rather than assumed.
+
+**It is also the pre-registered risk, materialising.** Change 1 already said it, citing
+Warren et al. (2006) on 10 programs and 37 scoring functions over closely related
+analogs: no program or scoring function made a useful prediction of binding affinity.
+The reason Change 1 moved the primary off raw docking deltas was exactly this -- that
+"a null result would be uninterpretable, which is the worst property an experiment can
+have." The instrument has now been measured and the prediction was right.
+
+**What changes.** Nothing about what is computed. `scripts/compute_endpoint.py` already
+computes the primary separately per scorer, as Change 1 requires. What changes is what
+may be *claimed*:
+
+1. **Boltz-2 carries the primary claim.** It is the only scorer that passed its gate.
+2. **The Vina arm of the primary is reported but explicitly uninterpretable as evidence
+   about activity.** It is not deleted -- suppressing a pre-registered endpoint because
+   it came out uninformative would be worse than reporting it -- but no conclusion rests
+   on it, and its size dependence is reported beside it.
+3. **The confirmatory agreement endpoint is reported as compromised.** Agreement between
+   a working scorer and an uninformative one does not add specificity; it adds noise and
+   a size bias. Change 1's "Watch out for" anticipated the mechanism (two scorers
+   agreeing for boring reasons) and `compute_endpoint.py` computes the logP baseline for
+   it. The agreement number is reported with that caveat attached, not as support.
+4. **Vina keeps two honest, narrower roles**: generating poses, which it demonstrably
+   does well (0.24 A), and serving as a size-confound detector, since its strong,
+   measured size dependence makes it a useful probe of whether a result tracks atom
+   count.
+
+**Why this is legitimate and not metric-shopping.** The decision is dated, it is
+recorded before any arm output was examined, and it rests on a scorer-validation
+experiment run on molecules with *measured* activity that are not part of the
+comparison. Discovering before an experiment that one of two thermometers does not
+respond to temperature is not a choice about the hypothesis. The pre-registered endpoint
+is unchanged; only the weight placed on each scorer's version of it changes, and the
+reason is published here with the numbers.
+
+**What it costs, stated plainly.** The specificity that made the agreement endpoint
+attractive in the first place is gone, and the study now rests on a single working
+oracle whose own limitations are documented in Change 3 -- including that all 40
+validation molecules are measured compounds, hence in ChEMBL, hence in Boltz-2's
+training corpus, which makes -0.4380 an optimistic ceiling for novel generated
+molecules. The honest summary is that this project can report a per-lead rank change
+under one validated scorer with a known leakage caveat, not a two-scorer consensus.
+
 ## Change 5: a structural-alert validity gate, and what it disqualifies
 
 **Was:** four reward components combined as a weighted geometric mean, gated only

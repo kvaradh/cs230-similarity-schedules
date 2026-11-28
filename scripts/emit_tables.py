@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Emit Tables 3 and 4 as LaTeX from whichever best-of-N run is current.
 
-    python scripts/emit_tables.py --bestofn results/bestofn_phase4b
+    python scripts/emit_tables.py --bestofn results/bestofn_final2
 
 Writes writeup/tables_refloor.tex, a drop-in replacement for the cores table
 and the best-of-N table in writeup/tables.tex. Kept separate rather than
@@ -26,8 +26,11 @@ FLOORS = ("0.35", "0.40", "0.45", "0.50", "0.55")
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--bestofn", type=Path, default=REPO / "results/bestofn_phase4b")
-    # NOTE 2026-11-25: once the post-swap best-of-N re-run exists, point this at it.
+    # bestofn_final2 is the committed baseline: its archived reward.yaml and
+    # cores.yaml both match the repo's, which bestofn_final's cores.yaml does
+    # NOT -- that run predates the two inverted core stereocentres being
+    # corrected, so it describes different molecules.
+    ap.add_argument("--bestofn", type=Path, default=REPO / "results/bestofn_final2")
     ap.add_argument("--cores", type=Path, default=REPO / "configs/cores.yaml")
     # Must match configs/cores.yaml _provenance.runs, or the table and the
     # committed floors describe different core choices. probe_wiring is
