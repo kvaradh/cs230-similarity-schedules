@@ -24,3 +24,9 @@ wandb/
 venv/
 Claude outputs/
 writeup/ProjectMilestoneKavin.pdf
+
+# Compiled report PDFs: the .tex sources are the inputs, the PDF is a build
+# artifact. ProjectMilestoneKavin.pdf is the submitted record and is kept
+# locally but untracked, same as this.
+writeup/final.pdf
+writeup/final.bbl
