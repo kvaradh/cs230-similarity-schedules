@@ -245,10 +245,34 @@ Five things a future session must not re-derive from scratch:
 
 ## Writeup
 
-`writeup/` holds exactly the Overleaf inputs: `main.tex`, `neurips_2026.sty`,
-`references.bib`, `phase3_bindingness.pdf`. The submitted PDF is
-`ProjectMilestoneKavin.pdf` (gitignored). Compile locally with `tectonic -X compile
-main.tex`; the page count is a hard limit and only a real compile settles it.
+`writeup/` holds the Overleaf inputs: `main.tex` (the **submitted milestone**, left
+untouched as the record of what was handed in), `final.tex` (the **Dec 4 report**),
+`numbers.tex` (**generated** -- see below), `neurips_2026.sty`, `references.bib`,
+`phase3_bindingness.pdf`. The submitted milestone PDF is `ProjectMilestoneKavin.pdf`
+(gitignored). Compile locally with `tectonic -X compile final.tex`; the page count is a
+hard limit and only a real compile settles it. `final.tex` is **4 pages with the Results
+section still empty**, against the milestone's 5.
+
+**Do not type a number into the writeup by hand.** `scripts/emit_numbers.py` generates
+`writeup/numbers.tex` from the artifacts on disk -- every scalar as a LaTeX macro, each
+with its source run named in a comment beside it -- and `final.tex` cites those macros.
+This exists because the milestone quotes the surrogate at RMSE 0.942 / Spearman 0.616,
+which three upstream changes (the lead swap, the tautomer-curation fix, the reward-weight
+re-derivation) had replaced with 0.9305 / 0.6330. Every one of those numbers was correct
+when typed. Regenerate after any artifact changes:
+
+```
+python scripts/emit_numbers.py     # -> writeup/numbers.tex
+python scripts/emit_tables.py      # -> writeup/tables_refloor.tex
+```
+
+A macro the report cites but no artifact provides yet is emitted as a visible
+`\textbf{??}` placeholder, so an in-progress report still compiles and the page count
+can be checked. `emit_numbers.py` also refuses to guess: it will not emit achieved
+variance shares unless the derivation tabulated a row for the *committed* weights.
+Currently it reports that `weights_final2` has no row for (3.25, 1, 2.0), so **achieved
+component shares are not quotable** until `derive_weights.py` is re-run at those
+weights.
 
 The milestone figure is generated with `--compact --only-a`, which sizes it for the
 column so its labels are legible at print size and drops panel B. Without `--compact`
