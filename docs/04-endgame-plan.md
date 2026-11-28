@@ -917,3 +917,50 @@ splitting by lead would confound card type with lead.
 
 The real schedule unlock is not throughput: **evaluation does not wait for the array.**
 `sample_candidates.py` operates per run, so the oracle processes runs as they land.
+
+### The Vina gate failed (2026-11-27). What that costs, and what it does not.
+
+Recorded in full as `docs/01` change 6, dated before any arm output was examined. The
+short version: Vina cannot rank these 40 held-out molecules by activity
+(rho +0.0702, p 0.667 at the 2.5 A box; +0.1221, p 0.453 at 5.0; both the wrong sign,
+both surviving to a size-controlled partial correlation). Boltz-2 on the same 40 is
+-0.4380, p 0.0047. Vina's scores do track heavy-atom count (-0.41 and -0.55, both
+significant) in a series where atom count does not predict activity (-0.066, p 0.69).
+
+**The redocking control is what makes this diagnosable rather than ambiguous.** At the
+same box the setup reproduces the crystal pose to a median core RMSD of 0.24 A. So the
+failure is Vina's scoring function, not the receptor, the box, the protonation or the
+pose parsing -- each of which was separately checked. Without the pose-level control
+this would have been indistinguishable from a broken setup, and the natural
+(wrong) response would have been to keep adjusting the setup.
+
+**Consequences, in order of how much they cost:**
+
+1. **The study rests on one validated oracle.** The two-scorer consensus that motivated
+   the agreement-conditioned endpoint is not available. That is the single largest
+   reduction in the strength of the final claim, and it should be stated in the report
+   as such rather than buried.
+2. **The confirmatory endpoint is reported with a caveat, not as support.** Agreement
+   between a working scorer and an uninformative one adds noise and a size bias.
+   `compute_endpoint.py` computes the logP baseline docs/01 demands for exactly this.
+3. **The Vina arm of the primary is still reported.** Deleting a pre-registered endpoint
+   because it came out uninformative would be worse than reporting it uninformative.
+4. **Boltz coverage should go up, not stay.** The budget was split on the assumption of
+   two scorers. With one, the same GPU hours buy more molecules per cell: 25 per
+   (lead, arm) is ~2,010 complexes and ~13 GPU-hours, 50 per (lead, arm) is ~4,000 and
+   ~26 GPU-hours. **Decide this from the replicate-noise measurement**, not from
+   preference: if Boltz's within-molecule noise is large relative to between-molecule
+   spread, more molecules per cell is the only way to recover power, and if it is small
+   the extra coverage buys little. That measurement is running.
+
+**What does not change.** No arm was looked at, no endpoint definition moved, and
+nothing about the training runs is affected -- the surrogate reward never used an oracle
+and the arms never saw one. The 800 runs remain exactly the experiment they were.
+
+**One honest reading of the whole oracle story.** Of the two held-out scorers this
+project committed to, one works on this target and one does not, and that was not
+knowable without running both gates. The project's own pre-registration predicted it
+(docs/01 change 1, citing Warren et al. 2006) and moved the primary off raw docking
+deltas for that reason -- so the design absorbed the failure instead of being invalidated
+by it. That is the strongest thing that can be said here, and it is worth saying: the
+value of the pre-registration is demonstrated by this, not undermined by it.
