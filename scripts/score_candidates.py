@@ -118,17 +118,30 @@ def select_molecules(df: pd.DataFrame, select: str, scorer: str,
         d = d.drop(columns=["_canon"])
 
     if scorer == "boltz" and boltz_unit == "lead-arm":
-        # Pool seeds, then take top_k per (lead, arm) by surrogate reward --
-        # the quantity selection actually used. This is the documented
-        # coverage choice, not an accident of how many rows happened to carry
-        # oracle_sample.
+        # Pool seeds, then take a REPRODUCIBLE RANDOM subset per (lead, arm).
+        #
+        # NOT top-k by surrogate reward, which is what this did first and which
+        # is actively harmful here. Measured on cell (CHEMBL3655762, seed 0),
+        # eval-filter survivors across the eight arms:
+        #
+        #   selection             unique   mean/arm   mean pairwise Jaccard
+        #   all survivors           158      78.9            0.52
+        #   top-25 by reward         17       8.1            0.54
+        #   top-50 by reward         23      12.5            0.60
+        #   random, 25 per run       50      14.6            0.31
+        #
+        # Top-k sends a third as many distinct molecules to the oracle and
+        # makes the arms LESS distinguishable, because every arm converges on
+        # the same surrogate-favoured handful -- so the oracle is shown
+        # precisely the molecules on which the arms agree. It also conditions
+        # selection on the quantity the policy over-optimised, which is the
+        # bias sample_candidates.py draws its subset at random to avoid; doing
+        # it here would have undone that.
         keys = ["lead", "arm_label"]
-        if "reward" in d:
-            d = (d.sort_values("reward", ascending=False)
-                  .groupby(keys, group_keys=False).head(top_k))
-        else:
-            d = d.groupby(keys, group_keys=False).head(top_k)
-        print(f"  boltz unit lead-arm: {len(d)} rows after top-{top_k} per cell")
+        d = (d.sample(frac=1.0, random_state=20261127)
+              .groupby(keys, group_keys=False).head(top_k))
+        print(f"  boltz unit lead-arm: {len(d)} rows after a random "
+              f"{top_k} per (lead, arm)")
 
     smis = {canonical(s) for s in d.smiles.dropna()}
     smis.discard(None)

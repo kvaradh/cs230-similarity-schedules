@@ -18,13 +18,18 @@
 # Measured at ~21 s/complex on one GPU. Unit is (lead, arm) with seeds pooled
 # -- docs/01 says "top-k 25" without naming a unit, so score_candidates.py
 # takes it as an explicit flag and records it:
-#   25 per (lead, arm)        ~2,010 complexes  ~12 GPU-hours
 #   50 per (lead, arm)        ~4,000 complexes  ~23 GPU-hours
 # With Vina uninformative, the GPU hours once split across two oracles now buy
-# coverage for one, so --top-k 50 is the default here. Raise it only if the
-# replicate-noise measurement says per-molecule noise is large relative to the
-# between-molecule spread, since then averaging more molecules is the only way
-# to recover power.
+# coverage for one, so 50 rather than 25. Replicate noise is small (0.06
+# kcal/mol, SNR 19.4), so the extra coverage buys sampling precision rather
+# than noise averaging.
+#
+# The subset is drawn at RANDOM, not as top-k by surrogate reward. Measured on
+# one complete cell, top-25 by reward sends 17 distinct molecules to the oracle
+# against 50 for a random draw of the same per-arm size, and RAISES the mean
+# pairwise Jaccard between arms from 0.31 to 0.54 -- it shows the oracle
+# precisely the molecules the arms agree on, and conditions selection on the
+# quantity the policy over-optimised.
 #
 # Deliberately a different GPU type from the arm array: the 800-task array
 # holds a higher priority on its own type for the same user, so a request for
