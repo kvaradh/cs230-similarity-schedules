@@ -964,3 +964,56 @@ knowable without running both gates. The project's own pre-registration predicte
 deltas for that reason -- so the design absorbed the failure instead of being invalidated
 by it. That is the strongest thing that can be said here, and it is worth saying: the
 value of the pre-registration is demonstrated by this, not undermined by it.
+
+### Mode collapse is real, measured, and changes the primary's definition (2026-11-27)
+
+Measured on the first finished arm (`fixed@p0.25`, seed 0, CHEMBL84347) by drawing from
+the final adapter:
+
+| draws | distinct molecules | distinct eval-filter survivors | most-sampled molecule |
+|---|---|---|---|
+| 100 | 41 | 12 | 33 draws |
+| 400 | 95 | 33 | **214 draws (53%)** |
+
+Distinct molecules grow sub-linearly in draws (4x the draws gives 2.3x the molecules),
+and one structure takes over half the probability mass.
+
+**This is expected, not a misconfiguration.** `--beta 0.04` is the conventional GRPO KL
+coefficient (DeepSeekMath's value), it is active, and it is part of the shared
+fingerprint -- so every arm trains under identical collapse pressure. The comparison is
+unaffected; the *resolution* of the comparison is what suffers, because each cell
+contributes ~33 independent molecules rather than 400.
+
+**What it forced.** The primary was averaging per-lead rank change over rows, which with
+53% of mass on one molecule would have made half of a cell's statistic a property of a
+single structure. An adversarial test settled it: an arm with 30 genuinely good distinct
+molecules against an arm with 30 mediocre ones plus one slightly-good molecule sampled
+200 times gives
+
+    unique-weighted   +0.2810 vs -0.2096  -> correct arm wins, 10/10 leads
+    row-weighted      +0.2810 vs +0.3193  -> WRONG arm wins, p 0.006
+
+Row-weighting returns a significant result in the wrong direction. The primary therefore
+averages over **distinct molecules**, the ranking pool is deduplicated so a repeated
+molecule does not occupy many rank positions, and the row-weighted figure is reported
+beside it with a `top_mol_share` column per cell -- the gap between the two being the
+collapse itself.
+
+**Two consequences for the report.**
+
+1. **Diversity is a secondary result, not just a caveat.** Distinct-molecule count and
+   `top_mol_share` per cell are now computed for every arm, so "does a tightening floor
+   collapse the policy harder than a fixed one?" is answerable from the same runs. It is
+   a real question: the curriculum's early looseness might preserve exploration, or the
+   moving target might destabilise it. Either answer is interesting and costs nothing
+   extra.
+2. **Per-cell sample size is set by collapse, not by the draw count.** `--n 400` yields
+   ~33 usable distinct molecules per cell. Pooling ten seeds per (lead, arm) gives a few
+   hundred, which is adequate for a per-lead mean. Drawing far more than 400 per run
+   would buy little, since distinct molecules grow sub-linearly -- worth knowing before
+   paying for it.
+
+**A scheduling note, since it cost a result.** The chain slice and the diversity job both
+wrote `candidates_final.csv` in the same run directory, so the slice's endpoint number
+mixed a 40-row and a 400-row version of its own input. Production scoring must not run
+concurrently with re-sampling the same run. Not a code fault; a job-ordering one.
