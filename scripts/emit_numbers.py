@@ -197,34 +197,35 @@ def main() -> int:
         j = json.loads(ws.read_text())
         N.add("weights gate passing", j.get("n_gate_passing"),
               f"{args.weights}/weight_shares.json")
-        # Only emit achieved shares for the weights ACTUALLY committed, and
-        # match on all three numbers rather than on a substring. The first
-        # version matched "applied" and silently emitted the shares of the
-        # superseded (2, 1, 1.75) weights -- 39.8/42.4/17.8 -- as though they
-        # described the committed (3.25, 1, 2.0). That is precisely the class
-        # of error this script exists to prevent, so it now refuses to guess:
-        # if the derivation tabulated no row for the committed weights, the
-        # macros are omitted and the omission is printed.
-        shares = (j.get("variance_shares") or {})
+        # The achieved shares for the committed weights are already on disk,
+        # in `recommended_achieves` -- derive_weights.py records them for the
+        # ROUNDED weights it recommends, which are exactly the committed ones.
+        # An earlier version of this looked in `variance_shares`, a table of
+        # hand-picked candidate triples that contains no row for
+        # (3.25, 1, 2.0), matched the key on the substring "applied", and
+        # emitted the superseded (2, 1, 1.75) shares as though they described
+        # the committed weights. So the recommendation is cross-checked against
+        # configs/reward.yaml before its shares are emitted: if the two ever
+        # disagree, the config and the derivation have drifted apart and
+        # quoting either number would be wrong.
         want = (float(w.get("activity", 0)), float(w.get("qed", 0)),
                 float(w.get("sa", 0)))
-        def parsed(k: str):
-            nums = re.findall(r"[0-9]*\.?[0-9]+", k)
-            return tuple(float(x) for x in nums[:3]) if len(nums) >= 3 else None
-        key = next((k for k in shares if parsed(k) == want), None)
-        if key:
-            for comp, short in (("component_activity", "Activity"),
-                                ("component_qed", "QED"),
-                                ("component_sa", "SA")):
-                if comp in shares[key]:
-                    N.add(f"share {short}", float(shares[key][comp]) * 100,
-                          f"{args.weights} ({key})", "{:.1f}")
+        rec = j.get("recommended_weights") or {}
+        got = tuple(float(rec.get("component_" + k, float("nan")))
+                    for k in ("activity", "qed", "sa"))
+        ach = j.get("recommended_achieves") or {}
+        if got == want and ach:
+            for k, short in (("activity", "Activity"), ("qed", "QED"),
+                             ("sa", "SA")):
+                v = ach.get("component_" + k)
+                if v is not None:
+                    N.add(f"share {short}", float(v) * 100,
+                          f"{args.weights} recommended_achieves", "{:.1f}")
         else:
-            print(f"  [missing] achieved variance shares for weights {want}: "
-                  f"{args.weights} tabulates only "
-                  f"{sorted(set(filter(None, (parsed(k) for k in shares))))}. "
-                  "Re-run derive_weights.py at the committed weights to get "
-                  "them, or do not quote achieved shares in the report.")
+            print(f"  [missing] achieved shares: configs/reward.yaml has "
+                  f"{want} but {args.weights} recommends {got}. The config and "
+                  "the derivation have drifted; re-run derive_weights.py "
+                  "against the committed best-of-N.")
 
     # ---- best-of-N --------------------------------------------------------
     bo = R / args.bestofn / "best_of_n_summary.csv"
