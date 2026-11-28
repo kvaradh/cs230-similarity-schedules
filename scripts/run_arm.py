@@ -69,7 +69,26 @@ def code_identity() -> dict:
                                   text=True, timeout=10).stdout.strip() or None
         except Exception:
             return None
-    srcs = sorted((REPO / "src").rglob("*.py")) + [REPO / "scripts" / "run_arm.py"]
+    # Only the modules that can affect a TRAINING run. src/eval/ is excluded
+    # deliberately: it holds the offline oracles (docking, Boltz, pose
+    # parsing), nothing in the training path imports it -- verified by grep
+    # over run_arm.py and src/{policy,reward,surrogate,data} -- and it is under
+    # active development while the array runs.
+    #
+    # Including it was a real defect, not a theoretical one. Adding
+    # src/eval/dock.py and src/eval/boltz.py mid-array moved n_source_files
+    # from 20 to 23, so the first complete cell failed verification with
+    # "fingerprints disagree" over evaluation code that cannot touch training.
+    # Left in, every future eval commit would invalidate every earlier run and
+    # verify_arms could never reach 100/100.
+    #
+    # Still a glob rather than a fixed list, so a genuinely new module under
+    # these directories does change the hash.
+    srcs = sorted(
+        q for d in ("data", "policy", "reward", "surrogate")
+        for q in (REPO / "src" / d).rglob("*.py")
+    ) + [REPO / "src" / "__init__.py", REPO / "scripts" / "run_arm.py"]
+    srcs = sorted(p for p in srcs if p.exists())
     h = hashlib.sha256()
     for p in srcs:
         h.update(p.relative_to(REPO).as_posix().encode())
@@ -397,7 +416,10 @@ def main() -> int:
     # Assert the two corrections actually took, rather than trusting the kwargs.
     # GRPOConfig.__post_init__ can normalise or override, and both of these are
     # load-bearing for the comparison.
-    assert str(gcfg.lr_scheduler_type).endswith("constant"), (
+    # HF normalises the string into SchedulerType.CONSTANT, whose str() is
+    # "SchedulerType.CONSTANT" -- so compare case-insensitively, or on .value.
+    _sched = getattr(gcfg.lr_scheduler_type, "value", gcfg.lr_scheduler_type)
+    assert str(_sched).lower() == "constant", (
         f"lr_scheduler_type is {gcfg.lr_scheduler_type!r}, not constant: the "
         f"curriculum/loosening contrast would be de-matched 9:1")
     assert gcfg.disable_dropout is True, "dropout is still active during GRPO"
