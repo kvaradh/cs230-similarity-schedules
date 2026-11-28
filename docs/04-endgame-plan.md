@@ -1137,3 +1137,53 @@ Worth recording why this had never passed before: under the original config-majo
 ordering the first complete cell would not have existed until task 700 of 800, and under
 the original fingerprint definition -- which hashed `src/eval/` -- it could not have
 passed at all while the evaluation code was under development.
+
+### Every pipeline path has now run on real data (2026-11-27)
+
+Boltz-2 scored real candidates for the first time -- previously it had only seen the 40
+validation molecules. One complete cell (CHEMBL3655762, seed 0), all eight arms, a random
+25 per (lead, arm): 71 of 72 molecules scored in 18.6 min on an RTX PRO 6000, then
+`compute_endpoint.py` produced per-arm numbers. Nothing in the chain is untested now.
+
+**The numbers are not evidence.** One lead, one seed, 43-50 distinct molecules per arm,
+and the paired test correctly refused ("only 1 paired leads"). Recorded for the
+observation below, not for the ordering.
+
+**Every arm's mean rank change is negative, about -0.42 to -0.47.** Boltz ranks the
+starting lead above roughly 94% of the generated candidates. CHEMBL3655762 is a real
+optimized compound at pActivity 8.00, and after 1,250 GRPO updates the policy produced
+molecules its surrogate scored higher and the held-out oracle scores lower.
+
+That is the over-optimization signal this project was built to measure, appearing in the
+first cell. If it holds across leads, the headline result is "the surrogate was gamed,
+and here is the magnitude" rather than "tightening beats fixed" -- a legitimate finding,
+and one the design anticipated, since the whole reason the surrogate cannot judge the
+outcome is that the policy spent the run optimizing against it. The report should be
+prepared to lead with it.
+
+**What is deliberately not claimed.** curriculum-linear sits top (-0.4233) and
+loosening-step bottom (-0.4657), which is the direction the hypothesis predicts. The
+spread across all eight arms is 0.04, from one cell, with no test available. That is
+noise until many more cells land, and calling it anything else would be the exact error
+the mode-collapse and selection-bias fixes were made to prevent.
+
+Two smaller observations: 1 of 72 molecules failed to score (1.4%), and `top_mol_share`
+here is 0.15-0.33 against 0.69 measured on CHEMBL101801 -- mode collapse varies
+substantially by lead, which the diversity secondary will capture.
+
+### A per-user GPU cap of 8 governs the schedule
+
+The array's pending reason is `QOSMaxGRESPerUser`, not `(Resources)`: the `gpu` QOS
+allows **`gres/gpu=8` per user in total**, any type (plus per-type caps of 8). Holding 7
+L40S for training and 1 RTX PRO for Boltz is the cap, which is why two free L40S sat
+unused.
+
+Consequences:
+
+- the array cannot exceed 8 concurrent regardless of cluster load, so its floor is
+  800 x 9.75 min / 8 = **about 16 hours**
+- **GPU evaluation competes directly with training.** The ~23 GPU-hour production Boltz
+  run would cost a quarter to a third of training throughput if overlapped, so it waits
+  until the array drains
+- the CPU steps -- candidate sampling and Vina docking -- do not compete at all
+  (64 of 21,600 cores in use), so those are the ones that overlap training
