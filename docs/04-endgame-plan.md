@@ -1117,3 +1117,23 @@ here checks the poses of the generated molecules, which are the ones the result 
 When to revisit: if the arm comparison comes out marginal and every additional piece of
 defensibility matters. It is roughly an hour of work plus one dependency
 (`posebusters`), which CLAUDE.md requires asking before adding.
+
+### First cell verified: `1/1 cells are controlled comparisons` (2026-11-27)
+
+The central methodological claim, checked mechanically on real GPU runs for the first
+time. `verify_arms.py` on cell (CHEMBL3655762, seed 0), all eight configurations:
+
+- one shared code fingerprint, `c35ae7f8d199`, across all eight
+- one GPU model, NVIDIA L40S, across all eight
+- one evaluation floor, 0.5256, across all eight
+- floors differing exactly as designed and in nothing else:
+  curriculum `0.4767 -> 0.5256`, both fixed arms flat (`0.5256` and `0.5`),
+  loosening `0.5256 -> 0.4767`
+
+`all checks passed`. The final gate is the same command over all 100 cells reporting
+**100/100**.
+
+Worth recording why this had never passed before: under the original config-major array
+ordering the first complete cell would not have existed until task 700 of 800, and under
+the original fingerprint definition -- which hashed `src/eval/` -- it could not have
+passed at all while the evaluation code was under development.
