@@ -268,11 +268,12 @@ python scripts/emit_tables.py      # -> writeup/tables_refloor.tex
 
 A macro the report cites but no artifact provides yet is emitted as a visible
 `\textbf{??}` placeholder, so an in-progress report still compiles and the page count
-can be checked. `emit_numbers.py` also refuses to guess: it will not emit achieved
-variance shares unless the derivation tabulated a row for the *committed* weights.
-Currently it reports that `weights_final2` has no row for (3.25, 1, 2.0), so **achieved
-component shares are not quotable** until `derive_weights.py` is re-run at those
-weights.
+can be checked. `emit_numbers.py` also refuses to guess: achieved variance shares
+come from `weight_shares.json`'s `recommended_achieves`, and only after
+cross-checking that the derivation's `recommended_weights` still equals
+`configs/reward.yaml`. The committed weights achieve **61.5 / 24.8 / 13.7 %** against
+the 60/25/15 target. If config and derivation ever drift apart the macros are omitted
+and the drift is printed.
 
 The milestone figure is generated with `--compact --only-a`, which sizes it for the
 column so its labels are legible at print size and drops panel B. Without `--compact`
