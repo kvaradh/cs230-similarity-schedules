@@ -68,7 +68,8 @@ class Numbers:
         # know the vocabulary for. Anything else is a real LaTeX command.
         known_prefixes = ("Surrogate", "Split", "Uncertainty", "Weight",
                           "Weights", "Share", "Bestofn", "Hack", "Vina",
-                          "Boltz", "Redock", "Artifact")
+                          "Boltz", "Redock", "Artifact", "Endpoint", "Arm",
+                          "Traj", "Collapse", "Robust", "Coverage")
         missing = sorted(n for n in wanted - have
                          if n.startswith(known_prefixes))
         for n in missing:
@@ -126,6 +127,10 @@ def main() -> int:
     ap.add_argument("--boltz-gate", default=None,
                     help="results/<id> holding the Boltz validation gate")
     ap.add_argument("--vina-gate", default="vina_gate_p2.5")
+    ap.add_argument("--endpoint", default="endpoint_primary",
+                    help="results/<id> holding compute_endpoint.py's "
+                         "endpoint.json; absent until the arms are scored, "
+                         "which is the normal state before the array drains")
     ap.add_argument("--redock-grid", default="rg_prot_p2.5",
                     help="prefix of the redocking grid cell to quote")
     ap.add_argument("--out", type=Path, default=REPO / "writeup/numbers.tex")
@@ -302,6 +307,56 @@ def main() -> int:
         N.add("boltz noise kcal", j.get("kcal_per_mol"), src, "{:.2f}")
         N.add("boltz noise snr", j.get("snr"), src, "{:.2f}")
         N.add("boltz topk retained", j.get("topk_retained"), src)
+
+    # ---- the arm endpoint ------------------------------------------------
+    #
+    # Every scalar the Results section quotes comes from here, so that the
+    # report cannot state an endpoint the artifacts do not contain. Absent
+    # before the array is scored; the placeholder pass below then emits a
+    # visible \textbf{??} for each one and the document still compiles, which
+    # is what lets the page budget be checked while Results is unwritten.
+    ep = R / args.endpoint / "endpoint.json"
+    if ep.exists():
+        j = json.loads(ep.read_text())
+        src = f"{args.endpoint}/endpoint.json"
+
+        def paired(block, prefix, source):
+            """One paired comparison -> its four scalars."""
+            if not isinstance(block, dict) or "error" in block:
+                return
+            N.add(f"{prefix} diff", block.get("mean_difference"), source)
+            ci = block.get("ci95") or [None, None]
+            N.add(f"{prefix} ci lo", ci[0], source)
+            N.add(f"{prefix} ci hi", ci[1], source)
+            N.add(f"{prefix} p", block.get("wilcoxon_p"), source)
+            N.add(f"{prefix} n leads", block.get("n_leads"), source)
+            N.add(f"{prefix} leads favouring",
+                  block.get("leads_favouring_a"), source)
+
+        paired(j.get("primary_boltz"), "endpoint primary", src)
+        paired(j.get("primary_vina"), "endpoint primary vina", src)
+        # docs/01 change 7 robustness check: the superseded pooled unit
+        paired((j.get("robustness_pooled_subset") or {}).get("boltz"),
+               "robust pooled", src)
+        # the over-optimisation trajectory
+        for ck in ("initial", "middle", "final"):
+            paired(((j.get("trajectory") or {}).get(ck) or {}).get("boltz"),
+                   f"traj {ck}", src)
+        N.add("endpoint candidate rows", j.get("n_candidate_rows"), src,
+              "{:d}")
+        N.add("coverage distinct", j.get("coverage_distinct_total"), src,
+              "{:d}")
+        N.add("coverage survivor rows", j.get("coverage_survivor_rows"), src,
+              "{:d}")
+        for ck, c in (j.get("coverage_by_checkpoint") or {}).items():
+            N.add(f"coverage {ck} pass rate", c.get("pass_rate") * 100.0
+                  if c.get("pass_rate") is not None else None, src, "{:.1f}")
+            N.add(f"coverage {ck} distinct", c.get("distinct_survivors"),
+                  src, "{:d}")
+        N.add("endpoint top k", j.get("top_k"), src, "{:d}")
+    else:
+        print(f"  [absent] {ep.relative_to(REPO)} -- Results macros will be "
+              "placeholders (expected until the arms are scored)")
 
     # Any macro the report asks for that could not be produced gets a visible
     # placeholder, so the document COMPILES with gaps instead of dying on an

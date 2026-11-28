@@ -419,6 +419,33 @@ def main() -> int:
     rec: dict = {"run_id": args.run_id, "top_k": args.top_k,
                  "n_candidate_rows": int(len(cand))}
 
+    # Coverage and the constrained-quantity trajectory, recorded here so the
+    # report quotes them through the same single path as the endpoint itself
+    # rather than from a second ad hoc count. emit_numbers.py reads these.
+    if "checkpoint" in gen and "passes_eval_filter" in gen:
+        smi = "std_smiles" if "std_smiles" in gen else "smiles"
+        by_ck = {}
+        for ck, h in gen.groupby("checkpoint"):
+            by_ck[str(ck)] = {
+                "rows": int(len(h)),
+                "pass_rate": float(h.passes_eval_filter.fillna(False).mean()),
+                "distinct_survivors": int(
+                    h[h.passes_eval_filter.fillna(False)][smi].nunique()),
+            }
+        rec["coverage_by_checkpoint"] = by_ck
+        surv = gen[gen.passes_eval_filter.fillna(False)]
+        rec["coverage_distinct_total"] = int(surv[smi].nunique())
+        rec["coverage_survivor_rows"] = int(len(surv))
+        print("\n  coverage by checkpoint (rows, pass rate, distinct):")
+        for ck in ("initial", "middle", "final", "frozen"):
+            if ck in by_ck:
+                c = by_ck[ck]
+                print(f"    {ck:8s} {c['rows']:>8,}  "
+                      f"{c['pass_rate']*100:5.1f}%  "
+                      f"{c['distinct_survivors']:>6,}")
+        print(f"    {'TOTAL':8s} {rec['coverage_survivor_rows']:>8,} "
+              f"survivor rows -> {rec['coverage_distinct_total']:,} distinct")
+
     print("\n######## PRIMARY: per-lead mean rank change vs the lead ########")
     stats_all = []
     for scorer in ("vina", "boltz"):
