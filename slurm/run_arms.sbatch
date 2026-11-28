@@ -157,12 +157,41 @@ if [ "${#CFG_ARM[@]}" -ne 8 ] || [ "${#CFG_SHAPE[@]}" -ne 8 ] || [ "${#CFG_PEND[
 fi
 
 i="${SLURM_ARRAY_TASK_ID:?set SLURM_ARRAY_TASK_ID}"
-c=$(( i / 100 ))                 # 100 = 10 seeds x 10 leads
-seed=$(( (i / 10) % 10 ))
-lead="${LEADS[$(( i % 10 ))]}"
+
+# CELL-MAJOR ordering, changed 2026-11-27. Consecutive tasks are the eight
+# configurations of ONE (seed, lead) cell, so a cell completes every 8 tasks.
+#
+# The previous config-major mapping (c = i / 100) ran all 100 cells of
+# configuration 0, then all of 1, and so on -- which means no cell is complete,
+# and therefore NO controlled comparison exists, until task 700 of 800. At the
+# measured ~5.25 min/run of effective throughput that is about 61 hours before
+# the first comparable pair, with nothing to score or sanity-check until then.
+# Cell-major gives the first complete cell in under an hour and a new one
+# roughly every 45 minutes, so oracle scoring and the endpoint overlap training
+# instead of queueing behind all of it. The 800 runs are identical either way;
+# only the order changes, and each run is independent.
+c=$(( i % 8 ))                   # configuration
+cell=$(( i / 8 ))                # 0..99, one (seed, lead) cell
+seed=$(( cell / 10 ))            # 0..9
+lead="${LEADS[$(( cell % 10 ))]}"
 arm="${CFG_ARM[$c]}"
 shape="${CFG_SHAPE[$c]}"
 pend="${CFG_PEND[$c]}"
+
+# Skip a run that already finished, so the array can be resubmitted (after a
+# reordering, or to fill gaps) without redoing completed work. The label must
+# match run_arm.py's arm_label exactly: "%g" turns 0.50 into 0.5, which is what
+# verify_arms.py expects as fixed@p0.5.
+if [ "$arm" = "fixed" ]; then
+  label="fixed@p$(printf '%g' "$pend")"
+else
+  label="$arm-$shape"
+fi
+RUN_ID="arm_${label}_s${seed}_${lead}"
+if [ -s "results/$RUN_ID/summary.json" ]; then
+  echo "task $i -> results/$RUN_ID already complete; skipping"
+  exit 0
+fi
 
 echo "task $i -> arm=$arm shape=$shape p_end=$pend seed=$seed lead=$lead on $(hostname)"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
