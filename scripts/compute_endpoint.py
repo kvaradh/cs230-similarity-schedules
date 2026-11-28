@@ -127,6 +127,53 @@ def add_lead_rows(cand: pd.DataFrame) -> pd.DataFrame:
     return cand
 
 
+def select_checkpoint(cand: pd.DataFrame, ck: str) -> pd.DataFrame:
+    """Restrict to one checkpoint, keeping the lead rows and best-of-N.
+
+    This filter is not optional, and leaving it out was a live bug. Until
+    docs/01 change 7 only `candidates_final.csv` was scored, so pooling every
+    row was the same thing as taking the final checkpoint. Now that all three
+    checkpoints are scored, concatenating them would put initial-, middle- and
+    final-checkpoint molecules into ONE percentile-rank pool per lead and into
+    one (lead, arm, seed) group -- so an arm's final-checkpoint performance
+    would be averaged together with its own early draws, which is a diluted
+    quantity nobody asked for and which moves toward the untrained policy by
+    construction.
+
+    Two row classes survive any choice of checkpoint. The lead rows carry
+    `checkpoint == "final"` as a construction detail of add_lead_rows, and
+    they are the reference the statistic is measured against, so dropping them
+    would empty the comparison. best-of-N carries `checkpoint == "frozen"`
+    because it never trained and has no checkpoint axis; it is the
+    does-training-help-at-all arm and belongs in every comparison.
+    """
+    if ck == "all" or "checkpoint" not in cand:
+        return cand
+    keep = (cand.is_lead
+            | (cand.checkpoint == ck)
+            | (cand.checkpoint == "frozen"))
+    return cand[keep].copy()
+
+
+def pooled_subset(cand: pd.DataFrame, top_k: int) -> pd.DataFrame:
+    """The superseded pre-registered unit: random top_k per (lead, arm).
+
+    docs/01 change 7 upgraded Boltz from this subset to every survivor, and it
+    attached a condition: the subset endpoint stays computed and reported, so
+    the upgrade can be *checked* for having changed the conclusion rather than
+    assumed not to have. If the two disagree, that is a finding about
+    estimator variance and it gets said out loud.
+
+    The draw reproduces score_candidates.py's exactly -- same shuffle, same
+    seed, same grouping -- so this is the subset that would have been scored,
+    not a fresh random one.
+    """
+    g = cand[~cand.is_lead]
+    sub = (g.sample(frac=1.0, random_state=20261127)
+            .groupby(["lead", "arm_label"], group_keys=False).head(top_k))
+    return pd.concat([cand[cand.is_lead], sub], ignore_index=True)
+
+
 def per_lead_rank_change(cand: pd.DataFrame, scorer: str,
                          weight: str = "unique") -> pd.DataFrame:
     """Primary statistic, one row per (lead, arm_label, seed).
@@ -324,6 +371,13 @@ def main() -> int:
     ap.add_argument("--primary-arms", nargs=2,
                     default=["curriculum-linear", "fixed@p0.25"],
                     help="the two arms the primary claim compares")
+    ap.add_argument("--checkpoint", default="final",
+                    choices=("final", "middle", "initial", "all"),
+                    help="which checkpoint the primary is computed on; lead "
+                         "rows and best-of-N are kept whatever this is")
+    ap.add_argument("--trajectory", action="store_true",
+                    help="also report the endpoint at initial/middle/final, "
+                         "which is what measures over-optimisation directly")
     args = ap.parse_args()
 
     out = REPO / "results" / args.run_id
@@ -337,9 +391,18 @@ def main() -> int:
     if "is_lead" not in cand:
         cand["is_lead"] = False
     cand = add_lead_rows(cand)
+    if "checkpoint" in cand:
+        before = int((~cand.is_lead).sum())
+        cand = select_checkpoint(cand, args.checkpoint)
+        after = int((~cand.is_lead).sum())
+        print(f"checkpoint filter '{args.checkpoint}': "
+              f"{before} -> {after} generated rows")
     gen = cand[~cand.is_lead]
     print(f"candidates: {len(gen)} generated rows, {cand.lead.nunique()} leads, "
           f"{gen.arm_label.nunique()} arms, {gen.seed.nunique()} seeds")
+    if "checkpoint" in gen:
+        print(f"  checkpoints present: "
+              f"{dict(gen.checkpoint.value_counts())}")
 
     for name, path in (("vina", args.vina), ("boltz", args.boltz)):
         col = f"{name}_score"
@@ -391,6 +454,56 @@ def main() -> int:
     if stats_all:
         pd.concat(stats_all, ignore_index=True).to_csv(
             out / "rank_change.csv", index=False)
+
+    def compact(frame: pd.DataFrame, note: str) -> dict:
+        """Mean rank change per arm plus the paired test, one block."""
+        got = {}
+        for scorer in ("vina", "boltz"):
+            st = per_lead_rank_change(frame, scorer, args.weight)
+            if st.empty:
+                continue
+            t = (st.groupby("arm_label")
+                   .agg(leads=("lead", "nunique"),
+                        seeds=("seed", "nunique"),
+                        mean_rank_change=("rank_change", "mean"),
+                        mean_unique=("n_unique", "mean"))
+                   .sort_values("mean_rank_change", ascending=False))
+            print(f"\n  -- {scorer}, {note} --")
+            print(t.to_string(float_format=lambda v: f"{v:+.4f}"))
+            a, b = args.primary_arms
+            c = paired_across_leads(st, a, b)
+            got[scorer] = c
+            if "error" not in c:
+                print(f"    {a} vs {b}: {c['mean_difference']:+.4f}  "
+                      f"Wilcoxon p {c['wilcoxon_p']}  "
+                      f"{c['leads_favouring_a']}/{c['n_leads']} leads")
+        return got
+
+    # docs/01 change 7 condition: the superseded pre-registered unit stays
+    # reported, so the coverage upgrade is checked rather than assumed
+    print("\n######## ROBUSTNESS: the superseded pooled random-%d unit ########"
+          % args.top_k)
+    print("  docs/01 change 7 requires this. Full coverage replaced a random")
+    print("  %d per (lead, arm) with seeds pooled; if the conclusion moves" % args.top_k)
+    print("  between the two, that is estimator variance and it gets said.")
+    rec["robustness_pooled_subset"] = compact(
+        pooled_subset(cand, args.top_k), f"pooled random {args.top_k}")
+
+    if args.trajectory and "checkpoint" in cand:
+        print("\n######## TRAJECTORY: endpoint at each checkpoint ########")
+        print("  This is the direct over-optimisation measurement. Surrogate")
+        print("  reward rises monotonically across checkpoints by")
+        print("  construction; if the held-out oracle's rank change FALLS")
+        print("  over the same checkpoints, the policy bought surrogate score")
+        print("  with real-oracle quality. Requires --checkpoint all.")
+        traj = {}
+        for ck in ("initial", "middle", "final"):
+            f = select_checkpoint(cand, ck)
+            if int((~f.is_lead & (f.checkpoint == ck)).sum()) == 0:
+                print(f"\n  {ck}: nothing scored at this checkpoint")
+                continue
+            traj[ck] = compact(f, f"checkpoint {ck}")
+        rec["trajectory"] = traj
 
     print("\n######## CONFIRMATORY: agreement-conditioned fraction ########")
     agr = agreement_confirmatory(cand, args.top_k)
