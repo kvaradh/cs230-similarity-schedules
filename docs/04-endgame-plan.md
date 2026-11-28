@@ -1187,3 +1187,109 @@ Consequences:
   until the array drains
 - the CPU steps -- candidate sampling and Vina docking -- do not compete at all
   (64 of 21,600 cores in use), so those are the ones that overlap training
+
+## Coverage upgrade and the best-of-N gap (2026-11-27, array at 151/800)
+
+Two changes, both decided while still blind to production arm results. The only
+Boltz output in existence at the time was the 71-molecule cell-0 pipeline check.
+
+### 1. Boltz scores every survivor (docs/01 change 7)
+
+The subset budget was wrong, and wrong in an instructive way: it costed the
+work against sampled **rows** when scoring is deduplicated on canonical
+SMILES. Measured over the first 151 runs, 147,347 eval-filter survivor rows
+across the three checkpoints collapse to **2,417 distinct molecules** -- a
+factor of 61, because the policy mode-collapses and the arms share a core and
+a floor.
+
+| | rows | distinct |
+|---|---|---|
+| initial | 59,287 | 918 |
+| middle | 59,801 | 1,581 |
+| final | 60,282 | 1,156 |
+| all three | 147,347 | **2,417** |
+
+Projected to 800 runs plus best-of-N: ~7,000-10,000 complexes, 41-58
+GPU-hours, 5-7 hours across 8 GPUs. Cheaper than the subset it replaces.
+Reasoning, the two honesty conditions and what coverage cannot fix are in
+docs/01 change 7.
+
+A byproduct worth keeping: the eval-filter pass rate across checkpoints, now
+over 151 runs and all ten leads rather than the slice's single lead.
+
+```
+initial 27.2%  ->  middle 49.1%  ->  final 82.3%
+```
+
+The slice's 3/40 -> 4/40 -> 16/40 generalises. Training moves the constrained
+quantity, hard.
+
+### 2. best-of-N was never scheduled for an oracle
+
+`best-of-N` is arm 1 of the four in CLAUDE.md -- the frozen policy, the arm
+that isolates *whether training helps at all* -- and because it does not
+train, it is not in the 800-run array. Its 20,000 molecules had sat unscored
+by any oracle since phase 4.
+
+That is the gap that matters most, because the first full-pipeline cell put
+every trained arm's mean rank change **below** its lead, and two very
+different stories produce that: the policy over-optimised the surrogate, or no
+decoration of this core beats the lead and training is beside the point.
+Without best-of-N the two are indistinguishable.
+
+`scripts/bestofn_candidates.py` adapts it into the candidate schema. It reads
+each lead's evaluation floor from the arm runs' own `summary.json` rather than
+re-deriving it from `cores.yaml`, because a second subtly different number for
+a settled quantity would filter best-of-N at a different threshold from the
+arms it exists to be compared against. It writes `seed = -1` and contributes
+no between-seed variance, because best-of-N drew N=2000/lead in one pooled
+pass and has no per-seed structure to recover.
+
+Result: 5,379 survivor rows -> **2,247 distinct molecules**. Its per-lead
+diversity exceeds the trained arms' on several leads (459 against 228 on
+CHEMBL5950534, 395 against 107 on CHEMBL3960677), which is itself a finding:
+training reduces diversity. And the two thin leads are thin here too
+(CHEMBL3648123 29 distinct, CHEMBL418985 56), which partly exonerates
+training for them -- those cores are intrinsically low-diversity at their
+floor.
+
+### 3. A checkpoint-filter bug this surfaced
+
+`compute_endpoint.py` had no checkpoint filtering. Harmless while only
+`candidates_final.csv` was scored; wrong the moment all three checkpoints are.
+It would have put initial-, middle- and final-checkpoint molecules into one
+percentile-rank pool per lead and one (lead, arm, seed) group, averaging each
+arm's final performance together with its own early draws -- a diluted
+quantity biased toward the untrained policy by construction. Fixed with
+`--checkpoint` (default `final`), which always keeps the lead rows and
+best-of-N.
+
+`--trajectory` reports the endpoint at initial/middle/final, which is the
+direct over-optimisation measurement: surrogate reward rises across
+checkpoints by construction, so if the held-out oracle's rank change falls
+over the same checkpoints, the policy bought surrogate score with real-oracle
+quality.
+
+### 4. A free internal control
+
+At the `initial` checkpoint all eight arms report **identical** rank change
+and identical unique-molecule counts (-0.4329, 22.5 unique, on the cell-0
+data). That is expected and worth reporting: before the schedules diverge all
+arms *are* the same policy, so identical values confirm sampling is
+deterministic given the seed and that the arms genuinely start from the same
+place. It costs nothing and it checks something the fingerprint cannot.
+
+### Also fixed
+
+- `--boltz-unit lead-arm-seed` was an accepted choice that no branch handled,
+  so it silently fell through to full coverage -- an 8x budget overrun for
+  anyone who passed it. It now groups by seed as named.
+- `slurm/score_boltz.sbatch` drops its pinned card type. Training pins
+  `nvidia_l40s` because within a cell the arms must differ only in the floor
+  schedule. Scoring cannot acquire that requirement: molecules are
+  deduplicated, so a molecule gets exactly one score shared by every arm that
+  proposed it, and a card-type difference adds noise across molecules but
+  never bias between arms. Untyped takes whatever frees first.
+- `slurm/score_vina.sbatch` widened to the same molecule set. Vina adjudicates
+  nothing after failing its gate, but the agreement-conditioned confirmatory
+  endpoint needs both scorers on the *same* molecules.

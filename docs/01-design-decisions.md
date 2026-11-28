@@ -385,6 +385,79 @@ calibrated to 25% pass, over half of each lead's samples fail the gate, so any n
 reward beats the median. The criterion in `docs/02` should be restated against
 gate-passing samples before it is used again.
 
+## Change 7: Boltz-2 scores every survivor, not a 25-molecule subset
+
+Decided **2026-11-27**, and the date is load-bearing. At the time of this change the
+production arm array was at 151 of 800 runs and **no production Boltz score had been
+read**. The only Boltz output in existence was the 71-molecule cell-0 pipeline check,
+whose purpose and limits are recorded in `docs/04` ("one cell, no test"). This change
+is therefore pre-results in the sense that matters: it cannot have been chosen because
+of how the arms were ordering.
+
+**Was:** Boltz-2 on a reproducible random 25 candidates per (lead, arm), seeds pooled
+-- about 2,010 complexes and ~13 GPU-hours. Per-seed coverage, 25 per (lead, arm,
+seed), was costed at roughly 20,000 complexes and ~128 GPU-hours and rejected as
+unaffordable.
+
+**Now:** Boltz-2 scores **every distinct eval-filter survivor**. There is no subset.
+
+**Why the old budget was wrong.** It scaled cost with *sampled rows*. Scoring is
+deduplicated on canonical SMILES, so cost scales with *distinct molecules*, and the
+policy's mode collapse makes those two quantities differ by more than an order of
+magnitude. Measured over the first 151 runs (2 seeds x 10 leads):
+
+| quantity | value |
+|---|---|
+| surviving candidate rows, all 3 checkpoints | 147,347 |
+| distinct survivor molecules | **2,417** |
+| distinct, initial / middle / final | 918 / 1,581 / 1,156 |
+| new molecules contributed per run | 0.9 to 25.9 |
+| distinct survivors per (lead, arm), final | mean 59.4, median 56, max 143 |
+
+Extrapolating to 800 runs with saturation gives roughly **5,000-8,000 distinct
+molecules**. At the rate measured in the cell-0 run (71 complexes in 18.6 min, ~16 s
+each) that is about **22-36 GPU-hours**, or 3 to 5 hours across the 8 GPUs the per-user
+cap allows. Full coverage is still cheaper than the per-seed subset estimate it
+replaces, and it covers all three checkpoints rather than the final one only.
+
+The distinct count is what to budget against, not the row count: the eval-filter
+survivor rows number 147,347 across the three checkpoints, 61 times the distinct
+molecule count. Scoring is deduplicated on canonical SMILES, so the oracle sees each
+molecule once however many runs, arms, seeds and checkpoints produced it.
+
+**What it buys, in order of importance.**
+
+1. **Subset selection stops existing.** The previous unit had to answer "which 25?",
+   and answering it wrong was actively harmful: top-k by surrogate reward sent a third
+   as many distinct molecules to the oracle and made the arms *less* distinguishable
+   (mean pairwise Jaccard 0.54 against 0.31 for a random draw), because it conditioned
+   selection on the very quantity the policy over-optimised. The random draw was the
+   fix. Scoring everything removes the question rather than answering it.
+2. **Per-seed resolution, free.** Every seed's survivors are scored, so between-seed
+   variance within a (lead, arm) becomes measurable instead of pooled away. The paired
+   test over the ten leads goes from ten single numbers to ten numbers with known
+   noise, and the seed and arm variance components can be separated.
+3. **It matches the coverage standard already granted the other scorer.** This document
+   already says Vina, being CPU, scores every gate-passing candidate rather than a
+   top-k. Boltz now does the same -- which matters because Change 6 left Boltz carrying
+   the primary alone.
+
+**The honesty conditions, both mandatory.** The pre-registered pooled random-25
+endpoint is still computed and still reported, as a strict subset of the scored set and
+at no extra cost. Reporting both is what distinguishes a coverage upgrade from endpoint
+shopping: if the two disagree, that is a finding about estimator variance and it gets
+said. And the change is recorded here, dated, ahead of the scores, rather than
+reconstructed afterwards.
+
+**What coverage cannot fix.** Distinct survivors per lead range from **14**
+(CHEMBL418985, across 15 runs) and 18 (CHEMBL3648123) to 228 (CHEMBL5950534). Oracle
+budget cannot manufacture diversity the policy never generated. Those leads stay thin
+at any coverage, their per-lead estimates rest on very few molecules, and that is a
+result about mode collapse under a similarity floor -- not a budget artifact. It is
+reported as such, and it is a reason the per-lead paired test is the right test: a lead
+that collapsed contributes one weak observation rather than silently dominating a pooled
+average.
+
 ## Why the curriculum is needed, as a number
 
 `docs/00` section 6 argues that a tight similarity floor starves GRPO of signal: if every

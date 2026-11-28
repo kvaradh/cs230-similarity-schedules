@@ -5,9 +5,10 @@
     python scripts/score_candidates.py --scorer vina --select passes_eval_filter \
         --candidates results/arm_*/candidates_final.csv --shard $I --n-shards 200
 
-    # Boltz, 25 per (lead, arm) with seeds pooled
-    python scripts/score_candidates.py --scorer boltz --select oracle_sample \
-        --boltz-unit lead-arm --candidates results/arm_*/candidates_final.csv
+    # Boltz over EVERY survivor, all three checkpoints (docs/01 change 7)
+    python scripts/score_candidates.py --scorer boltz \
+        --select passes_eval_filter --boltz-unit full \
+        --candidates results/arm_*/candidates_*.csv --shard $I --n-shards 8
 
     # then merge the shards into what compute_endpoint.py reads
     python scripts/score_candidates.py --merge --scorer vina
@@ -38,11 +39,18 @@ Boltz ~23 s on an L40S):
 - Vina over every eval-filter survivor is affordable -- the `cpu` partition
   had 16,802 idle cores when this was written -- so docs/01's "Vina scores
   every candidate clearing the floor" is honoured rather than narrowed.
-- Boltz is the real constraint and cannot be parallelised by core. 25 per
-  (lead, arm, seed) is ~128 GPU-hours and is not affordable; 25 per
-  (lead, arm) with seeds pooled is ~2,010 complexes and ~13 GPU-hours.
-  docs/01 specifies "top-k 25" without naming the unit, so the unit is set
-  explicitly here with `--boltz-unit` and recorded in the output.
+- Boltz scores every eval-filter survivor as well, across all three
+  checkpoints. The earlier budget here -- "25 per (lead, arm, seed) is ~128
+  GPU-hours and is not affordable" -- was wrong, and wrong in a way worth
+  recording: it costed the work against sampled ROWS when scoring is
+  deduplicated on canonical SMILES. Measured over the first 151 production
+  runs, 147,347 survivor rows collapse to 2,417 distinct molecules, a factor
+  of 61. Projected to 800 runs that is 5,000-8,000 molecules, 22-36
+  GPU-hours, 3-5 hours across the 8 GPUs the per-user cap allows -- cheaper
+  than the subset it replaces. docs/01 change 7 has the reasoning and the
+  two conditions attached to it. `--boltz-unit` still reproduces the
+  superseded subset units, because one of those conditions is that the
+  pre-registered pooled random-25 endpoint stays computable.
 
 The box is 2.5 A padding per side and the exhaustiveness matches the
 redocking control, because a setup is only validated at the settings it was
@@ -117,7 +125,19 @@ def select_molecules(df: pd.DataFrame, select: str, scorer: str,
         d = d[~d._canon.map(flagged).fillna(False).astype(bool)]
         d = d.drop(columns=["_canon"])
 
-    if scorer == "boltz" and boltz_unit == "lead-arm":
+    if scorer == "boltz" and boltz_unit == "full":
+        # No subset. Every distinct eval-filter survivor goes to the oracle.
+        # This is docs/01 change 7, decided 2026-11-27 before any production
+        # Boltz score was read, and it is cheaper than the subset it replaces
+        # because scoring is deduplicated on canonical SMILES while the
+        # subset budget was costed against sampled ROWS. Measured over the
+        # first 151 runs: 147,347 survivor rows across the three checkpoints
+        # collapse to 2,417 distinct molecules -- a factor of 61. Scoring
+        # everything removes the "which 25?" question rather than answering
+        # it, and gives per-seed resolution for free.
+        print(f"  boltz unit full: no subset, every survivor "
+              f"({len(d)} rows before dedup)")
+    elif scorer == "boltz" and boltz_unit in ("lead-arm", "lead-arm-seed"):
         # Pool seeds, then take a REPRODUCIBLE RANDOM subset per (lead, arm).
         #
         # NOT top-k by surrogate reward, which is what this did first and which
@@ -137,11 +157,24 @@ def select_molecules(df: pd.DataFrame, select: str, scorer: str,
         # selection on the quantity the policy over-optimised, which is the
         # bias sample_candidates.py draws its subset at random to avoid; doing
         # it here would have undone that.
+        #
+        # Retained because docs/01 change 7 requires the pre-registered
+        # pooled random-25 endpoint to stay computable as a strict subset of
+        # the full scored set, so the coverage upgrade can be checked for
+        # having changed the conclusion rather than merely assumed not to
+        # have. compute_endpoint.py reconstructs it from the scored set; this
+        # path is what reproduces the original scoring unit directly.
+        #
+        # "lead-arm-seed" used to be an accepted choice that no branch
+        # handled, so it fell through to full coverage while reporting
+        # nothing -- a silent 8x budget overrun if anyone had passed it.
         keys = ["lead", "arm_label"]
+        if boltz_unit == "lead-arm-seed":
+            keys = keys + ["seed"]
         d = (d.sample(frac=1.0, random_state=20261127)
               .groupby(keys, group_keys=False).head(top_k))
-        print(f"  boltz unit lead-arm: {len(d)} rows after a random "
-              f"{top_k} per (lead, arm)")
+        print(f"  boltz unit {boltz_unit}: {len(d)} rows after a random "
+              f"{top_k} per ({', '.join(keys)})")
 
     smis = {canonical(s) for s in d.smiles.dropna()}
     smis.discard(None)
@@ -158,8 +191,11 @@ def main() -> int:
     ap.add_argument("--candidates", nargs="*", default=[])
     ap.add_argument("--select", default="passes_eval_filter",
                     choices=("all", "passes_eval_filter", "oracle_sample"))
-    ap.add_argument("--boltz-unit", default="lead-arm",
-                    choices=("lead-arm", "lead-arm-seed"))
+    ap.add_argument("--boltz-unit", default="full",
+                    choices=("full", "lead-arm", "lead-arm-seed"),
+                    help="full (default, docs/01 change 7) scores every "
+                         "survivor; the other two reproduce the superseded "
+                         "random-subset units")
     ap.add_argument("--top-k", type=int, default=25)
     ap.add_argument("--shard", type=int, default=0)
     ap.add_argument("--n-shards", type=int, default=1)

@@ -22,10 +22,19 @@
 # width so each task handles a few hundred molecules:
 #
 #   python scripts/score_candidates.py --scorer vina --select passes_eval_filter \
-#       --candidates 'results/arm_*/candidates_final.csv' --count-only
+#       --candidates 'results/arm_*/candidates_*.csv' \
+#         results/bestofn_final2/candidates_bestofn.csv --count-only
 #
 # Each task is resumable: it appends to its own shard CSV and skips molecules
 # already there, so hitting the walltime costs one molecule rather than a shard.
+#
+# Coverage widened 2026-11-27 to all three checkpoints and best-of-N, to
+# match what Boltz now scores (docs/01 change 7). Vina failed its validation
+# gate (change 6) so it adjudicates nothing on its own, but the
+# agreement-conditioned CONFIRMATORY endpoint needs both scorers on the SAME
+# molecules -- scoring a narrower set here would silently shrink that
+# endpoint's intersection to the final checkpoint. Vina is CPU and the cpu
+# partition had 16,802 idle cores, so the wider set is close to free.
 #
 # NOTE: do not run this while anything is re-sampling candidates_final.csv.
 # Doing so once gave an endpoint computed from a mixture of two versions of its
@@ -41,7 +50,8 @@ echo "node $(hostname)  shard ${SLURM_ARRAY_TASK_ID}/${N_SHARDS}  $(date)"
 
 python scripts/score_candidates.py \
   --scorer vina --select passes_eval_filter \
-  --candidates results/arm_*/candidates_final.csv \
+  --candidates results/arm_*/candidates_*.csv \
+    results/bestofn_final2/candidates_bestofn.csv \
   --shard "${SLURM_ARRAY_TASK_ID}" --n-shards "${N_SHARDS}" \
   --padding 2.5 --exhaustiveness 32 --seed 42 2>&1 | grep -vE "^WARNING: At low"
 rc=${PIPESTATUS[0]}

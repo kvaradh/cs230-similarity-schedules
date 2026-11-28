@@ -169,10 +169,15 @@ lead, 40 draws -- it is a pipeline check, not a result.
 Oracle budget, from measured costs (Vina ~47 s at exhaustiveness 32 on 16
 cores; Boltz ~23 s on an L40S; 16,802 idle cores in the `cpu` partition):
 Vina over **every** eval-filter survivor is affordable, so docs/01's coverage
-is honoured as written. Boltz is the constraint -- 25 per (lead, arm, seed) is
-~128 GPU-hours and is not affordable, 25 per (lead, arm) with seeds pooled is
-~2,010 complexes and ~13 GPU-hours, which is the chosen unit and is recorded
-in the output. `src/reward/`,
+is honoured as written. **Superseded 2026-11-27 by docs/01 change 7**: that
+budget was costed against sampled ROWS, but scoring is deduplicated on
+canonical SMILES, and mode collapse makes the two differ by a factor of 61 --
+147,347 survivor rows over the first 151 runs collapse to 2,417 distinct
+molecules. Boltz therefore scores **every** eval-filter survivor, across all
+three checkpoints, plus best-of-N: ~7,000-10,000 complexes, 41-58 GPU-hours,
+5-7 hours on the 8 GPUs the cap allows. Full coverage is cheaper than the
+subset it replaced. The superseded pooled random-25 endpoint is still computed
+and reported as a robustness check, which is a condition of the change. `src/reward/`,
 `src/policy/decompose.py`, `src/policy/grpo.py` and `src/policy/schedules.py` are
 implemented, and `slurm/run_arms.sbatch` submits the **800-run** array (8 configurations
 x 10 seeds x 10 leads).

@@ -1,39 +1,57 @@
 #!/bin/bash
 #SBATCH --job-name=cs230-scoreboltz
 #SBATCH --partition=gpu
-#SBATCH --gres=gpu:nvidia_rtx_pro_6000:1
+#SBATCH --gres=gpu:1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=48G
-#SBATCH --time=08:00:00
-#SBATCH --array=0-19
+#SBATCH --time=06:00:00
+#SBATCH --array=0-15
 #SBATCH --output=/scratch/user/%u/cs230-similarity-schedules/logs/boltz_%A_%a.out
 #SBATCH --error=/scratch/user/%u/cs230-similarity-schedules/logs/boltz_%A_%a.out
 #
-# Boltz-2 over the candidate subset. Boltz is the only scorer that passed its
-# validation gate (docs/01 change 6: -0.4380 p 0.0047, against Vina's +0.0702
-# p 0.667), so it carries the primary claim and its coverage is the budget that
-# matters.
+# Boltz-2 over EVERY eval-filter survivor, all three checkpoints, plus
+# best-of-N. Boltz is the only scorer that passed its validation gate
+# (docs/01 change 6: -0.4380 p 0.0047, against Vina's +0.0702 p 0.667), so it
+# carries the primary claim and its coverage is the budget that matters.
 #
-# Measured at ~21 s/complex on an RTX PRO 6000. Unit is (lead, arm) with seeds
-# pooled -- docs/01 says "top-k 25" without naming a unit, so
-# score_candidates.py takes it as an explicit flag and records it:
-#   50 per (lead, arm)        ~4,000 complexes  ~23 GPU-hours
-# With Vina uninformative, the GPU hours once split across two oracles now buy
-# coverage for one, so 50 rather than 25. Replicate noise is small (0.06
-# kcal/mol, SNR 19.4), so the extra coverage buys sampling precision rather
-# than noise averaging.
+# COVERAGE (docs/01 change 7, decided 2026-11-27 before any production score
+# was read). This used to score a random 50 per (lead, arm) with seeds pooled.
+# That budget was costed against sampled ROWS, and scoring is deduplicated on
+# canonical SMILES, so it overstated the work by a factor of 61: measured over
+# the first 151 runs, 147,347 survivor rows across the three checkpoints
+# collapse to 2,417 distinct molecules. Projected to 800 runs plus best-of-N's
+# 2,247, that is roughly 7,000-10,000 complexes, 41-58 GPU-hours, 5-7 hours
+# across the 8 GPUs the per-user cap allows. Scoring everything is cheaper
+# than the subset it replaces, and it removes the "which subset?" question
+# rather than answering it -- a question that was answered WRONG once already
+# (top-k by surrogate reward sent a third as many distinct molecules and
+# raised inter-arm Jaccard from 0.31 to 0.54, showing the oracle precisely the
+# molecules the arms agree on).
 #
-# The subset is drawn at RANDOM, not as top-k by surrogate reward. Measured on
-# one complete cell, top-25 by reward sends 17 distinct molecules to the oracle
-# against 50 for a random draw of the same per-arm size, and RAISES the mean
-# pairwise Jaccard between arms from 0.31 to 0.54 -- it shows the oracle
-# precisely the molecules the arms agree on, and conditions selection on the
-# quantity the policy over-optimised.
+# PRECONDITION: results/bestofn_final2/candidates_bestofn.csv must exist.
+#   python scripts/bestofn_candidates.py
+# It needs at least one finished arm run per lead, because it reads each
+# lead's evaluation floor from the runs rather than re-deriving it.
 #
-# Deliberately on rtx_pro_6000, NOT l40s: the 800-task arm array holds a higher
-# priority on l40s for the same user, so an l40s request here would wait behind
-# all of it.
+# RUN THIS ONLY AFTER THE ARM ARRAY HAS DRAINED. The per-user cap is
+# gres/gpu=8 across ALL card types (QOS MaxTRESPU: gres/gpu=8), so every GPU
+# this takes is one the array does not get.
+#
+# UNTYPED --gres on purpose, unlike the arm array which pins nvidia_l40s.
+# Training pins a card type because within a (lead, seed) cell the arms must
+# differ only in the floor schedule, so two arms on different kernels would
+# confound the one manipulated variable. Scoring has no such requirement, and
+# cannot acquire one: molecules are deduplicated, so a molecule gets exactly
+# ONE score that every arm proposing it then shares. A card-type difference
+# therefore cannot differ between arms for the same molecule -- it adds noise
+# across molecules, never bias between arms. Taking whatever frees first is
+# strictly faster, and the device is recorded per shard below for audit.
+#
+# DO NOT run two scoring jobs writing the same out-dir concurrently. That
+# happened once: two jobs wrote candidates_final.csv at the same time and the
+# endpoint silently mixed a 40-row and a 400-row version of its own input.
+# Shards are disjoint by construction; separate SUBMISSIONS are not.
 set -uo pipefail
 cd /scratch/user/$USER/cs230-similarity-schedules
 module load SITE_MODULES && module load miniforge3
@@ -41,12 +59,21 @@ source "$_CONDA_ROOT/etc/profile.d/conda.sh"
 conda activate cs230eval
 export BOLTZ_CACHE=/scratch/user/$USER/.boltz_cache
 
-N_SHARDS="${SLURM_ARRAY_TASK_COUNT:-20}"
+N_SHARDS="${SLURM_ARRAY_TASK_COUNT:-16}"
 echo "node $(hostname)  shard ${SLURM_ARRAY_TASK_ID}/${N_SHARDS}  $(date)"
+nvidia-smi --query-gpu=name --format=csv,noheader | head -1
+
+BESTOFN=results/bestofn_final2/candidates_bestofn.csv
+if [ ! -s "$BESTOFN" ]; then
+  echo "FAILED: $BESTOFN missing. Run scripts/bestofn_candidates.py first."
+  echo "best-of-N is the arm that isolates whether training helps at all;"
+  echo "scoring the trained arms without it cannot answer that."
+  exit 1
+fi
 
 python scripts/score_candidates.py \
-  --scorer boltz --select passes_eval_filter --boltz-unit lead-arm --top-k 50 \
-  --candidates results/arm_*/candidates_final.csv \
+  --scorer boltz --select passes_eval_filter --boltz-unit full \
+  --candidates results/arm_*/candidates_*.csv "$BESTOFN" \
   --shard "${SLURM_ARRAY_TASK_ID}" --n-shards "${N_SHARDS}" \
   --accelerator gpu --seed 42 2>&1
 rc=${PIPESTATUS[0]}
