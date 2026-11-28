@@ -74,6 +74,21 @@ from scipy import stats  # noqa: E402
 LOWER_IS_BETTER = {"vina": True, "boltz": True}
 
 
+def canonical_or_raw(s) -> str:
+    """Canonical SMILES, falling back to the raw string if it will not parse.
+
+    Falling back rather than dropping: an unparseable string still identifies
+    one molecule for dedup purposes, and silently removing rows here would
+    change the denominator of the primary statistic.
+    """
+    from rdkit import Chem, RDLogger
+    RDLogger.DisableLog("rdApp.*")
+    if not isinstance(s, str):
+        return str(s)
+    m = Chem.MolFromSmiles(s)
+    return Chem.MolToSmiles(m) if m is not None else s
+
+
 def percentile_rank(x: np.ndarray) -> np.ndarray:
     """Rank in [0, 1], 1.0 = best. Ties share their average rank."""
     r = stats.rankdata(x, method="average")
@@ -112,8 +127,37 @@ def add_lead_rows(cand: pd.DataFrame) -> pd.DataFrame:
     return cand
 
 
-def per_lead_rank_change(cand: pd.DataFrame, scorer: str) -> pd.DataFrame:
-    """Primary statistic, one row per (lead, arm_label, seed)."""
+def per_lead_rank_change(cand: pd.DataFrame, scorer: str,
+                         weight: str = "unique") -> pd.DataFrame:
+    """Primary statistic, one row per (lead, arm_label, seed).
+
+    `weight` decides whether a molecule counts once or once per draw, and the
+    choice is not cosmetic. The trained policy is strongly mode-collapsed:
+    measured on the first finished arm at 400 draws, 95 distinct molecules
+    appeared and ONE of them accounted for 214 of the 400 draws, with 312
+    eval-filter-passing rows representing only 33 distinct molecules.
+
+    "unique" (the default, and the pre-registered primary) averages over
+    distinct molecules. "rows" averages over draws.
+
+    Why unique is primary:
+
+    - **Row-weighting would make the statistic a property of one molecule.**
+      At 53% of the mass on a single structure, half the per-lead mean is
+      decided by where that one molecule ranks, and an arm that collapsed onto
+      a slightly better molecule would beat an arm that found many good ones.
+    - **Row-weighting is pseudo-replication.** 312 rows are not 312
+      observations when they are 33 molecules, and any spread computed over
+      rows understates the uncertainty accordingly. (The paired test across
+      leads is unaffected either way, since leads are its unit.)
+    - **The claim is about molecules.** "Better optimized leads" means distinct
+      candidates a chemist could take forward, not the sampler's output
+      frequency.
+
+    Row-weighting is still reported, because it is the honest description of
+    what the policy emits, and because the gap between the two IS the mode
+    collapse -- a quantity worth reporting rather than hiding behind a choice.
+    """
     col = f"{scorer}_score"
     out = []
     for lead, g in cand.groupby("lead"):
@@ -128,16 +172,30 @@ def per_lead_rank_change(cand: pd.DataFrame, scorer: str) -> pd.DataFrame:
             print(f"  [skip] {lead}: no {scorer} score for the starting lead")
             continue
         sign = -1.0 if LOWER_IS_BETTER[scorer] else 1.0
-        pr = percentile_rank(sign * g[col].to_numpy())
-        g = g.assign(_pr=pr)
+        # The POOL is deduplicated on molecule before ranking, so a molecule
+        # sampled 214 times does not occupy 214 rank positions and thereby
+        # distort every other molecule's percentile.
+        g = g.assign(_mol=[canonical_or_raw(s) for s in g.smiles])
+        pool = g.drop_duplicates("_mol")
+        pr = dict(zip(pool._mol, percentile_rank(sign * pool[col].to_numpy())))
+        g = g.assign(_pr=g._mol.map(pr))
         lead_pr = float(g.loc[g.is_lead, "_pr"].mean())
         for (arm, seed), h in g[~g.is_lead].groupby(["arm_label", "seed"]):
+            u = h.drop_duplicates("_mol")
+            mean_unique = float(u._pr.mean())
+            mean_rows = float(h._pr.mean())
+            chosen = mean_unique if weight == "unique" else mean_rows
             out.append({"lead": lead, "arm_label": arm, "seed": seed,
-                        "scorer": scorer, "n_scored": len(h),
-                        "mean_pr": float(h._pr.mean()),
+                        "scorer": scorer, "weight": weight,
+                        "n_rows": len(h), "n_unique": len(u),
+                        "mean_pr_unique": mean_unique,
+                        "mean_pr_rows": mean_rows,
                         "lead_pr": lead_pr,
-                        "rank_change": float(h._pr.mean()) - lead_pr,
-                        "mean_score": float(h[col].mean()),
+                        "rank_change": chosen - lead_pr,
+                        "rank_change_rows": mean_rows - lead_pr,
+                        "top_mol_share": float(
+                            h._mol.value_counts().iloc[0] / len(h)),
+                        "mean_score": float(u[col].mean()),
                         "lead_score": float(g.loc[g.is_lead, col].mean())})
     return pd.DataFrame(out)
 
@@ -258,6 +316,11 @@ def main() -> int:
                     help="CSV with smiles + boltz_score")
     ap.add_argument("--run-id", default="endpoint")
     ap.add_argument("--top-k", type=int, default=25)
+    ap.add_argument("--weight", default="unique", choices=("unique", "rows"),
+                    help="average the per-lead mean over distinct molecules "
+                         "(default, pre-registered primary) or over draws. "
+                         "See per_lead_rank_change's docstring: the policy is "
+                         "mode-collapsed, so these differ materially.")
     ap.add_argument("--primary-arms", nargs=2,
                     default=["curriculum-linear", "fixed@p0.25"],
                     help="the two arms the primary claim compares")
@@ -296,7 +359,7 @@ def main() -> int:
     print("\n######## PRIMARY: per-lead mean rank change vs the lead ########")
     stats_all = []
     for scorer in ("vina", "boltz"):
-        st = per_lead_rank_change(cand, scorer)
+        st = per_lead_rank_change(cand, scorer, args.weight)
         if st.empty:
             print(f"\n  {scorer}: nothing scored")
             continue
@@ -306,7 +369,10 @@ def main() -> int:
                  .agg(leads=("lead", "nunique"), seeds=("seed", "nunique"),
                       mean_rank_change=("rank_change", "mean"),
                       sd=("rank_change", "std"),
-                      mean_n_scored=("n_scored", "mean"))
+                      rows_weighted=("rank_change_rows", "mean"),
+                      mean_unique=("n_unique", "mean"),
+                      mean_rows=("n_rows", "mean"),
+                      top_mol_share=("top_mol_share", "mean"))
                  .sort_values("mean_rank_change", ascending=False))
         print(tab.to_string(float_format=lambda v: f"{v:+.4f}"))
         a, b = args.primary_arms
