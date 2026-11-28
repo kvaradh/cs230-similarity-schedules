@@ -1017,3 +1017,52 @@ collapse itself.
 wrote `candidates_final.csv` in the same run directory, so the slice's endpoint number
 mixed a 40-row and a 400-row version of its own input. Production scoring must not run
 concurrently with re-sampling the same run. Not a code fault; a job-ordering one.
+
+### Boltz-2 replicate noise is small, and the endpoint uncertainty is now quantified
+
+`scripts/boltz_replicates.py`, 5 molecules spanning pActivity 4.23-9.48, 8 seeds each,
+cached MSA, one GPU:
+
+| molecule | pActivity | affinity sd | range |
+|---|---|---|---|
+| CHEMBL317703 | 9.48 | 0.036 | 0.118 |
+| CHEMBL319709 | 4.23 | 0.049 | 0.144 |
+| CHEMBL3648098 | 6.41 | 0.020 | 0.061 |
+| CHEMBL3655762 | 8.00 | 0.075 | 0.212 |
+| CHEMBL5562769 | 7.35 | 0.050 | 0.136 |
+
+- mean within-molecule sd **0.0460 log10 units** = a factor of 1.11x in IC50 =
+  **0.06 kcal/mol** at 298 K
+- between-molecule sd of the means **0.8941**
+- **signal-to-noise 19.4**
+
+Propagated into the validation gate by resampling every molecule's score under that
+noise (2,000 draws): the observed Spearman -0.4380 becomes mean **-0.4354, sd 0.0092,
+95% [-0.4521, -0.4162]**, with **100%** of resamples still negative and significant, and
+**98.8%** of top-25 membership retained between replicates.
+
+**Why this was worth measuring.** The concern was explicit: published run-to-run
+variation in Boltz-2 affinity has been reported as high as ~1.5 kcal/mol, which is the
+same order as the differences this study wants to rank, and the validation gate was run
+**unseeded** (`boltz predict --seed` defaults to None) so -0.4380 was one draw from a
+distribution of unknown width. It is now a draw from a distribution of width 0.009.
+
+**State the scope precisely, and do not overclaim against the published figure.** What
+is measured here is *seed* variance with the protein, the cached MSA and the YAML held
+fixed -- which is exactly the variance that matters for "is one replicate per candidate
+enough?", and the answer is yes. It is **not** a measurement of sensitivity to a
+different MSA, a different protein conformer, or a re-run of structure prediction, any
+of which could be larger. The published figure may well be measuring those. No claim is
+made that it is wrong.
+
+**Consequence for coverage.** The `docs/04` note above said to decide Boltz's top-k from
+this measurement: if noise were large, more molecules per cell would be the only way to
+recover power. Noise is small, so extra coverage buys nothing *against noise*. It still
+buys precision in the per-cell mean over molecules, which is a different thing -- and
+since a cell yields only ~33 distinct eval-filter survivors at `--n 400`, a top-k of 50
+simply takes all of them. `slurm/score_boltz.sbatch` therefore uses `--top-k 50`, which
+in practice means "every survivor", the simplest and most complete choice.
+
+**For the report, this is the strongest statement available about the oracle.** Of the
+two scorers, the one that works is also reproducible to 0.06 kcal/mol, and the
+confidence interval on its headline correlation is measured rather than assumed.
