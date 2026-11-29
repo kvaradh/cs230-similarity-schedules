@@ -49,6 +49,7 @@
 % is usually fixed, and whether it should MOVE is an unasked question.
 
 \section{Method}
+\label{sec:method}
 
 \paragraph{Two models, one direction of information flow.}
 The \emph{surrogate} is a five-member Chemprop D-MPNN ensemble, members differing only
@@ -119,6 +120,35 @@ best-of-$N$            & no  & fixed, $0.25$          & whether training helps a
 \end{table}
 
 The three moving arms each run in linear, cosine and step shapes.
+
+\paragraph{A non-RL baseline.}
+The four arms isolate the \emph{schedule}; none of them answers whether any of this
+beats a genetic algorithm. We therefore add Graph-GA \citep{jensen2019} --- the graph
+crossover and seven-operator mutation set GuacaMol \citep{brown2019guacamol} uses as its
+baseline --- as an external control, through \texttt{mol\_ga}, with the operators left unmodified: a
+hand-rolled GA that underperforms is indistinguishable from evidence that GRPO wins.
+It optimizes the \emph{same} reward at the \emph{same} per-lead floor, and its starting
+population is the lead and mutants of the lead, since a library sample would begin below
+the floor and score zero everywhere.
+
+Budget matching is the whole claim here, and the two conventions disagree. GRPO pays for
+every sampled completion whether or not it has seen that molecule before, spending
+\GraphGaBudget{} \emph{proposals} per run; \texttt{mol\_ga} caches, so it pays only for
+\emph{distinct} molecules. We match on the distinct count --- the more generous reading
+for the baseline --- and report both. Over \GraphGaRuns{} runs ($\GraphGaLeads{}$ leads
+$\times$ \GraphGaSeeds{} seeds) Graph-GA spends a median \GraphGaUniqueMedian{} distinct
+evaluations of \GraphGaBudget{} while proposing a median \GraphGaProposalsMedian{}
+molecules, i.e.\ $\GraphGaProposalRatioMin{}$--$\GraphGaProposalRatioMax{}\times$ GRPO's
+budget, so it is at least as well resourced under either convention.
+
+A weak baseline would make any curriculum result vacuous, so two properties are
+reported: every run found gate-passing molecules (median best reward
+\GraphGaBestRewardMedian{}), and \GraphGaStoppedConverged{} of \GraphGaRuns{} runs
+stopped by demonstrating their population could no longer spend the remaining budget
+rather than on a limit we imposed. Since the primary statistic is a percentile
+\emph{within} each lead's scored pool, adding the baseline would move every arm's
+number, so it is scored into a separate endpoint and the pre-registered arms-only
+primary is left exactly as computed.
 
 \paragraph{Endpoint.}
 The surrogate cannot judge the result, since the policy spent the run optimizing against

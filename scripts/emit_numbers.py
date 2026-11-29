@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from collections import Counter
 from pathlib import Path
 
 import pandas as pd
@@ -357,6 +358,63 @@ def main() -> int:
     else:
         print(f"  [absent] {ep.relative_to(REPO)} -- Results macros will be "
               "placeholders (expected until the arms are scored)")
+
+    # --- the Graph-GA baseline ------------------------------------------------
+    # Read from the 100 run summaries rather than from an endpoint, because
+    # these are properties of the SEARCH (did it spend its budget, did it
+    # optimize) and the report has to state them whether or not the baseline
+    # ends up scored. The budget numbers in particular are the whole claim to
+    # a fair comparison, so they are macros, not prose.
+    ga = sorted((REPO / "results").glob("graphga_s*_CHEMBL*/summary.json"))
+    if ga:
+        import statistics as st
+        rows = [json.loads(f.read_text()) for f in ga]
+        src = f"{len(rows)} runs, results/graphga_s*_CHEMBL*/summary.json"
+        N.add("graph ga runs", len(rows), src, "{:d}")
+        N.add("graph ga leads", len({r["lead"] for r in rows}), src, "{:d}")
+        N.add("graph ga seeds", len({r["seed"] for r in rows}), src, "{:d}")
+        budget = rows[0]["budget_evaluations"]
+        N.add("graph ga budget", budget, src, "{:d}")
+        for key, label in (("unique_evaluations", "unique"),
+                           ("reward_proposals_incl_duplicates", "proposals"),
+                           ("generations_run", "generations")):
+            v = [r[key] for r in rows]
+            N.add(f"graph ga {label} min", min(v), src, "{:d}")
+            N.add(f"graph ga {label} max", max(v), src, "{:d}")
+            N.add(f"graph ga {label} median", int(st.median(v)), src, "{:d}")
+        # The ratio that answers "was the baseline starved?" under the
+        # proposals convention, where GRPO spends exactly `budget`.
+        prop = [r["reward_proposals_incl_duplicates"] for r in rows]
+        N.add("graph ga proposal ratio min", min(prop) / budget, src, "{:.1f}")
+        N.add("graph ga proposal ratio max", max(prop) / budget, src, "{:.1f}")
+        for key, label in (("best_reward", "best reward"),
+                           ("mean_reward_final_population", "final mean reward")):
+            v = [r[key] for r in rows]
+            N.add(f"graph ga {label} min", min(v), src)
+            N.add(f"graph ga {label} max", max(v), src)
+            N.add(f"graph ga {label} median", st.median(v), src)
+        stops = Counter(r["stopped_on"] for r in rows)
+        for k in ("converged", "budget", "time", "cap"):
+            N.add(f"graph ga stopped {k}", stops.get(k, 0), src, "{:d}")
+        over = [r["unique_evaluations"] - r["budget_evaluations"] for r in rows
+                if r["unique_evaluations"] > r["budget_evaluations"]]
+        N.add("graph ga over budget runs", len(over), src, "{:d}")
+        N.add("graph ga max overshoot", max(over) if over else 0, src, "{:d}")
+        N.add("graph ga max overshoot pct",
+              100.0 * max(over) / budget if over else 0.0, src, "{:.3f}")
+        N.add("graph ga init gate passing min",
+              min(r["init_gate_passing"] for r in rows), src, "{:d}")
+        N.add("graph ga init gate passing median",
+              int(st.median([r["init_gate_passing"] for r in rows])), src, "{:d}")
+        N.add("graph ga seconds median",
+              int(st.median([r["ga_seconds"] for r in rows])), src, "{:d}")
+        N.add("graph ga runs with no gate passing molecule",
+              sum(1 for r in rows if r["best_reward"] <= 0), src, "{:d}")
+        print(f"  [graph-ga] {len(rows)} runs, "
+              f"{stops.get('time', 0)} stopped on the wall-clock ceiling")
+    else:
+        print("  [absent] results/graphga_s*_CHEMBL*/summary.json -- "
+              "baseline macros will be placeholders")
 
     # Any macro the report asks for that could not be produced gets a visible
     # placeholder, so the document COMPILES with gaps instead of dying on an
