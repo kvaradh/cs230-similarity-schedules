@@ -62,6 +62,38 @@
 \newcommand{\BoltzNoiseKcal}{0.06}% boltz_replicates/replicates.json
 \newcommand{\BoltzNoiseSnr}{19.44}% boltz_replicates/replicates.json
 \newcommand{\BoltzTopkRetained}{0.9882}% boltz_replicates/replicates.json
+\newcommand{\EndpointPrimaryDiff}{0.0133}% endpoint_primary/endpoint.json
+\newcommand{\EndpointPrimaryCiLo}{-0.0001}% endpoint_primary/endpoint.json
+\newcommand{\EndpointPrimaryCiHi}{0.0269}% endpoint_primary/endpoint.json
+\newcommand{\EndpointPrimaryP}{0.1309}% endpoint_primary/endpoint.json
+\newcommand{\EndpointPrimaryNLeads}{10}% endpoint_primary/endpoint.json
+\newcommand{\EndpointPrimaryLeadsFavouring}{6}% endpoint_primary/endpoint.json
+\newcommand{\EndpointPrimaryVinaDiff}{0.0126}% endpoint_primary/endpoint.json
+\newcommand{\EndpointPrimaryVinaCiLo}{-0.0109}% endpoint_primary/endpoint.json
+\newcommand{\EndpointPrimaryVinaCiHi}{0.0289}% endpoint_primary/endpoint.json
+\newcommand{\EndpointPrimaryVinaP}{0.1055}% endpoint_primary/endpoint.json
+\newcommand{\EndpointPrimaryVinaNLeads}{10}% endpoint_primary/endpoint.json
+\newcommand{\EndpointPrimaryVinaLeadsFavouring}{8}% endpoint_primary/endpoint.json
+\newcommand{\RobustPooledDiff}{0.0018}% endpoint_primary/endpoint.json
+\newcommand{\RobustPooledCiLo}{-0.0594}% endpoint_primary/endpoint.json
+\newcommand{\RobustPooledCiHi}{0.0556}% endpoint_primary/endpoint.json
+\newcommand{\RobustPooledP}{0.6953}% endpoint_primary/endpoint.json
+\newcommand{\RobustPooledNLeads}{10}% endpoint_primary/endpoint.json
+\newcommand{\RobustPooledLeadsFavouring}{6}% endpoint_primary/endpoint.json
+\newcommand{\TrajFinalDiff}{0.0133}% endpoint_primary/endpoint.json
+\newcommand{\TrajFinalCiLo}{-0.0001}% endpoint_primary/endpoint.json
+\newcommand{\TrajFinalCiHi}{0.0269}% endpoint_primary/endpoint.json
+\newcommand{\TrajFinalP}{0.1309}% endpoint_primary/endpoint.json
+\newcommand{\TrajFinalNLeads}{10}% endpoint_primary/endpoint.json
+\newcommand{\TrajFinalLeadsFavouring}{6}% endpoint_primary/endpoint.json
+\newcommand{\EndpointCandidateRows}{339322}% endpoint_primary/endpoint.json
+\newcommand{\CoverageDistinct}{5376}% endpoint_primary/endpoint.json
+\newcommand{\CoverageSurvivorRows}{265174}% endpoint_primary/endpoint.json
+\newcommand{\CoverageFinalPassRate}{81.4}% endpoint_primary/endpoint.json
+\newcommand{\CoverageFinalDistinct}{3748}% endpoint_primary/endpoint.json
+\newcommand{\CoverageFrozenPassRate}{26.9}% endpoint_primary/endpoint.json
+\newcommand{\CoverageFrozenDistinct}{2247}% endpoint_primary/endpoint.json
+\newcommand{\EndpointTopK}{25}% endpoint_primary/endpoint.json
 \newcommand{\GraphGaRuns}{100}% 100 runs, results/graphga_s*_CHEMBL*/summary.json
 \newcommand{\GraphGaLeads}{10}% 100 runs, results/graphga_s*_CHEMBL*/summary.json
 \newcommand{\GraphGaSeeds}{10}% 100 runs, results/graphga_s*_CHEMBL*/summary.json
@@ -94,20 +126,110 @@
 \newcommand{\GraphGaInitGatePassingMedian}{29}% 100 runs, results/graphga_s*_CHEMBL*/summary.json
 \newcommand{\GraphGaSecondsMedian}{1142}% 100 runs, results/graphga_s*_CHEMBL*/summary.json
 \newcommand{\GraphGaRunsWithNoGatePassingMolecule}{0}% 100 runs, results/graphga_s*_CHEMBL*/summary.json
-\newcommand{\CoverageDistinct}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\CoverageFinalPassRate}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\CoverageInitialPassRate}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\CoverageMiddlePassRate}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\CoverageSurvivorRows}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\EndpointPrimaryCiHi}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\EndpointPrimaryCiLo}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\EndpointPrimaryDiff}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\EndpointPrimaryLeadsFavouring}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\EndpointPrimaryNLeads}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\EndpointPrimaryP}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\EndpointTopK}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\RobustPooledDiff}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\RobustPooledP}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\TrajFinalDiff}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\TrajInitialDiff}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
-\newcommand{\TrajMiddleDiff}{\textbf{??}}% PLACEHOLDER: artifact not on disk yet
+\newcommand{\TrajInitialDiff}{0.0000}% endpoint_trajectory/endpoint.json
+\newcommand{\TrajInitialCiLo}{0.0000}% endpoint_trajectory/endpoint.json
+\newcommand{\TrajInitialCiHi}{0.0000}% endpoint_trajectory/endpoint.json
+\newcommand{\TrajInitialP}{1.0000}% endpoint_trajectory/endpoint.json
+\newcommand{\TrajInitialLeadsFavouring}{1}% endpoint_trajectory/endpoint.json
+\newcommand{\CoverageInitialPassRate}{26.3}% endpoint_trajectory/endpoint.json
+\newcommand{\CoverageInitialDistinct}{3292}% endpoint_trajectory/endpoint.json
+\newcommand{\TrajMiddleDiff}{0.0038}% endpoint_trajectory/endpoint.json
+\newcommand{\TrajMiddleCiLo}{-0.0107}% endpoint_trajectory/endpoint.json
+\newcommand{\TrajMiddleCiHi}{0.0182}% endpoint_trajectory/endpoint.json
+\newcommand{\TrajMiddleP}{0.6250}% endpoint_trajectory/endpoint.json
+\newcommand{\TrajMiddleLeadsFavouring}{6}% endpoint_trajectory/endpoint.json
+\newcommand{\CoverageMiddlePassRate}{48.4}% endpoint_trajectory/endpoint.json
+\newcommand{\CoverageMiddleDistinct}{5529}% endpoint_trajectory/endpoint.json
+\newcommand{\ContrastMovementBoltzDiff}{-0.0018}% contrast_movement/endpoint.json
+\newcommand{\ContrastMovementBoltzCiLo}{-0.0356}% contrast_movement/endpoint.json
+\newcommand{\ContrastMovementBoltzCiHi}{0.0245}% contrast_movement/endpoint.json
+\newcommand{\ContrastMovementBoltzP}{0.6953}% contrast_movement/endpoint.json
+\newcommand{\ContrastMovementBoltzLeadsFavouring}{7}% contrast_movement/endpoint.json
+\newcommand{\ContrastMovementVinaDiff}{0.0187}% contrast_movement/endpoint.json
+\newcommand{\ContrastMovementVinaCiLo}{0.0025}% contrast_movement/endpoint.json
+\newcommand{\ContrastMovementVinaCiHi}{0.0394}% contrast_movement/endpoint.json
+\newcommand{\ContrastMovementVinaP}{0.1055}% contrast_movement/endpoint.json
+\newcommand{\ContrastMovementVinaLeadsFavouring}{7}% contrast_movement/endpoint.json
+\newcommand{\ContrastDirectionBoltzDiff}{0.0087}% contrast_direction/endpoint.json
+\newcommand{\ContrastDirectionBoltzCiLo}{-0.0342}% contrast_direction/endpoint.json
+\newcommand{\ContrastDirectionBoltzCiHi}{0.0428}% contrast_direction/endpoint.json
+\newcommand{\ContrastDirectionBoltzP}{0.3750}% contrast_direction/endpoint.json
+\newcommand{\ContrastDirectionBoltzLeadsFavouring}{7}% contrast_direction/endpoint.json
+\newcommand{\ContrastDirectionVinaDiff}{0.0202}% contrast_direction/endpoint.json
+\newcommand{\ContrastDirectionVinaCiLo}{-0.0058}% contrast_direction/endpoint.json
+\newcommand{\ContrastDirectionVinaCiHi}{0.0509}% contrast_direction/endpoint.json
+\newcommand{\ContrastDirectionVinaP}{0.3223}% contrast_direction/endpoint.json
+\newcommand{\ContrastDirectionVinaLeadsFavouring}{5}% contrast_direction/endpoint.json
+\newcommand{\ContrastLevelBoltzDiff}{-0.0151}% contrast_level/endpoint.json
+\newcommand{\ContrastLevelBoltzCiLo}{-0.0445}% contrast_level/endpoint.json
+\newcommand{\ContrastLevelBoltzCiHi}{0.0098}% contrast_level/endpoint.json
+\newcommand{\ContrastLevelBoltzP}{0.8457}% contrast_level/endpoint.json
+\newcommand{\ContrastLevelBoltzLeadsFavouring}{6}% contrast_level/endpoint.json
+\newcommand{\ContrastLevelVinaDiff}{0.0061}% contrast_level/endpoint.json
+\newcommand{\ContrastLevelVinaCiLo}{-0.0220}% contrast_level/endpoint.json
+\newcommand{\ContrastLevelVinaCiHi}{0.0481}% contrast_level/endpoint.json
+\newcommand{\ContrastLevelVinaP}{0.4922}% contrast_level/endpoint.json
+\newcommand{\ContrastLevelVinaLeadsFavouring}{4}% contrast_level/endpoint.json
+\newcommand{\ArmCurriculumCosineDeadGroupFrac}{0.0035}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumCosineGatePassFrac}{0.7633}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumCosineFloorFirst}{0.4342}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumCosineFloorLast}{0.4889}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumCosineFloorDelta}{0.0547}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumCosineNRuns}{100}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumLinearDeadGroupFrac}{0.0032}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumLinearGatePassFrac}{0.7638}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumLinearFloorFirst}{0.4342}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumLinearFloorLast}{0.4889}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumLinearFloorDelta}{0.0547}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumLinearNRuns}{100}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumStepDeadGroupFrac}{0.0059}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumStepGatePassFrac}{0.7475}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumStepFloorFirst}{0.4342}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumStepFloorLast}{0.4889}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumStepFloorDelta}{0.0547}% results/arm_*/summary.json
+\newcommand{\ArmCurriculumStepNRuns}{100}% results/arm_*/summary.json
+\newcommand{\ArmFixedTightDeadGroupFrac}{0.0274}% results/arm_*/summary.json
+\newcommand{\ArmFixedTightGatePassFrac}{0.5810}% results/arm_*/summary.json
+\newcommand{\ArmFixedTightFloorFirst}{0.4889}% results/arm_*/summary.json
+\newcommand{\ArmFixedTightFloorLast}{0.4889}% results/arm_*/summary.json
+\newcommand{\ArmFixedTightFloorDelta}{0.0000}% results/arm_*/summary.json
+\newcommand{\ArmFixedTightNRuns}{100}% results/arm_*/summary.json
+\newcommand{\ArmFixedMatchedDeadGroupFrac}{0.0022}% results/arm_*/summary.json
+\newcommand{\ArmFixedMatchedGatePassFrac}{0.7563}% results/arm_*/summary.json
+\newcommand{\ArmFixedMatchedFloorFirst}{0.4600}% results/arm_*/summary.json
+\newcommand{\ArmFixedMatchedFloorLast}{0.4600}% results/arm_*/summary.json
+\newcommand{\ArmFixedMatchedFloorDelta}{0.0000}% results/arm_*/summary.json
+\newcommand{\ArmFixedMatchedNRuns}{100}% results/arm_*/summary.json
+\newcommand{\ArmLooseningCosineDeadGroupFrac}{0.0159}% results/arm_*/summary.json
+\newcommand{\ArmLooseningCosineGatePassFrac}{0.6890}% results/arm_*/summary.json
+\newcommand{\ArmLooseningCosineFloorFirst}{0.4889}% results/arm_*/summary.json
+\newcommand{\ArmLooseningCosineFloorLast}{0.4342}% results/arm_*/summary.json
+\newcommand{\ArmLooseningCosineFloorDelta}{-0.0547}% results/arm_*/summary.json
+\newcommand{\ArmLooseningCosineNRuns}{100}% results/arm_*/summary.json
+\newcommand{\ArmLooseningLinearDeadGroupFrac}{0.0126}% results/arm_*/summary.json
+\newcommand{\ArmLooseningLinearGatePassFrac}{0.7016}% results/arm_*/summary.json
+\newcommand{\ArmLooseningLinearFloorFirst}{0.4889}% results/arm_*/summary.json
+\newcommand{\ArmLooseningLinearFloorLast}{0.4342}% results/arm_*/summary.json
+\newcommand{\ArmLooseningLinearFloorDelta}{-0.0547}% results/arm_*/summary.json
+\newcommand{\ArmLooseningLinearNRuns}{100}% results/arm_*/summary.json
+\newcommand{\ArmLooseningStepDeadGroupFrac}{0.0219}% results/arm_*/summary.json
+\newcommand{\ArmLooseningStepGatePassFrac}{0.6613}% results/arm_*/summary.json
+\newcommand{\ArmLooseningStepFloorFirst}{0.4889}% results/arm_*/summary.json
+\newcommand{\ArmLooseningStepFloorLast}{0.4342}% results/arm_*/summary.json
+\newcommand{\ArmLooseningStepFloorDelta}{-0.0547}% results/arm_*/summary.json
+\newcommand{\ArmLooseningStepNRuns}{100}% results/arm_*/summary.json
+\newcommand{\DeadCurVsLooseDiff}{-0.0094}% results/arm_*/summary.json
+\newcommand{\DeadCurVsLooseP}{0.0195}% results/arm_*/summary.json
+\newcommand{\DeadCurVsLooseRatio}{3.93}% results/arm_*/summary.json
+\newcommand{\DeadCurVsLooseLeadsFavouring}{9}% results/arm_*/summary.json
+\newcommand{\DeadCurVsLooseNLeads}{10}% results/arm_*/summary.json
+\newcommand{\DeadCurVsTightDiff}{-0.0242}% results/arm_*/summary.json
+\newcommand{\DeadCurVsTightP}{0.0020}% results/arm_*/summary.json
+\newcommand{\DeadCurVsTightRatio}{8.57}% results/arm_*/summary.json
+\newcommand{\DeadCurVsTightLeadsFavouring}{10}% results/arm_*/summary.json
+\newcommand{\DeadCurVsTightNLeads}{10}% results/arm_*/summary.json
+\newcommand{\DeadCurVsMatchedDiff}{0.0010}% results/arm_*/summary.json
+\newcommand{\DeadCurVsMatchedP}{0.5703}% results/arm_*/summary.json
+\newcommand{\DeadCurVsMatchedRatio}{0.69}% results/arm_*/summary.json
+\newcommand{\DeadCurVsMatchedLeadsFavouring}{7}% results/arm_*/summary.json
+\newcommand{\DeadCurVsMatchedNLeads}{10}% results/arm_*/summary.json
