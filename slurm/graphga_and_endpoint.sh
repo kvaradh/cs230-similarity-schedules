@@ -33,7 +33,15 @@ drain() {
 
 N_RUNS=100
 N_BOLTZ_SHARDS=16
-CAND="results/arm_*/candidates_*.csv results/bestofn_final2/candidates_bestofn.csv results/graphga_*/candidates_final.csv"
+# graphga_s*_CHEMBL*, NOT graphga_*. The production run ids are
+# graphga_s<seed>_<lead>, and the looser glob also matches the vertical-slice
+# and smoke-test directories (graphga_slice_test, graphga_t_budget,
+# graphga_t_time) that were run on partial budgets and tiny time ceilings to
+# prove the stopping rules. Their molecules are real and gate-passing, so
+# nothing would flag them -- they would simply enter the ranking pool as if
+# they were budget-matched baseline runs, and the primary statistic is a
+# percentile WITHIN that pool.
+CAND="results/arm_*/candidates_*.csv results/bestofn_final2/candidates_bestofn.csv results/graphga_s*_CHEMBL*/candidates_final.csv"
 
 # --- 1. the Graph-GA runs ------------------------------------------------------
 say "waiting for the Graph-GA array"
@@ -67,6 +75,41 @@ if stalled:
     print(f"  [warn] {len(stalled)} run(s) never found a gate-passing molecule: {stalled[:5]}")
 PY
 
+# --- 1b. wait for the arms-only primary ----------------------------------------
+# Two reasons this waits rather than failing fast on a missing merged CSV.
+#
+# ORDER: the prescored snapshot below must be the FINISHED passes 1+2, not a
+# partial merge. Copying a merged file while the top-up is still appending
+# would freeze a snapshot that is missing molecules, and pass 3 would then
+# re-score them into a third file -- correct in the end, but it moves work
+# from the cheap "already scored" path to the expensive one.
+#
+# CONTENTION: pass 3 is GPU work and the `gpu` partition is oversubscribed
+# (measured 2026-11-28: 363 jobs pending from other users, our 16-shard
+# top-up holding 1 of the 8 GPUs the cap allows). Submitting Graph-GA's Boltz
+# pass while the top-up is still queued puts our own two jobs in competition
+# for the same scarce cards and delays the PRE-REGISTERED primary for the sake
+# of a supplementary baseline. The primary goes first.
+PRIMARY=results/endpoint_primary/endpoint.json
+if [ ! -s "$PRIMARY" ]; then
+  say "waiting for the arms-only primary endpoint ($PRIMARY)"
+  waited=0
+  while [ ! -s "$PRIMARY" ]; do
+    if [ "$(q cs230-topupboltz)" -eq 0 ] && [ "$(q cs230-topupvina)" -eq 0 ] \
+       && [ "$waited" -gt 1800 ]; then
+      say "STOP: the top-up jobs have left the queue but $PRIMARY was never"
+      say "written, so topup_and_endpoint.sh stopped on one of its own gates."
+      say "Read logs/topup_and_endpoint.log and fix that before this leg: the"
+      say "baseline comparison is meaningless without the primary it extends."
+      exit 2
+    fi
+    sleep 300
+    waited=$(( waited + 300 ))
+    say "  still waiting for the primary (${waited}s; topup jobs: $(q cs230-topupboltz) boltz, $(q cs230-topupvina) vina)"
+  done
+fi
+say "the arms-only primary is on disk; Graph-GA may now use the GPUs"
+
 # --- 2. freeze the prescored snapshot ------------------------------------------
 say "--- snapshotting passes 1+2 as the prescored set ---"
 for sc in boltz vina; do
@@ -77,15 +120,18 @@ for sc in boltz vina; do
 done
 
 # --- 3. the corrected total, now including Graph-GA ---------------------------
+# Counted from the target list, not parsed out of the script's stdout: that
+# mixes progress lines with its JSON, which stopped topup_and_endpoint.sh on
+# its own output format once already.
 say "--- measuring the molecule total with Graph-GA included ---"
 python scripts/score_candidates.py \
   --scorer boltz --select passes_eval_filter --boltz-unit full \
   --candidates $CAND --shard 0 --n-shards 16 --count-only \
-  --dump-molecules results/target_molecules_ga.txt \
-  > results/expected_molecules_ga.json 2>&1
-EXPECTED=$(python -c "import json;print(json.load(open('results/expected_molecules_ga.json'))['unique_total'])" 2>/dev/null)
+  --dump-molecules results/target_molecules_ga.txt 2>&1 | tail -4
+EXPECTED=$(grep -c . results/target_molecules_ga.txt 2>/dev/null || echo 0)
 if ! [ "${EXPECTED:-0}" -gt 1000 ] 2>/dev/null; then
-  say "STOP: could not measure the molecule total. Output was:"; tail -5 results/expected_molecules_ga.json; exit 2
+  say "STOP: the target molecule list is missing or implausibly short"
+  say "($EXPECTED lines)."; exit 2
 fi
 PRE_N=$(( $(wc -l < results/oracle_boltz_passes12.csv) - 1 ))
 say "target $EXPECTED molecules; $PRE_N already scored, so roughly"

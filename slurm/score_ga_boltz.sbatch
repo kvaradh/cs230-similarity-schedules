@@ -45,7 +45,7 @@ if [ ! -s "$PRE" ]; then
   echo "before this array runs, or every molecule is scored a second time."
   exit 1
 fi
-if ! ls results/graphga_*/candidates_final.csv >/dev/null 2>&1; then
+if ! ls results/graphga_s*_CHEMBL*/candidates_final.csv >/dev/null 2>&1; then
   echo "FAILED: no Graph-GA candidates. Run slurm/run_graphga.sbatch first."
   exit 1
 fi
@@ -54,7 +54,7 @@ python scripts/score_candidates.py \
   --scorer boltz --select passes_eval_filter --boltz-unit full --accelerator gpu \
   --candidates results/arm_*/candidates_*.csv \
     results/bestofn_final2/candidates_bestofn.csv \
-    results/graphga_*/candidates_final.csv \
+    results/graphga_s*_CHEMBL*/candidates_final.csv \
   --out-dir results/oracle_boltz_ga --prescored "$PRE" \
   --shard "${SLURM_ARRAY_TASK_ID}" --n-shards "${N_SHARDS}" \
   --seed 42 2>&1 | grep -vE "^WARNING: At low"
