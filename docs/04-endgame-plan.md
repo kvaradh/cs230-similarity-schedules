@@ -1615,3 +1615,77 @@ wall-clock ceiling. It was measured on the login node with *two copies of
 itself* competing for the same cores. On a dedicated 8-core allocation the
 same work is 8-26 min: chunk 0 alone (98 generations, 8,469 evaluations) takes
 2.7 min. A timing measured under self-contention is not a timing.
+
+## Deferred to after the endpoint lands (2026-11-28)
+
+Four independent reviews of the repo, read as a potential employer would. The
+high-severity findings are fixed (see the commits of 2026-11-28); these are the
+ones deliberately held, with the reason. **Nothing here affects a reported
+number** — every item is about a stranger's ability to rerun the work, or about
+internal structure.
+
+### Reproducibility, in the order a stranger hits it
+
+1. **Pin the ChEMBL release and record the raw dump's checksum.** The deepest
+   hole: `src/data/fetch.py` hits the live REST API and `configs/data.yaml`
+   names only the target, so a re-fetch today will not return 4,902 records and
+   every downstream number — curated split, frozen surrogate, derived weights,
+   calibrated floors — shifts. Add `chembl_release:` to the config and have
+   `prepare_data.py` write the dump's SHA-256 and row count into `summary.md`.
+   Cheap, and the single highest-value item on this list.
+2. **The README's `choose_cores.py` step names five probe directories that are
+   not in the repo**, and `configs/cores.yaml` `_provenance.runs` names the same
+   five. The floors are already committed, so the step is provenance only — say
+   so, and give the clean-clone path.
+3. **`--surrogate-run` defaults are pre-swap** in `run_arm.py`, `grpo_slice.py`
+   and `best_of_n.py` (`surrogate_relead84347`). The 800 runs are unaffected:
+   `run_arms.sbatch` passes `surrogate_notautomer` explicitly and all 800
+   fingerprints record it. But a stranger following the README trains
+   `surrogate_notautomer` and then dies in `dmpnn.py`. Change the defaults after
+   the array is fully drained, not before — they are inside the fingerprint.
+4. **Nothing builds the Boltz MSA cache.** `src/eval/boltz.py` hard-fails
+   without `results/boltz_msa/`, and `find_msa()` says to build it on a login
+   node without giving the command. `src/eval/assets/cdk2_1oir.yaml` is the
+   input; a six-line `scripts/build_msa.py` closes it.
+5. **The README documents roughly half the pipeline.** The evaluation chain —
+   `sample_candidates.py` → `score_candidates.py` → `compute_endpoint.py`, plus
+   `run_graphga.py`, `bestofn_candidates.py`, and the three oracle gates — is
+   absent. Better written once the chain has run end to end, which is why this
+   waits.
+6. **Accelerator defaults are `cpu` everywhere** and the README never says to
+   pass `--accelerator gpu`. At the measured 60 s/update that is a ~21-hour run
+   for one of 800, silently.
+7. **A lock file.** The RL set is pinned hard and justified; `torch`,
+   `chemprop`, `numpy`, `rdkit`, `scipy` float, and the surrogate is already
+   non-bit-reproducible to ±0.04 RMSE. A committed `pip freeze` is the cheapest
+   thing that would let someone reproduce the surrogate numbers.
+8. **`slurm/` hard-codes this cluster** four ways (scratch path, `module load
+   SITE_MODULES`, typed `--gres`, partition names). A `slurm/README.md` naming the four
+   lines to edit, plus `env.sh.example`, since `env.sh` is gitignored but
+   sourced unconditionally by six scripts under `set -uo pipefail` *without*
+   `-e`, so a failed source proceeds with whatever `python` is on `PATH`.
+
+### Structure and verification
+
+9. **Unify the molecule key.** One concept, two implementations with opposite
+   null handling (see CLAUDE.md). Measured: 0 unparseable rows in 15,879
+   sampled, so it does not fire — but it is the same stage pair where the
+   raw-vs-standardized error cost a day. One function, drop-vs-fallback as an
+   explicit argument. **Held because the endpoint is computing through both
+   functions right now.**
+10. **Test the pure functions.** There are none. `schedules.pass_fraction` *is*
+    the contribution and is unverified; `compose.weighted_geometric_mean`'s
+    zero-collapse property is the reward design's whole premise;
+    `floor_for_pass_fraction`'s clamping is what stops a fabricated floor. All
+    pure, all deterministic, all ten minutes of work.
+11. **Move the primary endpoint into `src/eval/metrics.py`.** 624 lines of
+    entry point, `main()` alone 231, so the headline statistic is neither
+    importable nor testable — and CLAUDE.md's layout already claims the module
+    exists.
+12. **Validate the shard index.** `score_candidates.py` does not check
+    `0 <= shard < n_shards`; a bad pair prints "0 molecules", exits 0 and writes
+    no CSV. The hazard is documented in the sbatch comments and enforced by
+    every caller remembering `N_SHARDS_FIXED` rather than by the code.
+13. **Recompute the dead-group table** from `bestofn_final2` and replace the
+    superseded one in `docs/01` (the range widens), and make `README.md` a
+    consumer of `emit_numbers.py` so its quantitative claims cannot drift again.
