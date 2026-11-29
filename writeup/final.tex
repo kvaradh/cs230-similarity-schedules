@@ -39,8 +39,22 @@
 \maketitle
 
 \begin{abstract}
-% TO WRITE LAST, once the arm comparison exists. Do not draft an abstract that
-% asserts a result; it is the easiest place in a paper to overclaim.
+A hard Tanimoto floor to a starting lead, raised on a schedule during GRPO
+fine-tuning of a SAFE-encoded generator, is compared against the same floor
+held fixed --- and against a floor held at the schedule's own mean, a
+loosening schedule, and an untrained best-of-$N$ control --- across ten CDK2
+leads, ten seeds and 800 runs, judged only by scorers the policy never
+optimised against. The floor moves the quantity it constrains, and a rising
+floor makes training markedly more efficient: dead groups, in which no sample
+in a group earns an advantage and the update is wasted, are
+$\DeadCurVsTightRatio\times$ rarer than under a tight fixed floor, on all ten
+leads. The molecules do not follow. The pre-registered endpoint --- per-lead
+mean rank change under Boltz-2 --- favours the curriculum by
+$\EndpointPrimaryDiff$ with a 95\% interval spanning zero
+($p=\EndpointPrimaryP$); both contrasts designed to separate movement from
+direction are null; and no arm's decorations out-rank the lead they were
+derived from. Of three held-out scorers put through the same validation gate,
+one passed.
 \end{abstract}
 
 \section{Introduction}
@@ -367,28 +381,43 @@ $\CollapseTopshareCurVsLooseLeadsFavouring$ of ten leads). Against the fixed
 arm the difference is not detectable ($p=\CollapseUniqueCurVsTightP$). A
 rising floor buys its similarity by narrowing what the policy will propose.
 
-\section{Limitations}
+\section{Discussion and limitations}
 
-\paragraph{One validated oracle.}
-See \S\ref{sec:oracles}. The two-scorer consensus the design was built around is not
-available.
+The schedule does what it was designed to do, and that turns out not to be
+enough. The floor moves as specified, the arms are provably identical before
+it moves, and a rising floor makes training markedly more efficient --- dead
+groups $\DeadCurVsTightRatio\times$ rarer than under a tight fixed floor,
+across all ten leads. None of it reaches the molecules: the pre-registered
+endpoint is null, both designed mechanism contrasts are null, and no arm's
+decorations out-rank the lead they were derived from under the only oracle
+that passed validation. The reading we are willing to defend is that the
+dead-group mechanism is real and acts on the optimisation rather than on the
+output, and that at matched mean constraint a schedule is one way to obtain
+that efficiency rather than a better one ($p=\DeadCurVsMatchedP$ against a
+fixed floor held at the schedule's own mean).
+
+\paragraph{No validated second opinion.}
+See \S\ref{sec:oracles}. Two scorers went through the same gate and both
+failed: Vina, and single-snapshot MM-GBSA ($\MmgbsaLigandFf$,
+$\MmgbsaSolvent$) at $\rho=\MmgbsaGateSpearman$ ($p=\MmgbsaGateP$,
+$n=\MmgbsaGateN$, $\MmgbsaGateFailed$ unscored), neither with a size confound
+to explain it ($\MmgbsaGatePartialSpearman$ with size controlled). They do not
+agree with each other either ($\rho=\MmgbsaVinaAgreement$ on identical
+poses), so they are independently uninformative rather than jointly biased.
+The two-scorer consensus the design was built around is unavailable and the
+agreement-conditioned endpoint is reported as compromised. MM-GBSA ran at its
+cheapest protocol --- one minimised snapshot, implicit solvent, no entropy
+term --- so this bounds that protocol, not the method.
 
 \paragraph{The validation set is inside the oracle's training corpus.}
 All 40 validation molecules have measured activity, so they are in ChEMBL, so they are in
 Boltz-2's training data. The $-0.4380$ is an optimistic ceiling for novel generated
 molecules, and nothing here bounds how far it degrades off-distribution.
-
-\paragraph{The surrogate is not reproducible to better than $0.05$ RMSE.}
-Identical configuration and seeds move test RMSE by up to $0.04$ and can flip the sign of
-the near-lead calibration statistic, so differences below $0.05$ are noise. All arms share
-one frozen surrogate, so this affects absolute scores and not the comparison.
-
-\paragraph{Uncertainty is uninformative where the reward operates.}
-$\rho(\sigma,|\text{error}|)$ is $\SurrogateStdErrorSpearman$ on the scaffold-disjoint
-test split but only $0.0670$ ($p=0.73$) on near-lead analogs --- the regime the reward
-actually works in. The flat top-quintile penalty is what the data supports
-($\UncertaintyTopQuintileMAE$ against $\UncertaintyLowerFourMAE$, a ratio of
-$\UncertaintyRatio$); a linear $\mu-\lambda\sigma$ penalty is not.
+A diagnostic consistent with that: Boltz-2 places the known lead at mean
+percentile $\LeadPrBoltzMean$ among the $\PoolSizePerLead$ novel molecules
+scored per lead, at the ceiling for $\LeadPrBoltzAtCeiling$ of ten leads,
+where Vina places it at $\LeadPrVinaMean$. Recall and the leads simply being
+better are not separable with the molecules available here.
 
 \paragraph{One target.}
 CDK2 only. Nothing here establishes that a similarity schedule transfers to another
@@ -397,5 +426,46 @@ target, and the per-lead floor calibration would have to be redone for one.
 \section*{References}
 \bibliographystyle{plainnat}
 \bibliography{references}
+
+
+\appendix
+
+\section{Per-arm results}
+Every arm, both scorers, averaged over leads. Rank change is relative to
+the starting lead, so negative means the arm's molecules rank below it.
+Dead-group and gate-pass fractions are training diagnostics and do not exist
+for best-of-$N$, which never trains.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+arm & Boltz-2 & Vina & dead groups & gate pass \\
+\midrule
+best-of-$N$          & \ArmBestOfNBoltzRankChange          & \ArmBestOfNVinaRankChange          & ---                             & --- \\
+\texttt{fixed@p0.25} & \ArmFixedTightBoltzRankChange       & \ArmFixedTightVinaRankChange       & \ArmFixedTightDeadGroupFrac       & \ArmFixedTightGatePassFrac \\
+\texttt{fixed@p0.50} & \ArmFixedMatchedBoltzRankChange     & \ArmFixedMatchedVinaRankChange     & \ArmFixedMatchedDeadGroupFrac     & \ArmFixedMatchedGatePassFrac \\
+curriculum-linear    & \ArmCurriculumLinearBoltzRankChange & \ArmCurriculumLinearVinaRankChange & \ArmCurriculumLinearDeadGroupFrac & \ArmCurriculumLinearGatePassFrac \\
+curriculum-cosine    & \ArmCurriculumCosineBoltzRankChange & \ArmCurriculumCosineVinaRankChange & \ArmCurriculumCosineDeadGroupFrac & \ArmCurriculumCosineGatePassFrac \\
+curriculum-step      & \ArmCurriculumStepBoltzRankChange   & \ArmCurriculumStepVinaRankChange   & \ArmCurriculumStepDeadGroupFrac   & \ArmCurriculumStepGatePassFrac \\
+loosening-linear     & \ArmLooseningLinearBoltzRankChange  & \ArmLooseningLinearVinaRankChange  & \ArmLooseningLinearDeadGroupFrac  & \ArmLooseningLinearGatePassFrac \\
+loosening-cosine     & \ArmLooseningCosineBoltzRankChange  & \ArmLooseningCosineVinaRankChange  & \ArmLooseningCosineDeadGroupFrac  & \ArmLooseningCosineGatePassFrac \\
+loosening-step       & \ArmLooseningStepBoltzRankChange    & \ArmLooseningStepVinaRankChange    & \ArmLooseningStepDeadGroupFrac    & \ArmLooseningStepGatePassFrac \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Surrogate calibration}
+
+\paragraph{The surrogate is not reproducible to better than $0.05$ RMSE.}
+Identical configuration and seeds move test RMSE by up to $0.04$ and can flip the sign of
+the near-lead calibration statistic, so differences below $0.05$ are noise. All arms share
+one frozen surrogate, so this affects absolute scores and not the comparison.
+\paragraph{Uncertainty is uninformative where the reward operates.}
+$\rho(\sigma,|\text{error}|)$ is $\SurrogateStdErrorSpearman$ on the scaffold-disjoint
+test split but only $0.0670$ ($p=0.73$) on near-lead analogs --- the regime the reward
+actually works in. The flat top-quintile penalty is what the data supports
+($\UncertaintyTopQuintileMAE$ against $\UncertaintyLowerFourMAE$, a ratio of
+$\UncertaintyRatio$); a linear $\mu-\lambda\sigma$ penalty is not.
 
 \end{document}

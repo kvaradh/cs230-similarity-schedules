@@ -141,6 +141,8 @@ def main() -> int:
     ap.add_argument("--boltz-gate", default=None,
                     help="results/<id> holding the Boltz validation gate")
     ap.add_argument("--vina-gate", default="vina_gate_p2.5")
+    ap.add_argument("--mmgbsa-gate", default="mmgbsa_gate_p2.5",
+                    help="results/<id> holding the MM-GBSA validation gate")
     ap.add_argument("--trajectory-endpoint", default="endpoint_trajectory",
                     help="results/<id> for the initial/middle checkpoints. "
                          "A SECOND run is needed because the primary is "
@@ -669,6 +671,26 @@ def main() -> int:
     else:
         print(f"  [absent] {args.arms_glob} -- efficiency macros will be "
               "placeholders")
+
+    # --- the MM-GBSA gate, the third scorer ---------------------------------
+    mgp = REPO / "results" / args.mmgbsa_gate / "summary.json"
+    if mgp.exists():
+        mg = json.loads(mgp.read_text())
+        msrc = f"{args.mmgbsa_gate}/summary.json"
+        N.add("mmgbsa gate spearman", mg.get("spearman_all"), msrc)
+        N.add("mmgbsa gate p", mg.get("p_all"), msrc)
+        N.add("mmgbsa gate n", mg.get("n_all"), msrc, "{:d}")
+        N.add("mmgbsa gate failed", mg.get("n_failed"), msrc, "{:d}")
+        N.add("mmgbsa gate partial spearman",
+              mg.get("partial_spearman_controlling_size"), msrc)
+        N.add("mmgbsa gate size spearman",
+              mg.get("spearman_size_vs_mmgbsa"), msrc)
+        N.add("mmgbsa vina agreement",
+              mg.get("spearman_vina_vs_mmgbsa"), msrc)
+        N.add("mmgbsa solvent", mg.get("solvent"), msrc)
+        N.add("mmgbsa ligand ff", mg.get("ligand_ff"), msrc)
+    else:
+        print(f"  [absent] {args.mmgbsa_gate}/summary.json")
 
     # Any macro the report asks for that could not be produced gets a visible
     # placeholder, so the document COMPILES with gaps instead of dying on an
