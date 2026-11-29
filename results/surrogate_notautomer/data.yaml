@@ -1,0 +1,38 @@
+seed: 0
+
+target:
+  chembl_id: CHEMBL301
+  name: CDK2
+
+endpoints:          # kept separate, never pooled
+  - IC50
+  - Ki
+primary_endpoint: IC50
+
+curation:
+  standardize: true
+  strip_salts: true
+  neutralize: true
+  canonical_tautomer: true
+  dedupe_on: inchikey
+  dedupe_agg: median
+  activity_transform: pActivity   # -log10(molar)
+
+split:
+  method: scaffold          # Bemis-Murcko. NEVER random.
+  train: 0.8
+  val: 0.1
+  test: 0.1
+
+evaluation_leads:
+  n: 10
+  source: configs/evaluation_leads.txt   # RESOLVED 2026-11-09, see docs/03
+  backups: configs/evaluation_leads_backups.txt
+  held_out_from_surrogate: true
+  # Held out INDIVIDUALLY, not by scaffold family: the lead row is excluded
+  # from surrogate training while its analogs stay in. See docs/03 item 1.
+  holdout_granularity: individual
+  # Analogs per lead held out as a separate 'near_lead' test set. The
+  # scaffold-disjoint test split measures unfamiliar chemistry; this measures
+  # the regime the policy actually operates in. See docs/03 item 1.
+  near_lead_per_lead: 3

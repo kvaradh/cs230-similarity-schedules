@@ -7,6 +7,11 @@ data/processed/*
 # before a negation inside it can match anything -- hence the !results/*/ line.
 results/*
 !results/.gitkeep
+# The lineage table. Without this, results/README.md matches `results/*` and is
+# ignored -- and it is the one file that tells a reader which generation of runs
+# may be quoted, since the superseded run directories are committed too (their
+# config copies disagree with configs/, which is the point of a config copy).
+!results/README.md
 !results/*/
 results/*/*
 !results/*/*.md
