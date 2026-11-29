@@ -32,6 +32,23 @@ offspring_size: 200
 # mol_ga's default blend of crossover-only and crossover-then-mutate offspring.
 frac_graph_ga_mutate: 0.1
 
+# Safety valve on the budget-spending loop. Generations are NOT the budget:
+# measured on CHEMBL84347 seed 0, the 98 generations the budget affords at 200
+# novel offspring each consumed only 7,022 of 20,000 distinct evaluations,
+# because the population converges and offspring repeat into the cache. The run
+# therefore continues from its own population until the budget is spent, a
+# chunk discovers nothing new, or this cap is reached -- so that GRPO's 20,000
+# reward calls are matched by 20,000 and not by 7,022.
+max_generations_cap: 2000
+
+# Stop when a continuation chunk finds fewer than this many molecules the cache
+# has not already scored. The point is to DEMONSTRATE that the remaining budget
+# cannot be spent rather than assume it: a converged population proposes the
+# same offspring indefinitely, and burning 2,000 generations to add a few
+# hundred molecules buys no optimization, only the appearance of a spent
+# budget. summary.json records the stop reason and the fraction used.
+min_new_per_chunk: 50
+
 init:
   # The starting population is the lead plus mutants of the lead, because this
   # is lead OPTIMIZATION: a population sampled from a library would start
