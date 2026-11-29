@@ -97,6 +97,26 @@ def lead_molecules() -> dict[str, str]:
     return {k: D.loc[k, "smiles"] for k in cores if k in D.index}
 
 
+def mol_key(d: pd.DataFrame) -> list[str]:
+    """Canonical STANDARDIZED SMILES: the species the oracle should score.
+
+    The reward, the surrogate and the Tanimoto gate all act on the
+    standardized molecule, so `passes_eval_filter` is a property of the
+    standardized parent. `smiles` is the policy's raw decode, and for 8.6% of
+    survivor rows it is a different species -- a counterion, a solvate or
+    another charge state. Boltz refuses a multi-component ligand, so sending
+    the raw decode returned no score at all for ~6.6% of molecules, at an
+    uneven rate across arms (8.2-9.2% of rows for the trained arms, 14.9% for
+    best-of-N). Keying on the standardized parent also collapses 10,415 raw
+    survivors to 9,370 real molecules, so it is cheaper as well as correct.
+    """
+    raw = d["smiles"]
+    if "std_smiles" not in d:
+        return [canonical(x) for x in raw]
+    return [canonical(t if isinstance(t, str) and t else x)
+            for x, t in zip(raw, d["std_smiles"])]
+
+
 def select_molecules(df: pd.DataFrame, select: str, scorer: str,
                      boltz_unit: str, top_k: int) -> list[str]:
     """Canonical SMILES to score, including every starting lead."""
@@ -113,7 +133,7 @@ def select_molecules(df: pd.DataFrame, select: str, scorer: str,
     # either way, because a row-wise filter would let it through on the
     # strength of its unflagged copies.
     if "structural_alert" in d:
-        d = d.assign(_canon=[canonical(s) for s in d.smiles])
+        d = d.assign(_canon=mol_key(d))
         d = d[d._canon.notna()]
         flagged = d.groupby("_canon").structural_alert.max().fillna(False)
         clear = d.groupby("_canon").structural_alert.min().fillna(False)
@@ -176,7 +196,7 @@ def select_molecules(df: pd.DataFrame, select: str, scorer: str,
         print(f"  boltz unit {boltz_unit}: {len(d)} rows after a random "
               f"{top_k} per ({', '.join(keys)})")
 
-    smis = {canonical(s) for s in d.smiles.dropna()}
+    smis = set(mol_key(d))
     smis.discard(None)
     leads = {canonical(s) for s in lead_molecules().values()}
     leads.discard(None)
@@ -197,9 +217,26 @@ def main() -> int:
                          "survivor; the other two reproduce the superseded "
                          "random-subset units")
     ap.add_argument("--top-k", type=int, default=25)
+    ap.add_argument("--dump-molecules", default=None, type=Path,
+                    help="with --count-only, also write the target molecule "
+                         "list, one SMILES per line, so a coverage gate can "
+                         "intersect rather than divide")
+    ap.add_argument("--prescored", nargs="*", default=[], type=Path,
+                    help="CSVs of molecules already scored elsewhere (any "
+                         "file with a `smiles` column). Their molecules are "
+                         "skipped. Used for a top-up pass after the molecule "
+                         "key changed, so earlier GPU time is not re-spent.")
     ap.add_argument("--shard", type=int, default=0)
     ap.add_argument("--n-shards", type=int, default=1)
     ap.add_argument("--out-dir", default=None)
+    ap.add_argument("--merge-dirs", nargs="*", default=[], type=Path,
+                    help="with --merge, additional shard directories to "
+                         "include. Used when scoring ran in more than one "
+                         "submission -- e.g. a top-up pass in its own "
+                         "out-dir, which it must have, because the boltz "
+                         "prediction cache is keyed by a per-shard m-index "
+                         "and reusing a directory would map cached "
+                         "predictions onto different molecules.")
     ap.add_argument("--padding", type=float, default=2.5)
     ap.add_argument("--exhaustiveness", type=int, default=32)
     ap.add_argument("--n-poses", type=int, default=20)
@@ -218,6 +255,10 @@ def main() -> int:
 
     if args.merge:
         parts = sorted(out_dir.glob("shard_*.csv"))
+        for extra in args.merge_dirs:
+            found = sorted(Path(extra).glob("shard_*.csv"))
+            print(f"  + {len(found)} shards from {extra}")
+            parts += found
         if not parts:
             print(f"no shards in {out_dir}")
             return 1
@@ -239,10 +280,19 @@ def main() -> int:
           f"of {len(todo_all)}")
 
     if args.count_only:
-        print(json.dumps({"unique_total": len(todo_all),
-                          "this_shard": len(todo),
-                          "select": args.select,
-                          "scorer": args.scorer}, indent=2))
+        # The molecule LIST, not just the count. A coverage gate that divides
+        # scored rows by a total cannot tell a molecule that was scored from
+        # one that merely sits in the same merged file -- and after the key
+        # changed, the merged file holds first-pass rows keyed on the raw
+        # decode that are not in the target set at all. Writing the target set
+        # lets the gate intersect instead of divide.
+        rec = {"unique_total": len(todo_all), "this_shard": len(todo),
+               "select": args.select, "scorer": args.scorer}
+        if args.dump_molecules:
+            Path(args.dump_molecules).write_text(
+                "\n".join(todo_all) + "\n")
+            rec["molecules_file"] = str(args.dump_molecules)
+        print(json.dumps(rec, indent=2))
         return 0
 
     dest = out_dir / f"shard_{args.shard:04d}.csv"
@@ -252,6 +302,25 @@ def main() -> int:
         done = set(prev.smiles.dropna())
         print(f"  resuming: {len(done)} already scored in {dest.name}")
     todo = [s for s in todo if s not in done]
+
+    # Molecules already scored by an EARLIER submission, in any shard. Kept
+    # separate from `done`, which also decides whether this shard's CSV is
+    # appended to or written fresh.
+    if args.prescored:
+        pre: set[str] = set()
+        for f in args.prescored:
+            if not Path(f).exists():
+                print(f"  [warn] prescored file missing: {f}")
+                continue
+            q = pd.read_csv(f)
+            k = "smiles" if "smiles" in q else q.columns[0]
+            pre |= {canonical(x) for x in q[k].dropna()}
+        pre.discard(None)
+        before = len(todo)
+        todo = [s for s in todo if s not in pre]
+        print(f"  prescored elsewhere: {len(pre)} molecules known, "
+              f"{before - len(todo)} of this shard's already covered")
+
     print(f"  {len(todo)} left to score")
     if not todo:
         return 0
