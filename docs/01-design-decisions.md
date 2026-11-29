@@ -385,6 +385,66 @@ calibrated to 25% pass, over half of each lead's samples fail the gate, so any n
 reward beats the median. The criterion in `docs/02` should be restated against
 gate-passing samples before it is used again.
 
+## Change 8: a third scorer was added and also failed its gate
+
+**Dated 2026-11-29. The epistemic position here is weaker than Change 6's and the
+difference matters.** Change 6 was recorded before any arm result had been looked at,
+which is what makes it a statement about an instrument. This one is not: MM-GBSA was
+added *after* the primary endpoint had been computed and read, specifically to try to
+repair the agreement-conditioned endpoint that Change 6 left compromised. A scorer
+introduced to rescue a result is a scorer with a motive, so what protects this entry is
+that the gate was fixed in advance --- the same 40 held-out molecules, the same
+one-sided test at alpha 0.05, the same size-confound check --- and that the outcome is
+reported whichever way it fell. It fell against us.
+
+**Why MM-GBSA and not something else.** Vina failed at affinity ranking while
+reproducing the crystal pose to 0.24 A median core RMSD. Good poses with a useless score
+is the situation rescoring exists for, and the poses were already paid for. It also
+mattered that MM-GBSA is physics: `vina_gate.py` already notes that the 40 gate
+molecules are measured compounds, hence in ChEMBL, hence in Boltz-2's training corpus,
+which makes Boltz's -0.4380 an optimistic ceiling. The leg that was supposed to be
+leakage-free was the one that failed, and a physics rescorer would have restored it.
+
+**The measurement.** Single-trajectory MM-GBSA on Vina's own top pose: dG = G_complex -
+G_receptor - G_ligand, all three evaluated at one minimised complex geometry so that
+protein- and ligand-internal terms cancel exactly. GAFF-2.11 with AM1-BCC charges,
+ff14SB protein, OBC2 implicit solvent, receptor heavy atoms restrained at 10
+kcal/mol/A^2, no entropy term.
+
+| | Spearman vs pActivity | p | n | unscored |
+|---|---|---|---|---|
+| Boltz-2 | **-0.4380** | 0.0047 | 40 | - |
+| Vina (2.5 A box) | +0.0702 | 0.667 | 40 | 0 |
+| MM-GBSA | **-0.0330** | 0.840 | 40 | 0 |
+
+Partial rho controlling for heavy-atom count is -0.0247 (p 0.880), so unlike Vina there
+is no size confound to blame --- and no signal either. rho(heavy atoms, MM-GBSA dG) is
++0.1294 (p 0.426).
+
+**The two failed scorers do not agree with each other.** rho(Vina, MM-GBSA) = -0.0467 on
+*identical poses*. That is worth stating because it rules out the tidier explanation:
+they are not both measuring one shared wrong thing such as molecular size, they are
+independently uninformative about this series.
+
+**What this does and does not license.** It bounds the protocol, not the method. This was
+the cheapest MM-GBSA there is: one minimised snapshot, implicit solvent, no entropy. An
+ensemble protocol over short MD typically does better, and alchemical FEP is a different
+accuracy tier again --- CDK2 is itself a standard FEP benchmark target. The honest claim
+is "cheap physics does not rank this series", not "physics cannot".
+
+**What changes.** Nothing about the primary, which was already Boltz-2 alone. The
+agreement-conditioned confirmatory endpoint stays compromised and is still reported as
+such; it now has two failed candidate partners rather than one. The report states the
+scoreboard as three scorers through one gate with one pass, which is a more useful fact
+about structure-based scoring on close analogs than a single failure was.
+
+**Cost, for the record.** One afternoon, one 16-core CPU job, and a smoke test that
+earned its place by catching three defects before the full run: pose recovery silently
+returning None through `Chem.MolFromPDBBlock` (Vina names every carbon `" C  "`), GBn2
+rejecting a trimethylsilyl group for a radius outside its neck table, and the runtime
+being dominated by parameterisation rather than minimisation, which decided CPU over GPU.
+See `scripts/mmgbsa_gate.py`.
+
 ## Change 7: Boltz-2 scores every survivor, not a 25-molecule subset
 
 Decided **2026-11-27**, and the date is load-bearing. At the time of this change the
