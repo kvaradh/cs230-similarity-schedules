@@ -153,7 +153,13 @@ def main() -> int:
     # --- trace ---------------------------------------------------------------
     tr = pd.DataFrame(res.generations)
     tr.insert(0, "generation", range(len(tr)))
-    tr["evals_cumulative"] = tr.num_func_eval.cumsum() + res.init_size
+    # NOT a cumsum of num_func_eval. mol_ga's num_func_eval is ALREADY
+    # cumulative within a chunk, so summing it produced 397,509 "evaluations"
+    # on a run that made 7,022 -- a number that would have gone into the report
+    # as evidence the budget was spent. It is also mol_ga's own cache count,
+    # which excludes the seeding calls, so it is renamed rather than reused as
+    # the budget figure. summary.json's unique_evaluations is authoritative.
+    tr = tr.rename(columns={"num_func_eval": "molga_cache_misses_in_chunk"})
     tr.to_csv(out / "trace.csv", index=False)
 
     # --- candidates, in the arms' schema -------------------------------------
@@ -194,7 +200,11 @@ def main() -> int:
         "budget_evaluations": gacfg.max_evaluations,
         "unique_evaluations": res.unique_evaluations,
         "seed_population_evaluations": res.seed_cost,
-        "generations_affordable": res.planned_generations,
+        "generations_run": res.planned_generations,
+        "continuation_chunks": res.chunks,
+        "reward_proposals_incl_duplicates": res.proposals,
+        "budget_fraction_used": round(
+            res.unique_evaluations / max(gacfg.max_evaluations, 1), 4),
         "reward_fn_batches": n_calls["batches"],
         "reward_fn_molecules_incl_duplicates": n_calls["molecules"],
         "generations": len(res.generations),

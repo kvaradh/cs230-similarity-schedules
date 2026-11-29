@@ -42,6 +42,8 @@ class GAConfig:
     attempts_per_slot: int = 40
     require_gate_pass: bool = True
     init_pool_cap: int = 300
+    max_generations_cap: int = 2000
+    min_new_per_chunk: int = 50
 
     @classmethod
     def from_yaml(cls, cfg: dict) -> "GAConfig":
@@ -54,6 +56,8 @@ class GAConfig:
             attempts_per_slot=int(init.get("attempts_per_slot", 40)),
             require_gate_pass=bool(init.get("require_gate_pass", True)),
             init_pool_cap=int(init.get("pool_cap", 300)),
+            max_generations_cap=int(cfg.get("max_generations_cap", 2000)),
+            min_new_per_chunk=int(cfg.get("min_new_per_chunk", 50)),
         )
 
     def generations_for(self, already_used: int) -> int:
@@ -81,6 +85,8 @@ class GARun:
     budget: int
     seed_cost: int = 0
     planned_generations: int = 0
+    chunks: int = 0
+    proposals: int = 0
     notes: list[str] = field(default_factory=list)
 
 
@@ -171,26 +177,91 @@ def run(lead_smiles: str, reward_fn, cfg: GAConfig, seed: int) -> GARun:
             f"only {n_pass} of the initial mutants clear the floor; selection "
             "starts with little signal")
 
-    gens = cfg.generations_for(seed_cost)
-    res = default_ga(
-        starting_population_smiles=pop,
-        scoring_function=counted,
-        max_generations=gens,
-        offspring_size=cfg.offspring_size,
-        population_size=cfg.population_size,
-        # frac_graph_ga_mutate belongs to the offspring generator, not to the
-        # GA loop, so it is bound here rather than passed through.
-        offspring_gen_func=partial(
-            graph_ga_blended_generation,
-            frac_graph_ga_mutate=cfg.frac_graph_ga_mutate),
-        rng=rng,
-    )
+    # SPEND THE BUDGET, rather than run a generation count derived from it.
+    #
+    # Measured on CHEMBL84347 seed 0: 98 generations at 200 offspring each --
+    # the count the budget affords if every offspring were novel -- consumed
+    # only 7,022 distinct evaluations of 20,000, because the population
+    # converges and offspring repeat into the cache. Stopping there would have
+    # handed GRPO 20,000 reward calls and the baseline 7,022, then called it an
+    # equal-budget comparison. A baseline that is weak because it was stopped
+    # early is the one thing this control must not be.
+    #
+    # Continuation rather than one long run: mol_ga has no budget callback, so
+    # each chunk restarts it from the population the last chunk reached,
+    # sharing one cache so nothing is rescored. The loop ends when the budget
+    # is spent, when a chunk discovers no new molecule at all (genuine
+    # convergence, reported), or at the generation cap.
+    population = list(pop)
+    gen_info: list[dict] = []
+    total_gens = 0
+    chunk = 0
+    while True:
+        used_before = len(seen)
+        if used_before >= cfg.max_evaluations:
+            break
+        gens = min(cfg.generations_for(used_before),
+                   cfg.max_generations_cap - total_gens)
+        if gens <= 0:
+            break
+        res = default_ga(
+            starting_population_smiles=population,
+            scoring_function=counted,
+            max_generations=gens,
+            offspring_size=cfg.offspring_size,
+            population_size=cfg.population_size,
+            # frac_graph_ga_mutate belongs to the offspring generator, not to
+            # the GA loop, so it is bound here rather than passed through.
+            offspring_gen_func=partial(
+                graph_ga_blended_generation,
+                frac_graph_ga_mutate=cfg.frac_graph_ga_mutate),
+            rng=rng,
+        )
+        population = [smi for _, smi in res.population]
+        for g in res.gen_info:
+            gen_info.append({**g, "chunk": chunk,
+                             "unique_evals_at_chunk_end": None})
+        if gen_info:
+            gen_info[-1]["unique_evals_at_chunk_end"] = len(seen)
+        total_gens += len(res.gen_info)
+        chunk += 1
+        gained = len(seen) - used_before
+        if gained < cfg.min_new_per_chunk:
+            stop = (f"converged: a chunk of {len(res.gen_info)} generations "
+                    f"found only {gained} molecules the cache had not already "
+                    f"scored, at {len(seen)} of {cfg.max_evaluations} "
+                    "evaluations. The remaining budget cannot be spent by "
+                    "this population, and is demonstrated so rather than "
+                    "assumed.")
+            notes.append(stop)
+            break
+        if total_gens >= cfg.max_generations_cap:
+            notes.append(
+                f"stopped at the {cfg.max_generations_cap}-generation cap with "
+                f"{len(seen)} of {cfg.max_evaluations} evaluations used")
+            break
+
     used = len(seen)
+    # The dual accounting, both reported, because the two conventions in this
+    # literature disagree and the comparison should survive either.
+    #
+    #   PROPOSALS  -- every molecule handed to the reward, duplicates
+    #     included. GRPO's budget is 20,000 of these (1,250 updates x group
+    #     size 16), since it pays for each sampled completion whether or not it
+    #     has generated that molecule before.
+    #   UNIQUE     -- distinct molecules scored. Under mode collapse GRPO's
+    #     unique count is far below its 20,000 proposals, so matching on unique
+    #     is the more generous convention for the baseline.
+    #
+    # The loop above targets UNIQUE, so Graph-GA is offered at least as many
+    # evaluations as GRPO under either reading.
+    proposals = len(pop) + cfg.init_pool_cap + total_gens * cfg.offspring_size
     if used > cfg.max_evaluations:
         # Should not happen given generations_for(), but an assertion that only
         # ever fires on a library change is worth its two lines.
         notes.append(f"BUDGET EXCEEDED: {used} > {cfg.max_evaluations}")
     return GARun(population=list(res.population), unique_evaluations=used,
-                 generations=list(res.gen_info), init_size=len(pop),
+                 generations=gen_info, init_size=len(pop),
                  init_gate_pass=n_pass, budget=cfg.max_evaluations,
-                 seed_cost=seed_cost, planned_generations=gens, notes=notes)
+                 seed_cost=seed_cost, planned_generations=total_gens,
+                 chunks=chunk, proposals=proposals, notes=notes)

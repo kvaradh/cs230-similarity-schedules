@@ -4,7 +4,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=16G
-#SBATCH --time=04:00:00
+#SBATCH --time=08:00:00
 #SBATCH --array=0-99
 #SBATCH --output=/scratch/user/%u/cs230-similarity-schedules/logs/graphga_%A_%a.out
 #SBATCH --error=/scratch/user/%u/cs230-similarity-schedules/logs/graphga_%A_%a.out
@@ -13,10 +13,17 @@
 # seed and lead coverage exactly so the comparison is paired per lead the same
 # way every other comparison in this study is.
 #
+# 8h walltime, not 4h: the run continues from its own population until the
+# evaluation budget is spent or a chunk stops finding new molecules, so the
+# generation count is not known in advance. 374 s per 98 generations against a
+# 2,000-generation cap is ~2.1 h worst case; 8 h leaves room for a slow node
+# without risking the array on an estimate.
+#
 # CPU, NOT GPU, and this is a measurement rather than a preference. In GRPO
 # generation is 99.9% of wall time and the reward 0.1%; here there is no
 # generator at all, so the reward IS the work -- a 5-member D-MPNN ensemble
-# plus RDKit over 20,000 molecules. Measured on one lead, that is minutes, and
+# plus RDKit over 20,000 molecules. Measured on one lead, 98 generations took
+# 374 s, and
 # the `cpu` partition had 16,802 idle cores. Taking a GPU would compete with
 # the oracle scoring for the one resource that is capped (gres/gpu=8 per user).
 set -uo pipefail
