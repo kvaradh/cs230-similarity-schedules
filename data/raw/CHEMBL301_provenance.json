@@ -1,0 +1,20 @@
+{
+  "target": "CHEMBL301",
+  "raw_csv": "CHEMBL301_activities_raw.csv",
+  "raw_sha256": "aaef904252a48e74b64df157d7c7dddbad5273655e7f7e32e836715c2284c539",
+  "n_raw_records": 4902,
+  "fetched_utc": "2026-11-09",
+  "backfilled_utc": "2026-11-29T22:15:55+00:00",
+  "chembl": {
+    "chembl_db_version": "ChEMBL_37",
+    "chembl_release_date": "2026-05-01",
+    "provenance": "inferred: ChEMBL_37 was released 2026-05-01 and is still current on 2026-11-29, so it was current on the fetch date 2026-11-09. Not read from the dump, which records no release."
+  },
+  "current_release_at_backfill": {
+    "chembl_db_version": "ChEMBL_37",
+    "chembl_release_date": "2026-05-01",
+    "activities": 24527044,
+    "compound_records": 3824604,
+    "targets": 18552
+  }
+}

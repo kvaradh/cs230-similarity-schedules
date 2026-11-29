@@ -6,6 +6,8 @@ and auditable.
 """
 from __future__ import annotations
 
+import datetime as dt
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -132,6 +134,31 @@ def fetch_target_metadata(target_chembl_id: str) -> dict:
     return _get_json(f"{CHEMBL_BASE}/target/{target_chembl_id}.json")
 
 
+def fetch_release() -> dict:
+    """The ChEMBL release this pull came from.
+
+    The fetch hits a live API, so "ChEMBL" is not a dataset -- it is whatever
+    ChEMBL happened to contain on the day. Without this, a re-fetch moves every
+    number downstream (curation counts, the surrogate, the floors, the reward
+    weights) with nothing in the repo recording that the inputs changed.
+    """
+    try:
+        st = _get_json(f"{CHEMBL_BASE}/status.json")
+    except Exception as e:                                  # noqa: BLE001
+        return {"error": f"{type(e).__name__}: {e}"}
+    return {k: st.get(k) for k in
+            ("chembl_db_version", "chembl_release_date", "activities",
+             "compound_records", "targets")}
+
+
+def sha256_of(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def run(cfg: dict, raw_dir: Path, force: bool = False) -> Path:
     """Fetch the raw dump, or reuse the existing one unless force=True.
 
@@ -143,8 +170,32 @@ def run(cfg: dict, raw_dir: Path, force: bool = False) -> Path:
     endpoints = cfg["endpoints"]
     out = raw_dir / f"{target_id}_activities_raw.csv"
 
+    prov_path = raw_dir / f"{target_id}_provenance.json"
+
     if out.exists() and not force:
         print(f"Reusing existing raw dump {out} (use --refetch to re-pull)")
+        # An immutable input is only immutable if someone checks. A dump whose
+        # bytes have moved since it was recorded is the failure this guard
+        # exists for, and it is silent otherwise.
+        if prov_path.exists():
+            prov = json.loads(prov_path.read_text())
+            want = prov.get("raw_sha256")
+            got = sha256_of(out)
+            if want and want != got:
+                raise RuntimeError(
+                    f"{out} does not match the checksum recorded in "
+                    f"{prov_path.name}:\n  recorded {want}\n  on disk  {got}\n"
+                    "data/raw/ is immutable by convention. Either restore the "
+                    "original dump or re-pull with --refetch, which will "
+                    "record a new release and checksum."
+                )
+            print(f"  checksum matches provenance ({got[:12]}...), "
+                  f"ChEMBL {prov.get('chembl', {}).get('chembl_db_version')}")
+        else:
+            print(f"  NOTE: no {prov_path.name}; this dump predates provenance "
+                  "recording, so the ChEMBL release behind it is unknown. "
+                  "Write one with: python -c \"from src.data.fetch import "
+                  "backfill_provenance as b; b()\"")
         return out
 
     meta = fetch_target_metadata(target_id)
@@ -155,5 +206,73 @@ def run(cfg: dict, raw_dir: Path, force: bool = False) -> Path:
 
     df.to_csv(out, index=False)
     (raw_dir / f"{target_id}_target_meta.json").write_text(json.dumps(meta, indent=2))
+
+    release = fetch_release()
+    prov_path.write_text(json.dumps({
+        "target": target_id,
+        "endpoints": endpoints,
+        "api_base": CHEMBL_BASE,
+        "fetched_utc": dt.datetime.now(dt.timezone.utc).isoformat(
+            timespec="seconds"),
+        "n_raw_records": int(len(df)),
+        "raw_csv": out.name,
+        "raw_sha256": sha256_of(out),
+        "chembl": release,
+    }, indent=2) + "\n")
     print(f"Wrote {out}")
+    print(f"Wrote {prov_path.name}: ChEMBL "
+          f"{release.get('chembl_db_version')}, "
+          f"sha256 {sha256_of(out)[:12]}...")
     return out
+
+
+def backfill_provenance(raw_dir: Path | None = None,
+                        target_id: str = "CHEMBL301",
+                        fetched: str = "2026-11-09") -> Path:
+    """Record a checksum, and infer the release, for a pre-provenance dump.
+
+    The release is not stored anywhere, but it is recoverable by interval. The
+    API reports the CURRENT release and its date. If that release was published
+    on or before the fetch date and is still current now, then it was current
+    throughout the window containing the fetch -- so it is the release the dump
+    came from. The inference fails only if a later release appeared and was
+    withdrawn, which ChEMBL does not do.
+
+    When the dates do not support the inference, the field is left null and the
+    reasoning is recorded, rather than writing today's release beside older
+    bytes and implying they match.
+    """
+    raw_dir = raw_dir or (Path(__file__).resolve().parents[2] / "data/raw")
+    out = raw_dir / f"{target_id}_activities_raw.csv"
+    if not out.exists():
+        raise FileNotFoundError(out)
+    prov_path = raw_dir / f"{target_id}_provenance.json"
+    digest = sha256_of(out)
+    cur = fetch_release()
+    rel_date = cur.get("chembl_release_date")
+    today = dt.date.today().isoformat()
+    inferred, how = None, None
+    if rel_date and rel_date <= fetched <= today:
+        inferred = cur.get("chembl_db_version")
+        how = (f"inferred: {inferred} was released {rel_date} and is still "
+               f"current on {today}, so it was current on the fetch date "
+               f"{fetched}. Not read from the dump, which records no release.")
+    else:
+        how = (f"not inferable: current release {cur.get('chembl_db_version')} "
+               f"is dated {rel_date}, which does not bracket the fetch date "
+               f"{fetched}. A later release may have intervened.")
+    prov_path.write_text(json.dumps({
+        "target": target_id,
+        "raw_csv": out.name,
+        "raw_sha256": digest,
+        "n_raw_records": sum(1 for _ in open(out)) - 1,
+        "fetched_utc": fetched,
+        "backfilled_utc": dt.datetime.now(dt.timezone.utc).isoformat(
+            timespec="seconds"),
+        "chembl": {"chembl_db_version": inferred,
+                   "chembl_release_date": rel_date if inferred else None,
+                   "provenance": how},
+        "current_release_at_backfill": cur,
+    }, indent=2) + "\n")
+    print(f"wrote {prov_path} (sha256 {digest[:12]}...)")
+    return prov_path

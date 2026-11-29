@@ -1,4 +1,7 @@
 data/raw/*
+# ...except the provenance record. It is a few hundred bytes and it is the
+# only thing in the repo that pins which ChEMBL release the dataset came from.
+!data/raw/*_provenance.json
 data/processed/*
 !data/**/.gitkeep
 # results/: commit the summary tables and the config copy that produced them
