@@ -13,7 +13,16 @@ curation:
   standardize: true
   strip_salts: true
   neutralize: true
-  canonical_tautomer: true
+  # NO canonical_tautomer key, on purpose. The chemistry audit removed tautomer
+  # canonicalization from curation (src/data/curate.py: "NOT tautomer
+  # canonicalization"), because RDKit's scorer prefers an aromatic form that
+  # moved real CDK2 inhibitors to a different parent. A `canonical_tautomer`
+  # key survived the removal as a DEAD flag that no code reads, and because
+  # every run copies this file into its results directory as the record of what
+  # produced it, five run configs now assert `canonical_tautomer: true` -- the
+  # opposite of what ran, in a chain literally named `data_notautomer`. The key
+  # is deleted rather than set to false, since `false` would imply a switch
+  # that exists.
   dedupe_on: inchikey
   dedupe_agg: median
   activity_transform: pActivity   # -log10(molar)
