@@ -35,7 +35,7 @@ multiplicatively: at a per-scorer improvement rate q the joint rate is q^2, so q
 gives 6.25% and the empirically observed q ~ 0.13 gives 1.7%. Estimating a 2-6%
 proportion from 25 candidates per lead, across 10 leads, leaves most per-lead values at
 or near zero -- and a paired signed-rank test over mostly-tied pairs has very little
-power. `results/bestofn_notautomer` shows this concretely rather than theoretically: the
+power. `results/bestofn_final2` shows this concretely rather than theoretically: the
 count of top-25 candidates beating their own lead across the first five leads is
 1, 25, 0, 0, 0.
 

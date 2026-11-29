@@ -104,7 +104,7 @@ synthetic_accessibility:
 # sqrt(s_k)/sd_k. At the old (3, 1, 1) synthetic accessibility carried 5.3% of
 # the gradient and was close to inert; at equal weights QED would take 70%.
 #
-# Re-derived 2026-11-27 against results/weights_notautomer, after the surrogate
+# Re-derived 2026-11-27 against results/weights_final2, after the surrogate
 # was retrained on re-curated data (tautomer canonicalization removed). Adopted
 # **(3.25, 1.0, 2.0)**, achieving 61.5 / 24.5 / 14.0 against the 60/25/15
 # target. Measured robust log-spreads: activity 0.2369, qed 0.4865, sa 0.1837.
