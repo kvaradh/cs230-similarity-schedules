@@ -1,5 +1,13 @@
 # Endgame plan
 
+> **THE OPERATIVE PLAN, and the project's run log.** Written 2026-11-17 and appended
+> since, newest material last. The planning sections near the top have expired -- several
+> items they cut were later reinstated, and the arm count they assume (90) became 800.
+> The value is below them: what each measurement actually showed, including the ones that
+> refuted the reason they were run. Figures attributed to `bestofn_final` or other
+> generation-2 runs are superseded; `results/README.md` says which generation may be
+> quoted.
+
 Written 2026-11-17. **17 days to the final report (Dec 4), 22 to the poster (Dec 9).**
 
 This supersedes the scope in `docs/02` "After the milestone" for anything that competes
@@ -44,13 +52,19 @@ Everything else is optional. In order, each step gating the next:
 
 Keep these on the Future Work list in the report rather than attempting them:
 
-| Item | Why cut |
-|---|---|
-| Graph-GA baseline | New implementation and integration; answers a question adjacent to the claim, not the claim |
-| Five-shape schedule ablation | Each shape multiplies run and analysis time; three arms already answer the question |
-| 20-30 leads | Each added lead needs a core probe and commit; the probe leaks memory and wants one process per lead |
-| 10+ seeds | Start at 3. Scale up only if a run turns out to be cheap |
-| Oracle scoring beyond top-k | Only if the oracle lands early |
+**Three of these were later REINSTATED** -- Graph-GA, 10 seeds and full oracle
+coverage all shipped, because the cluster access removed the compute constraint this table
+was written under. The table is the record of what was triaged on 2026-11-17, not a
+description of the final experiment; the arm count below (90) is likewise superseded by
+the 800-run array.
+
+| Item | Why cut | Outcome |
+|---|---|---|
+| Graph-GA baseline | New implementation and integration; answers a question adjacent to the claim, not the claim | **REINSTATED 2026-11-28** -- 100 runs, median 19,678 of 20,000 distinct evaluations |
+| Five-shape schedule ablation | Each shape multiplies run and analysis time; three arms already answer the question | Cut; three shapes (linear/cosine/step) shipped |
+| 20-30 leads | Each added lead needs a core probe and commit; the probe leaks memory and wants one process per lead | Cut; stayed at 10 |
+| 10+ seeds | Start at 3. Scale up only if a run turns out to be cheap | **REINSTATED** -- 10 seeds, 800 runs |
+| Oracle scoring beyond top-k | Only if the oracle lands early | **REINSTATED** -- every eval-filter survivor (`docs/01` change 7) |
 
 **Kept, because it costs a config and not code:** the loosening arm. Without it, a
 curriculum arm beating a fixed arm shows that moving the floor helps, not that
@@ -117,7 +131,11 @@ Nothing here is hard; all of it blocks something later.
       backup sat in `train`. All nine retained leads' cores are byte-identical.
 - [x] Fix `best_of_n.py` sampling: **done 2026-11-25**, new `--gen-batch` (default
       `--n // 4`). The re-run is still outstanding.
-- [ ] Decide the endpoint question above. **STILL OPEN -- the one blocker on `src/eval/`.**
+- [x] Decide the endpoint question above. **RESOLVED.** Decided 2026-11-25 (the
+  endpoint stands as written, line ~80), then *revised* 2026-11-27 before any arm ran:
+  the primary is per-lead mean rank change and the agreement-conditioned fraction is
+  confirmatory. See `docs/01` change 1. This checkbox contradicted line ~80 for three
+  days.
 - [x] Derive reward weights. **Done 2026-11-25:** `(2.75, 1, 1.75)` -- **later
   superseded by `(3.25, 1, 2.0)`** when the surrogate was retrained (2026-11-27);
   `configs/reward.yaml` is authoritative. The premise in

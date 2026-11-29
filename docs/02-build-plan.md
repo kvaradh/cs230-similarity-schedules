@@ -1,5 +1,10 @@
 # Build plan
 
+> **HISTORICAL.** This is the milestone plan, submitted 2026-11-10. Its "After the
+> milestone" section is superseded by [`docs/04-endgame-plan.md`](04-endgame-plan.md)
+> wherever the two compete for time. Phase descriptions here record what was *planned*;
+> for what each phase actually measured, read `docs/04`.
+
 Ordered by dependency, with the phases that can tell us to stop placed first. Nothing
 here requires the GRPO loop: GRPO is remaining work, not milestone work.
 
@@ -28,8 +33,12 @@ Minimum that must exist:
 Repo set up as the portfolio artifact from the first commit: YAML configs rather than
 hardcoded constants, fixed seeds, README stating the evaluation design.
 
-Pull CDK2 bioactivity from ChEMBL (`CHEMBL301`) and BindingDB. Standardize with RDKit
-(salt stripping, charge neutralization, tautomer canonicalization). Deduplicate by
+Pull CDK2 bioactivity from ChEMBL (`CHEMBL301`). (BindingDB was planned here and
+**dropped** -- see README's Data section.) Standardize with RDKit
+(salt stripping, charge neutralization -- **NOT tautomer canonicalization**, which
+the chemistry audit removed: RDKit's scorer prefers an aromatic form that relocated real
+CDK2 inhibitors to a different parent. See `src/data/curate.py` and
+`results/data_notautomer/summary.md`). Deduplicate by
 InChIKey with median aggregation. Keep IC50 and Ki as separate endpoints. Convert to
 negative-log molar. Split Bemis-Murcko scaffold-disjoint into train/val/test. Hold the
 ten evaluation leads out entirely.
@@ -108,7 +117,8 @@ guessing.
 
 ## Phase 5 — Docking setup (2 h, optional)
 
-smina, prepared CDK2 receptor, defined box, redocking control reporting RMSD to the
+**AutoDock Vina** (smina, planned here, is not installable without a source build),
+prepared CDK2 receptor, defined box, redocking control reporting RMSD to the
 crystal pose. Worth doing only if phases 1-4 are clean.
 
 Separately and early: verify Boltz-2 runs on the actual CDK2 complex. The 24 GB

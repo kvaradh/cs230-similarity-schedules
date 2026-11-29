@@ -477,6 +477,15 @@ For group size `G` and gate pass probability `p`, a group is dead with probabili
 | 0.10 | 65.6% | 43.0% | 18.5% |
 | 0.05 | 81.5% | 66.3% | 44.0% |
 
+> **These rates are SUPERSEDED and are not recomputed here.** They derive from the
+> single-seed best-of-N pass rates, which `docs/04` showed were a sampling artifact: the
+> committed multi-seed baseline (`bestofn_final2`, N=2000/lead) gives pass rates of
+> 0.1315-0.3600, mean 0.2690, against the 0.16-0.71 scatter these assumed. The mean
+> dead-group rate survives roughly; **the range widens**, because the worst lead's pass
+> rate is lower than assumed here. The figures below are left as the record of what the
+> argument was built on, and the number quoted in the report is regenerated from
+> `bestofn_final2` by `scripts/emit_numbers.py` rather than typed from here.
+
 At the measured best-of-N pass rates, at a group size of 8 (this project's planned
 setting and the TRL default; DeepSeekMath itself uses 64), dead-group rates
 run from 0.0% (CHEMBL3648123, p=0.92) to **36.0%** (CHEMBL5950534, p=0.12), averaging

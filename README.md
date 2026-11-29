@@ -215,7 +215,9 @@ validated._ What has been measured:
   so `scripts/screen_prompts.py` screens them on the frozen policy first.
 - **Why the schedule should matter, as a number.** At the measured gate pass rates a
   group is dead -- every reward zero, every within-group advantage zero, no gradient --
-  for **10.9% of updates at G=8** on average, and 16.8% for the hardest lead. Group size
+  for **10.9% of updates at G=8** on average, and 16.8% for the hardest lead
+  (measured on `bestofn_final`, a generation-2 run — pending recompute against
+  `bestofn_final2`, which will widen the spread; see `results/README.md`). Group size
   is the cheapest lever on it: 32.5% at G=4, 1.3% at G=16. A fixed tight floor pays that
   tax for the whole run; a schedule that starts loose does not.
 
@@ -283,6 +285,8 @@ config fields and are fixed.
 
 ## Design documentation
 
+Read in this order. `00` and `01` are the reasoning; `04` is the live record.
+
 - [`docs/00-project-overview.md`](docs/00-project-overview.md) — why each component is
   what it is
 - [`docs/01-design-decisions.md`](docs/01-design-decisions.md) — what changed from the
@@ -290,6 +294,10 @@ config fields and are fixed.
 - [`docs/02-build-plan.md`](docs/02-build-plan.md) — phase plan
 - [`docs/03-open-questions.md`](docs/03-open-questions.md) — decisions still open, and
   verification items
+- [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) — the conventions this repo holds
+  itself to: every parameter in a config, every result beside the config that produced it
+- [`results/README.md`](results/README.md) — **which generation of runs may be quoted.**
+  Superseded runs are committed too, and their config copies disagree with `configs/`
 - [`docs/04-endgame-plan.md`](docs/04-endgame-plan.md) — **the operative plan**, and the
   engineering record of what each measurement actually showed. Supersedes `docs/02`'s
   post-milestone section wherever the two compete for time. The longest document here;
@@ -310,7 +318,18 @@ so reported error measures generalization to unfamiliar chemistry.
 [SAFE](https://github.com/datamol-io/safe) ·
 [RDKit](https://www.rdkit.org/) ·
 [TRL](https://github.com/huggingface/trl) ·
-[Boltz](https://github.com/jwohlwend/boltz)
+[Boltz](https://github.com/jwohlwend/boltz) ·
+[AutoDock Vina](https://github.com/ccsb-scripps/AutoDock-Vina) ·
+[Meeko](https://github.com/forlilab/Meeko) ·
+[mol_ga](https://github.com/AustinT/mol_ga) (Graph-GA, Jensen 2019)
+
+The receptor is [PDB 1OIR](https://www.rcsb.org/structure/1OIR) from the RCSB PDB,
+fetched at runtime rather than vendored.
+
+## License
+
+Code in this repository is MIT licensed — see [LICENSE](LICENSE). Data derived from
+ChEMBL under `data/` remains CC BY-SA 3.0, as ChEMBL requires.
 
 ## Author
 
