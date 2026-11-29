@@ -32,8 +32,19 @@ from pathlib import Path
 
 import pandas as pd
 import yaml
+from scipy import stats
 
 REPO = Path(__file__).resolve().parents[1]
+
+
+# tex_name strips every non-letter, so "fixed@p0.25" and "fixed@p0.5" both
+# collapse to "FixedP" and collide. The words are run_arms.sbatch's own: it
+# calls p0.25 the "tight baseline" and p0.50 the "MEAN-MATCHED control".
+_ARM_TEX = {"fixed@p0.25": "fixed tight", "fixed@p0.5": "fixed matched"}
+
+
+def arm_tex(label: str) -> str:
+    return _ARM_TEX.get(label, label)
 
 
 def tex_name(s: str) -> str:
@@ -128,6 +139,23 @@ def main() -> int:
     ap.add_argument("--boltz-gate", default=None,
                     help="results/<id> holding the Boltz validation gate")
     ap.add_argument("--vina-gate", default="vina_gate_p2.5")
+    ap.add_argument("--trajectory-endpoint", default="endpoint_trajectory",
+                    help="results/<id> for the initial/middle checkpoints. "
+                         "A SECOND run is needed because the primary is "
+                         "computed with --checkpoint final, which filters the "
+                         "frame before the trajectory loop runs, so initial "
+                         "and middle come back empty there. Only those two "
+                         "checkpoints are read here; the final checkpoint and "
+                         "every primary statistic stay sourced from "
+                         "--endpoint, which is the pre-registered run.")
+    ap.add_argument("--contrasts", nargs="*",
+                    default=["contrast_movement", "contrast_direction",
+                             "contrast_level"],
+                    help="run dirs for the three mechanism contrasts from "
+                         "run_arms.sbatch's design block")
+    ap.add_argument("--arms-glob", default="results/arm_*/summary.json",
+                    help="per-run summaries, for the training-efficiency "
+                         "macros")
     ap.add_argument("--endpoint", default="endpoint_primary",
                     help="results/<id> holding compute_endpoint.py's "
                          "endpoint.json; absent until the arms are scored, "
@@ -415,6 +443,121 @@ def main() -> int:
     else:
         print("  [absent] results/graphga_s*_CHEMBL*/summary.json -- "
               "baseline macros will be placeholders")
+
+    # --- the initial/middle trajectory, from its own run --------------------
+    tep = REPO / "results" / args.trajectory_endpoint / "endpoint.json"
+    if tep.exists():
+        tj = json.loads(tep.read_text())
+        tsrc = f"{args.trajectory_endpoint}/endpoint.json"
+
+        def paired_t(block, prefix):
+            if not isinstance(block, dict) or "error" in block:
+                return
+            N.add(f"{prefix} diff", block.get("mean_difference"), tsrc)
+            ci = block.get("ci95") or [None, None]
+            N.add(f"{prefix} ci lo", ci[0], tsrc)
+            N.add(f"{prefix} ci hi", ci[1], tsrc)
+            N.add(f"{prefix} p", block.get("wilcoxon_p"), tsrc)
+            N.add(f"{prefix} leads favouring",
+                  block.get("leads_favouring_a"), tsrc)
+
+        # ONLY initial and middle. The final checkpoint is already emitted
+        # from the pre-registered run above, and Numbers.write refuses a
+        # duplicate macro name, so adding it here would stop the build --
+        # which is the behaviour we want rather than two sources silently
+        # disagreeing about the headline.
+        for ck in ("initial", "middle"):
+            paired_t(((tj.get("trajectory") or {}).get(ck) or {}).get("boltz"),
+                     f"traj {ck}")
+            c = (tj.get("coverage_by_checkpoint") or {}).get(ck) or {}
+            N.add(f"coverage {ck} pass rate",
+                  c.get("pass_rate") * 100.0
+                  if c.get("pass_rate") is not None else None, tsrc, "{:.1f}")
+            N.add(f"coverage {ck} distinct", c.get("distinct_survivors"),
+                  tsrc, "{:d}")
+    else:
+        print(f"  [absent] {args.trajectory_endpoint}/endpoint.json -- the "
+              "initial/middle trajectory macros will be placeholders")
+
+    # --- the three mechanism contrasts --------------------------------------
+    for rid in args.contrasts:
+        cp = REPO / "results" / rid / "endpoint.json"
+        if not cp.exists():
+            print(f"  [absent] {rid}/endpoint.json")
+            continue
+        cj = json.loads(cp.read_text())
+        csrc = f"{rid}/endpoint.json"
+        label = rid.replace("contrast_", "")
+        for sc in ("boltz", "vina"):
+            b = cj.get(f"primary_{sc}")
+            if not isinstance(b, dict) or "error" in b:
+                continue
+            pre = f"contrast {label} {sc}"
+            N.add(f"{pre} diff", b.get("mean_difference"), csrc)
+            ci = b.get("ci95") or [None, None]
+            N.add(f"{pre} ci lo", ci[0], csrc)
+            N.add(f"{pre} ci hi", ci[1], csrc)
+            N.add(f"{pre} p", b.get("wilcoxon_p"), csrc)
+            N.add(f"{pre} leads favouring", b.get("leads_favouring_a"), csrc)
+
+    # --- training efficiency, from the 800 per-run summaries ----------------
+    # These are the only comparisons in the project that reach significance,
+    # and they are NOT pre-registered endpoints -- they are training
+    # diagnostics. They are emitted so the report cites them from the
+    # artifacts rather than by hand, exactly like every other number; the
+    # report is responsible for labelling them descriptive.
+    arms = sorted(REPO.glob(args.arms_glob.replace("results/", "results/")))
+    if arms:
+        import collections
+        import statistics as sst
+        per = collections.defaultdict(lambda: collections.defaultdict(dict))
+        agg = collections.defaultdict(lambda: collections.defaultdict(list))
+        for f in arms:
+            j = json.loads(f.read_text())
+            a, lead = j["arm_label"], j["lead"]
+            for k in ("dead_group_frac", "gate_pass_frac_mean",
+                      "floor_first", "floor_last"):
+                agg[a][k].append(j[k])
+                per[a].setdefault(lead, {}).setdefault(k, []).append(j[k])
+        asrc = args.arms_glob
+        for a, d in sorted(agg.items()):
+            tag = f"arm {arm_tex(a)}"
+            N.add(f"{tag} dead group frac", sst.mean(d["dead_group_frac"]),
+                  asrc)
+            N.add(f"{tag} gate pass frac", sst.mean(d["gate_pass_frac_mean"]),
+                  asrc)
+            N.add(f"{tag} floor first", sst.mean(d["floor_first"]), asrc)
+            N.add(f"{tag} floor last", sst.mean(d["floor_last"]), asrc)
+            N.add(f"{tag} floor delta",
+                  sst.mean(d["floor_last"]) - sst.mean(d["floor_first"]), asrc)
+            N.add(f"{tag} n runs", len(d["dead_group_frac"]), asrc, "{:d}")
+
+        def eff_pair(A, B, col, prefix):
+            """Paired across leads, the same unit the endpoint uses."""
+            leads = sorted(set(per[A]) & set(per[B]))
+            if len(leads) < 3:
+                return
+            a = [sst.mean(per[A][l][col]) for l in leads]
+            b = [sst.mean(per[B][l][col]) for l in leads]
+            w = stats.wilcoxon(a, b)
+            N.add(f"{prefix} diff", sst.mean(a) - sst.mean(b), asrc)
+            N.add(f"{prefix} p", float(w.pvalue), asrc)
+            N.add(f"{prefix} ratio",
+                  (sst.mean(b) / sst.mean(a)) if sst.mean(a) else None, asrc,
+                  "{:.2f}")
+            N.add(f"{prefix} leads favouring",
+                  sum(1 for x, y in zip(a, b) if x < y), asrc, "{:d}")
+            N.add(f"{prefix} n leads", len(leads), asrc, "{:d}")
+
+        for A, B, nm in (("curriculum-linear", "loosening-linear", "cur vs loose"),
+                         ("curriculum-linear", "fixed@p0.25", "cur vs tight"),
+                         ("curriculum-linear", "fixed@p0.5", "cur vs matched")):
+            eff_pair(A, B, "dead_group_frac", f"dead {nm}")
+        print(f"  [efficiency] {len(arms)} run summaries, "
+              f"{len(agg)} arms")
+    else:
+        print(f"  [absent] {args.arms_glob} -- efficiency macros will be "
+              "placeholders")
 
     # Any macro the report asks for that could not be produced gets a visible
     # placeholder, so the document COMPILES with gaps instead of dying on an
