@@ -60,7 +60,14 @@ export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-8}"
 export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-8}"
 export OMP_WAIT_POLICY=passive
 
-N_SHARDS="${SLURM_ARRAY_TASK_COUNT:-200}"
+# N_SHARDS must stay at the ORIGINAL array width when individual shards are
+# resubmitted. The shard split is `i % n_shards == shard`, so a resubmit of
+# `--array=3` alone would set SLURM_ARRAY_TASK_COUNT=1, make n_shards 1, and
+# then `i % 1 == 3` matches nothing: the job prints "0 molecules", exits 0 and
+# writes no CSV, which looks exactly like the failure it was sent to repair.
+# heal_oracles.sh therefore passes N_SHARDS_FIXED, which wins over the
+# array-derived value.
+N_SHARDS="${N_SHARDS_FIXED:-${SLURM_ARRAY_TASK_COUNT:-200}}"
 echo "node $(hostname)  shard ${SLURM_ARRAY_TASK_ID}/${N_SHARDS}  $(date)"
 
 python scripts/score_candidates.py \
