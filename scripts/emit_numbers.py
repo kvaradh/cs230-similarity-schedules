@@ -81,7 +81,9 @@ class Numbers:
         known_prefixes = ("Surrogate", "Split", "Uncertainty", "Weight",
                           "Weights", "Share", "Bestofn", "Hack", "Vina",
                           "Boltz", "Redock", "Artifact", "Endpoint", "Arm",
-                          "Traj", "Collapse", "Robust", "Coverage")
+                          "Traj", "Collapse", "Robust", "Coverage",
+                          "Power", "Contrast", "Dead", "LeadPr", "Pool",
+                          "GraphGa", "Mmgbsa")
         missing = sorted(n for n in wanted - have
                          if n.startswith(known_prefixes))
         for n in missing:
@@ -499,6 +501,115 @@ def main() -> int:
             N.add(f"{pre} ci hi", ci[1], csrc)
             N.add(f"{pre} p", b.get("wilcoxon_p"), csrc)
             N.add(f"{pre} leads favouring", b.get("leads_favouring_a"), csrc)
+
+    # --- per-arm means and the collapse tests, from rank_change.csv ---------
+    # The Results section needs a per-arm number for every arm, and the
+    # project rule is that no number is typed into the writeup. rank_change.csv
+    # is the primary run's per-(lead, arm, seed) table, so these are the same
+    # rows the endpoint was computed from, aggregated the same way.
+    rcp = REPO / "results" / args.endpoint / "rank_change.csv"
+    if rcp.exists():
+        R = pd.read_csv(rcp)
+        rsrc = f"{args.endpoint}/rank_change.csv"
+        for sc in ("boltz", "vina"):
+            sub = R[(R.scorer == sc) & (R.weight == "unique")]
+            for arm, g in sub.groupby("arm_label"):
+                per_lead = g.groupby("lead").rank_change.mean()
+                N.add(f"arm {arm_tex(arm)} {sc} rank change",
+                      float(per_lead.mean()), rsrc)
+            # Where the known lead sits in a pool of novel molecules: the
+            # leakage diagnostic. Reported because Boltz-2 was trained on
+            # ChEMBL and these leads are in ChEMBL.
+            lp = sub.groupby("lead").lead_pr.first()
+            N.add(f"lead pr {sc} mean", float(lp.mean()), rsrc)
+            N.add(f"lead pr {sc} median", float(lp.median()), rsrc)
+            N.add(f"lead pr {sc} at ceiling",
+                  int((lp >= 0.99999).sum()), rsrc, "{:d}")
+        N.add("pool size per lead",
+              int(R[(R.scorer == "boltz") & (R.weight == "unique")]
+                  .groupby("lead").n_unique.sum().mean()), rsrc, "{:d}")
+
+        # Absolute rank change at each checkpoint, which the pooled
+        # --checkpoint all run cannot give: its rank_change.csv carries no
+        # checkpoint column. One run per checkpoint, so the over-optimisation
+        # claim cites an artifact rather than a log line.
+        for ck in ("initial", "middle"):
+            ckp = REPO / "results" / f"endpoint_ck_{ck}" / "rank_change.csv"
+            if not ckp.exists():
+                print(f"  [absent] endpoint_ck_{ck}/rank_change.csv")
+                continue
+            Rk = pd.read_csv(ckp)
+            ksrc = f"endpoint_ck_{ck}/rank_change.csv"
+            sub = Rk[(Rk.scorer == "boltz") & (Rk.weight == "unique")]
+            for arm, g in sub.groupby("arm_label"):
+                N.add(f"arm {arm_tex(arm)} boltz rank change {ck}",
+                      float(g.groupby("lead").rank_change.mean().mean()),
+                      ksrc)
+
+        def collapse_pair(A, B, col, prefix):
+            sub = R[(R.scorer == "boltz") & (R.weight == "unique")]
+            a = sub[sub.arm_label == A].groupby("lead")[col].mean()
+            b = sub[sub.arm_label == B].groupby("lead")[col].mean()
+            j = pd.concat({"a": a, "b": b}, axis=1).dropna()
+            if len(j) < 3:
+                return
+            w = stats.wilcoxon(j.a, j.b)
+            N.add(f"{prefix} diff", float((j.a - j.b).mean()), rsrc)
+            N.add(f"{prefix} p", float(w.pvalue), rsrc)
+            N.add(f"{prefix} leads favouring",
+                  int((j.a > j.b).sum()), rsrc, "{:d}")
+
+        # Why the primary is null, decomposed. The paired test's unit is the
+        # LEAD, so its variance is between-lead heterogeneity plus whatever
+        # seed noise survives averaging 10 seeds. Splitting the two says
+        # whether more seeds (cheap, no new leads, no surrogate retrain) or
+        # more leads (blocked: every eligible lead sits in the surrogate's
+        # training split) is the binding constraint.
+        def power_decomposition(A, B, sc="boltz"):
+            sub = R[(R.scorer == sc) & (R.weight == "unique")]
+            a = sub[sub.arm_label == A].set_index(["lead", "seed"]).rank_change
+            b = sub[sub.arm_label == B].set_index(["lead", "seed"]).rank_change
+            j = pd.concat({"a": a, "b": b}, axis=1).dropna()
+            if j.empty:
+                return
+            d = (j.a - j.b).groupby(level=0)
+            lead_means, within = d.mean(), d.var(ddof=1)
+            k = float(d.count().mean())
+            tot = float(lead_means.var(ddof=1))
+            seed = float(within.mean() / k)
+            between = max(tot - seed, 0.0)
+            eff = float(lead_means.mean())
+            n = len(lead_means)
+            N.add(f"power {sc} sd per lead", float(lead_means.std(ddof=1)),
+                  rsrc)
+            N.add(f"power {sc} seed share", 100.0 * seed / tot, rsrc,
+                  "{:.1f}")
+            N.add(f"power {sc} seeds per lead", int(round(k)), rsrc, "{:d}")
+            # the asymptote: infinite seeds removes the seed term entirely
+            if between > 0:
+                t_inf = abs(eff) / (between ** 0.5) * (n ** 0.5)
+                N.add(f"power {sc} seed limit p",
+                      float(2 * stats.t.sf(t_inf, n - 1)), rsrc)
+            # leads needed for 80% power at the observed effect size
+            dz = abs(eff) / (tot ** 0.5)
+            if dz > 0:
+                N.add(f"power {sc} leads for eighty",
+                      int(round((1.959964 + 0.841621) ** 2 / dz ** 2)), rsrc,
+                      "{:d}")
+            N.add(f"power {sc} cohen dz", dz, rsrc)
+
+        power_decomposition("curriculum-linear", "fixed@p0.25")
+
+        collapse_pair("curriculum-linear", "loosening-linear",
+                      "n_unique", "collapse unique cur vs loose")
+        collapse_pair("curriculum-linear", "loosening-linear",
+                      "top_mol_share", "collapse topshare cur vs loose")
+        collapse_pair("curriculum-linear", "fixed@p0.25",
+                      "n_unique", "collapse unique cur vs tight")
+        print(f"  [per-arm] {R.arm_label.nunique()} arms from {rsrc}")
+    else:
+        print(f"  [absent] {args.endpoint}/rank_change.csv -- per-arm and "
+              "collapse macros will be placeholders")
 
     # --- training efficiency, from the 800 per-run summaries ----------------
     # These are the only comparisons in the project that reach significance,

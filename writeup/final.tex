@@ -270,11 +270,20 @@ arm differs from the fixed arm by $\EndpointPrimaryDiff$
 (95\% CI $[\EndpointPrimaryCiLo, \EndpointPrimaryCiHi]$, Wilcoxon
 $p=\EndpointPrimaryP$), favouring the curriculum on
 $\EndpointPrimaryLeadsFavouring$ of $\EndpointPrimaryNLeads$ leads.
-Per-arm means are in Table~\ref{tab:arms}.
+Per-arm means for every arm and both scorers are in the appendix.
 
-%% DIRECTION: one sentence stating what that interval licenses. If it spans
-%% zero, say so plainly and say the study does not separate the arms at this
-%% n; do not describe a null as a trend.
+The interval spans zero, so this study does not separate the arms. The point
+estimate carries the sign the hypothesis predicts and a magnitude
+indistinguishable from no effect; it is reported as a null, not a trend. The
+unit of the test is the lead, and $\PowerBoltzSeedShare\%$ of its variance is
+seed noise rather than lead-to-lead heterogeneity --- so the binding
+constraint is not the lead count alone. Driving the seed term to zero would
+bring the same effect to $p=\PowerBoltzSeedLimitP$, and
+$\PowerBoltzLeadsForEighty$ leads would be needed for 80\% power at the
+observed $d_z=\PowerBoltzCohenDz$. Neither is reachable here: more seeds are
+cheap but asymptote just below significance, and more leads are blocked,
+because every molecule meeting the lead criteria sits in the surrogate's
+training split by construction of the scaffold split (\S\ref{sec:method}).
 
 \paragraph{Does training help at all?}
 The frozen policy under best-of-$N$ --- the arm that trains nothing --- is
@@ -283,21 +292,51 @@ of a negative result that are otherwise indistinguishable: a policy that
 over-optimised the surrogate, and a core no decoration of which improves on
 its lead.
 
-%% DIRECTION: state which. If every trained arm sits below best-of-N, the
-%% claim is that GRPO against this surrogate actively degraded oracle-judged
-%% quality. If best-of-N sits at the same level, the lead is simply hard to
-%% beat and the arm comparison is a comparison among non-improvements --
-%% which must be said before any arm ordering is discussed.
+Every trained arm sits below best-of-$N$ under Boltz-2
+($\ArmBestOfNBoltzRankChange$, against $\ArmCurriculumLinearBoltzRankChange$
+for the curriculum and $\ArmFixedTightBoltzRankChange$ for the matched fixed
+arm), and every arm including best-of-$N$ is negative: no arm's decorations
+out-rank the lead they were derived from. Two readings survive this and the
+design does not separate them. Either GRPO against this surrogate degraded
+oracle-judged quality, or these leads --- end points of published
+medicinal-chemistry campaigns --- are simply not improved by decorating their
+cores, with best-of-$N$ placing highest because it draws far more distinct
+molecules per lead. The arm comparison above is therefore a comparison among
+non-improvements and should be read as one.
 
 \paragraph{Over-optimisation, measured directly.}
 Surrogate reward rises across the three checkpoints by construction, so the
-held-out oracle's rank change over the same checkpoints is a direct
-measurement of what that reward bought: $\TrajInitialDiff$ at
-initialisation, $\TrajMiddleDiff$ at the midpoint and $\TrajFinalDiff$ at
-the end.
+held-out oracle's rank change over the same checkpoints measures what that
+reward bought. It rises with it, rather than against it: for the curriculum
+arm Boltz-2 rank change runs
+$\ArmCurriculumLinearBoltzRankChangeInitial \rightarrow
+\ArmCurriculumLinearBoltzRankChangeMiddle \rightarrow
+\ArmCurriculumLinearBoltzRankChange$, and the arm difference grows over the
+same checkpoints ($\TrajInitialDiff$, $\TrajMiddleDiff$, $\TrajFinalDiff$).
+No over-optimisation is detectable. That is the one outcome which would have
+invalidated every comparison above, so it is reported before them in
+importance even though it is not the pre-registered endpoint.
 
-%% DIRECTION: if the oracle trend is downward while reward rises, that is the
-%% headline of this report and the abstract should lead with it.
+
+
+\paragraph{Which mechanism, if any.}
+Table~\ref{tab:arms}'s designed contrasts separate \emph{movement} from
+\emph{direction} at matched mean constraint, and under Boltz-2 neither
+reaches significance: movement $\ContrastMovementBoltzDiff$
+($p=\ContrastMovementBoltzP$), direction $\ContrastDirectionBoltzDiff$
+($p=\ContrastDirectionBoltzP$). The schedule's effect on the
+\emph{optimisation} is a separate question and is large. Dead groups ---
+those in which every sample scores alike, so the advantage and hence the
+gradient are zero --- are $\DeadCurVsLooseRatio\times$ rarer under a rising
+floor than a falling one at matched mean ($p=\DeadCurVsLooseP$,
+$\DeadCurVsLooseLeadsFavouring$ of $\DeadCurVsLooseNLeads$ leads) and
+$\DeadCurVsTightRatio\times$ rarer than under the tight fixed floor
+($p=\DeadCurVsTightP$, all ten). Against the mean-matched fixed floor the
+difference vanishes ($p=\DeadCurVsMatchedP$), so the gain is attributable to
+the average constraint a schedule implies rather than to scheduling. These
+are training diagnostics, not pre-registered endpoints, and are reported as
+descriptive. Taken together: the intervention acts on the mechanism it
+targets, and the effect does not reach the molecules.
 
 \paragraph{Robustness to the scoring unit.}
 The endpoint was pre-registered on a random $\EndpointTopK$ candidates per
@@ -319,9 +358,14 @@ policy as well, so their cores are intrinsically low-diversity at their
 floors rather than having been collapsed by training --- a distinction the
 best-of-$N$ arm is what makes available.
 
-%% DIRECTION: whether a tightening floor collapses the policy harder than a
-%% fixed one is answerable from top_mol_share in rank_change.csv and is
-%% interesting either way. One sentence.
+At matched mean constraint a tightening floor collapses the policy harder than
+a loosening one: $\CollapseUniqueCurVsLooseDiff$ distinct survivors per lead
+($p=\CollapseUniqueCurVsLooseP$) and $\CollapseTopshareCurVsLooseDiff$ more of
+each run's draws landing on its single most-sampled molecule
+($p=\CollapseTopshareCurVsLooseP$, favouring the curriculum on
+$\CollapseTopshareCurVsLooseLeadsFavouring$ of ten leads). Against the fixed
+arm the difference is not detectable ($p=\CollapseUniqueCurVsTightP$). A
+rising floor buys its similarity by narrowing what the policy will propose.
 
 \section{Limitations}
 
