@@ -258,7 +258,18 @@ Things a future session must not re-derive from scratch:
   outright, so ~6.6% of molecules came back unscored at an uneven rate across arms
   (8.2-9.2% for the trained arms, 14.9% for best-of-N). It also counted one parent as
   two molecules when it appeared as both a free base and a salt: 10,415 raw survivors
-  are 9,370 real ones. One key, `oracle_key()` / `mol_key()`. See `docs/04`.
+  are 9,370 real ones. See `docs/04`.
+  **The key is one CONCEPT but two implementations**, and that is not yet fixed:
+  `score_candidates.py: mol_key()` and `compute_endpoint.py: oracle_key()` share no
+  code, and their null handling is opposite -- `canonical()` returns `None` so the row
+  is dropped, `canonical_or_raw()` returns the raw string so the row is kept, which
+  would count an unparseable molecule as *missing* rather than *absent*. Measured
+  2026-11-28 over 15,879 sampled candidate rows: **0 unparseable in either column**, so
+  the divergence does not fire on this data and no reported number depends on it. It is
+  recorded because the raw-vs-standardized key error was the same class of bug, and
+  because unifying it mid-run -- while the endpoint is computing off these very
+  functions -- would risk more than it fixes. Unify after the endpoint lands: one
+  function, with drop-vs-fallback as an explicit argument.
 - **Never point a Boltz re-run at an existing `--out-dir`.** The prediction cache is
   keyed by a per-shard `m000123` index and `boltz.run` omits `--override`, so a re-run
   whose molecule list differs will match its own index against the earlier run's
