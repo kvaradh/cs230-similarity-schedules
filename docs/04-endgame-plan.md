@@ -1541,3 +1541,55 @@ passes). `endpoint_primary` stays arms-only and `numbers.tex` is regenerated
 from it. `slurm/graphga_and_endpoint.sh` reports each run's budget use and
 whether reward rose *before* spending any GPU, so a baseline that failed to
 optimize is not sent to an oracle.
+
+### What the 100 runs measured (2026-11-28, 20:55)
+
+The array ran 100/100 in **29 minutes** on the `cpu` partition -- 10 leads x 10
+seeds, no duplicate cell, no missing cell, no failure, no traceback. Per-run
+cost 463-1,557 s on 8 cores.
+
+| | measured over 100 runs | before the budget fix |
+|---|---|---|
+| unique evaluations (budget 20,000) | 19,264-20,059, median **19,678** | 7,022 |
+| proposals (GRPO spends 20,000) | 43,542-124,331, median **62,065** | -- |
+| generations | 216-620, median 309 | 98 |
+| best reward | 0.671-0.840, median **0.738** | -- |
+| final-population mean reward | 0.630-0.764, median 0.689 | -- |
+| candidates clearing the eval floor | **100/100 in every run** | -- |
+| `stopped_on` | 94 converged, 6 budget, **0 time, 0 cap** | -- |
+
+**The budget is spent, and the wall-clock ceiling never fired.** Every run
+ended either on the budget or by demonstrating the remaining budget was
+unspendable by its population. Under the PROPOSALS convention the baseline
+received **2.2-6.2x** GRPO's 20,000, so it is generously resourced under
+either reading of "same budget" -- which is the point: a curriculum result
+against a Graph-GA that proposed six times as many molecules is a stronger
+result, not a weaker one.
+
+**It is not a strawman.** No run failed to find a gate-passing molecule, and
+every run's 100 reported candidates clear their lead's evaluation floor.
+Per-lead median best reward spans 0.671 (CHEMBL3655762) to 0.837
+(CHEMBL418985), with all ten seeds present for every lead.
+
+**Seeding breadth did not determine the outcome.** `init_gate_passing` ranges
+2-93 (median 29), and the run seeded with only **2** gate-passing mutants
+(`graphga_s3_CHEMBL418985`) returned the single *highest* best reward in the
+whole array, 0.8397. No run triggered the low-signal note. So the baseline's
+strength is not an artifact of how generous its starting population happened
+to be.
+
+**A measured 0.3% budget overshoot, self-reported.** 6 of 100 runs exceed
+20,000 unique evaluations, by at most **59** (0.295%). The budget is checked
+between continuation chunks, so a chunk's final generation can add up to
+`offspring_size` molecules past the line, and each such run carries its own
+`BUDGET EXCEEDED` note. This is left as it is rather than fixed: truncating
+mid-generation would mean scoring a partial generation and distorting the GA's
+own selection, and the overshoot runs in the baseline's favour, so it cannot
+manufacture the comparison this control exists to test.
+
+**The three-hour figure was wrong, and worth recording as a measurement
+hazard.** The vertical slice reported ~3 h per run, which is what prompted the
+wall-clock ceiling. It was measured on the login node with *two copies of
+itself* competing for the same cores. On a dedicated 8-core allocation the
+same work is 8-26 min: chunk 0 alone (98 generations, 8,469 evaluations) takes
+2.7 min. A timing measured under self-contention is not a timing.
