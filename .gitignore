@@ -55,3 +55,10 @@ redteam/
 # if the cache is cold. Committing 250 KB of PDB would be bloat for a file the
 # code can retrieve by accession.
 src/eval/assets/*.pdb
+
+# LaTeX build intermediates
+writeup/*.aux
+writeup/*.out
+writeup/*.bbl
+writeup/*.blg
+writeup/*.log
