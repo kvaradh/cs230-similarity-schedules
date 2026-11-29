@@ -8,8 +8,8 @@ candidates if the candidates are scored the same way.
 Three things about this interface are load-bearing.
 
 **The MSA is computed once and reused.** Boltz will otherwise run an MSA
-server per complex, which needs outbound internet -- and the cluster compute nodes
-have none (`the site proxy` answers "No route to host"). The cached MSA
+server per complex, which needs outbound internet -- and the compute nodes
+have none (the site proxy answers "No route to host"). The cached MSA
 lives in `results/boltz_msa/` and is produced on a login node.
 
 **Only YAML files may sit in the input directory.** Boltz parses every file it

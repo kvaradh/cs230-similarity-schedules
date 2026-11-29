@@ -33,11 +33,18 @@ class RewardConfig:
     activity_min: float = 4.0
     activity_max: float = 9.5
     uncertainty_lambda: float = 0.0
-    # Calibration measured Spearman(ensemble std, |error|) = 0.146 on the
-    # scaffold-disjoint test split and -0.225 on the near-lead set, so a linear
-    # penalty is not supported (docs/01 change 2). What held in both regimes is
-    # a threshold: the top uncertainty quintile carries about 1.39x the error.
-    # With uncertainty_threshold set, a flat penalty applies above it instead.
+    # A linear uncertainty penalty is not supported by the calibration, so
+    # lambda is 0 and a flat penalty applies above a threshold instead.
+    #
+    # THE NUMBERS LIVE IN configs/reward.yaml, NOT HERE. This comment used to
+    # carry them, and carried the superseded set: 0.146 test / -0.225 near-lead
+    # / 1.39x, which the config was corrected away from on 2026-11-25 because
+    # they do not reproduce from the artifacts -- the negative near-lead figure,
+    # the one that reads as "disagreement is anti-predictive", is not in them at
+    # all. The config was fixed and this copy was not, which is the whole
+    # argument for one source: a number duplicated into a code comment has no
+    # mechanism keeping it true, unlike every scalar in the writeup
+    # (scripts/emit_numbers.py). Read the calibration off the config.
     uncertainty_threshold: float | None = None
     uncertainty_penalty: float = 0.0
     # SA is 1 (easy) to 10 (hard); inverted and clamped to this window.
@@ -95,7 +102,7 @@ def weighted_geometric_mean(parts: dict[str, np.ndarray], weights: dict) -> np.n
 
 # Elements a drug-like organic can be made of, plus the halogens and the
 # biologically ordinary heteroatoms. Deliberately excludes metals: the
-# surrogate is a D-MPNN trained on 2,041 organic CDK2 ligands and has no
+# surrogate is a D-MPNN trained on 1,594 organic CDK2 ligands and has no
 # training signal for a platinum or rhenium complex, so a prediction for one is
 # extrapolation dressed as a number.
 _ALLOWED_ELEMENTS = frozenset(
@@ -132,7 +139,8 @@ def score(
     # MolFromSmiles, so "valid" meant only that RDKit parsed the string -- and
     # RDKit parses a great deal that is not a small molecule. Measured over the
     # 2,000 best-of-N samples: 34 (1.7%) were multi-fragment and 265 (13.2%)
-    # carried a net formal charge, against 0 and 1 of 2,041 training molecules.
+    # carried a net formal charge, against 0 and 1 of the 1,594 training
+    # molecules (2,043 curated, split scaffold-disjoint 1,594/204/205).
     # Elements seen included Na, Si, Pt, Cu, Se, Ni, K, Re, Fe, B, Zn, Cr, Pb,
     # and a platinum complex was scored at pActivity 7.00 -- better than six of
     # the ten leads. On the salt-containing molecules, desalting moved Tanimoto

@@ -34,7 +34,11 @@ def main() -> int:
                             "curriculum-linear,curriculum-cosine,curriculum-step,"
                             "loosening-linear,loosening-cosine,loosening-step",
                     help="arm_label values that must all be present in a cell")
-    ap.add_argument("--expect-seeds", type=int, default=3)
+    # 10, matching the design (10 leads x 10 seeds = the 100 cells the final
+    # gate reports). The old default of 3 meant the documented invocation would
+    # report "all checks passed" on a three-seed subset, which is exactly the
+    # kind of silent partial pass this script exists to prevent.
+    ap.add_argument("--expect-seeds", type=int, default=10)
     args = ap.parse_args()
     expect_arms = set(args.expect_arms.split(","))
 
