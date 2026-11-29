@@ -1439,3 +1439,105 @@ But its remediation message said "resubmit the missing shards", and that fix
 would have failed indefinitely, because the molecules were unscorable rather
 than unscheduled. A gate that detects a shortfall is not the same as a gate
 that explains it.
+
+## Graph-GA as the external non-RL control (2026-11-28, 20:30)
+
+### Why a baseline the project does not own
+
+The four arms isolate the *schedule*: best-of-N asks whether training helps,
+fixed-GRPO is the floor-held-still baseline, loosening-GRPO asks whether
+*tightening* matters or only movement. What none of them answers is the
+question a reader asks first -- **does any of this beat a genetic algorithm?**
+Lead optimization under a similarity constraint has a standard non-RL answer,
+and if Graph-GA matches curriculum-GRPO at the same budget then the schedule
+result is a result about GRPO, not about molecular optimization.
+
+The operators are deliberately **not** reimplemented. `mol_ga==0.2.1` provides
+the graph crossover and seven-operator mutation set of Jensen (2019), which is
+what GuacaMol's Graph-GA baseline uses. A hand-rolled GA that underperforms is
+indistinguishable from evidence that GRPO wins, which is the one conclusion
+this control exists to make falsifiable.
+
+What the wrapper owns, and mol_ga does not:
+
+1. **The fitness function is this project's reward** -- the same
+   `src.reward.compose.score` the arms trained against, gated at the same
+   per-lead evaluation floor, read from the arm runs rather than re-derived.
+   A baseline optimizing a different objective answers nothing.
+2. **The starting population is the lead and mutants of it.** mol_ga's default
+   samples a molecule library, which here would start almost entirely below
+   the Tanimoto floor and score exactly 0, leaving selection nothing to act
+   on. This is lead optimization: the search starts at the lead.
+3. **The budget.** Which turned out to be the whole difficulty.
+
+### Three budget errors, all caught by the vertical slice
+
+The slice earned its keep three times over, and every one of these would have
+produced a number that looked right in a table.
+
+**Error 1: seeding was free.** The seed pool is scored to find out which
+mutants clear the floor, and that pool is larger than the population it
+yields: on CHEMBL84347 a 300-molecule pool gave **18** gate-passing mutants.
+Charging the budget only `population_size` (100) would have let the run
+overspend GRPO's budget by about 2x while reporting a number inside it. Fixed
+with one `seen` cache shared across seeding and the GA, so the budget covers
+every surrogate call the baseline makes.
+
+**Error 2: the budget was never spent.** 98 generations at 200 offspring each
+-- the count the budget affords *if every offspring is novel* -- consumed only
+**7,022 of 20,000** distinct evaluations, because the population converges and
+offspring repeat into the cache. Stopping there would have handed GRPO 20,000
+reward calls and the baseline 7,022, then called it an equal-budget
+comparison. A baseline that is weak because it was stopped early is the one
+thing this control must not be. Fixed with a continuation loop: each chunk
+restarts mol_ga from the population the last chunk reached, sharing one cache
+so nothing is rescored, ending on the budget, on genuine convergence
+(`min_new_per_chunk: 50`, reported) or at the generation cap.
+
+**Error 3: `trace.csv` overstated the spend 56x.** mol_ga's `num_func_eval` is
+already cumulative *within a chunk*, and summing it reported **397,509**
+evaluations on a run that made 7,022. Renamed to
+`molga_cache_misses_in_chunk`; `summary.json`'s `unique_evaluations` is
+authoritative.
+
+### The wall-clock ceiling, added after the fix made runs 30x longer
+
+Spending the budget honestly took one run from 6 min to **~3 h**. None of the
+three stopping rules is bounded in time and the array has an 8 h walltime, so
+a run Slurm kills writes no `summary.json` and no candidates: 100 runs could
+have spent 800 core-hours and left nothing. `max_seconds: 23400` (6.5 h) ends
+the search, the last chunk is trimmed to fit from the run's own measured
+seconds-per-generation rather than overrunning by a whole chunk, and
+`stopped_on` records which bound fired. `"budget"` and `"converged"` mean the
+baseline got everything it could use; `"time"` and `"cap"` mean it was cut off,
+which changes how the comparison must be read. A time-limited baseline is
+reported as time limited.
+
+### Both budget conventions, because the literature disagrees
+
+| Convention | GRPO per run | Graph-GA per run |
+|---|---|---|
+| **UNIQUE** (distinct molecules scored) | far below 20,000 under mode collapse | 20,000, by construction |
+| **PROPOSALS** (every molecule handed to the reward) | 20,000 = 1,250 updates x group 16 | `init_pool + generations x offspring`, far above 20,000 |
+
+GRPO pays for every sampled completion whether or not it has produced that
+molecule before; mol_ga caches, so it pays only for distinct molecules. The
+loop targets UNIQUE, which is the **generous** convention for the baseline:
+Graph-GA is offered at least as many evaluations as GRPO under either reading,
+and if curriculum-GRPO wins anyway the claim is stronger for it. Both figures
+are in every `summary.json` and both are reported.
+
+### The baseline does not touch the primary endpoint
+
+The primary statistic is a **percentile** rank within the pool of molecules
+scored for that lead, so adding Graph-GA's molecules to the pool moves every
+arm's percentile -- including arms whose own molecules did not change. Writing
+the baseline into `endpoint_primary` would silently restate the pre-registered
+result on a different pool.
+
+So Graph-GA gets its own run id, `endpoint_with_baseline`, scored in a third
+oracle pass (`--out-dir results/oracle_{sc}_ga`, `--prescored` the first two
+passes). `endpoint_primary` stays arms-only and `numbers.tex` is regenerated
+from it. `slurm/graphga_and_endpoint.sh` reports each run's budget use and
+whether reward rose *before* spending any GPU, so a baseline that failed to
+optimize is not sent to an oracle.
