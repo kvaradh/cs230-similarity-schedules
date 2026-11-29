@@ -89,6 +89,41 @@ def canonical_or_raw(s) -> str:
     return Chem.MolToSmiles(m) if m is not None else s
 
 
+def oracle_key(df: pd.DataFrame) -> list[str]:
+    """The molecule identity used for oracle scores and for rank dedup.
+
+    `std_smiles` where it exists, canonicalized, falling back to `smiles`.
+
+    This is a correctness fix, not a preference. The reward, the surrogate and
+    the Tanimoto gate all operate on the STANDARDIZED molecule
+    (src/reward/compose.py: `tan = components.tanimoto_to_lead(safe, ...)`,
+    where `safe` is built from the standardized SMILES), so
+    `passes_eval_filter` is a property of the standardized parent. The raw
+    `smiles` column is the policy's unstandardized decode, which for 8.6% of
+    survivor rows is a different chemical species than the one that was
+    rewarded -- a counterion, a solvate, or a different charge state.
+
+    Measured 2026-11-28 over all 800 runs plus best-of-N: 10,415 distinct raw
+    survivors collapse to 9,370 distinct standardized parents. 2,277 raw
+    molecules standardize to something else, 714 of them because the decode is
+    multi-fragment. Boltz refuses a multi-component ligand outright, so those
+    returned no score at all: 43/652, 41/652 and 44/652 missing in the first
+    three shards, 95% of them multi-fragment. Keying on the raw string
+    therefore (a) asked the oracle about a species the reward never scored,
+    (b) silently dropped ~6.6% of molecules, and (c) counted one parent as
+    several distinct molecules when it appeared as both a free base and a
+    salt. The drop was not uniform across arms, which is what makes it a
+    confound rather than noise: 8.2-9.2% of rows for the trained arms against
+    14.9% for best-of-N, the arm that isolates whether training helps at all.
+    """
+    raw = df["smiles"]
+    if "std_smiles" not in df:
+        return [canonical_or_raw(s) for s in raw]
+    std = df["std_smiles"]
+    return [canonical_or_raw(t if isinstance(t, str) and t else s)
+            for s, t in zip(raw, std)]
+
+
 def percentile_rank(x: np.ndarray) -> np.ndarray:
     """Rank in [0, 1], 1.0 = best. Ties share their average rank."""
     r = stats.rankdata(x, method="average")
@@ -222,7 +257,7 @@ def per_lead_rank_change(cand: pd.DataFrame, scorer: str,
         # The POOL is deduplicated on molecule before ranking, so a molecule
         # sampled 214 times does not occupy 214 rank positions and thereby
         # distort every other molecule's percentile.
-        g = g.assign(_mol=[canonical_or_raw(s) for s in g.smiles])
+        # _mol was computed once by oracle_key() on the full table.
         pool = g.drop_duplicates("_mol")
         pr = dict(zip(pool._mol, percentile_rank(sign * pool[col].to_numpy())))
         g = g.assign(_pr=g._mol.map(pr))
@@ -391,6 +426,8 @@ def main() -> int:
     if "is_lead" not in cand:
         cand["is_lead"] = False
     cand = add_lead_rows(cand)
+    # Molecule identity, once, for both the oracle join and the rank dedup.
+    cand["_mol"] = oracle_key(cand)
     if "checkpoint" in cand:
         before = int((~cand.is_lead).sum())
         cand = select_checkpoint(cand, args.checkpoint)
@@ -409,9 +446,17 @@ def main() -> int:
         if path is not None and path.exists():
             s = pd.read_csv(path)
             key = "smiles" if "smiles" in s else s.columns[0]
-            cand = cand.merge(s[[key, col]].drop_duplicates(key),
-                              on=key, how="left")
-            print(f"  {name}: {int(cand[col].notna().sum())} rows scored")
+            # Canonicalize the oracle's own keys into the same space as
+            # cand._mol. Joining on the raw decode instead left every
+            # salt/solvate/charge-variant row unscored -- see oracle_key().
+            s = s.assign(_mol=[canonical_or_raw(x) for x in s[key]])
+            cand = cand.merge(s[["_mol", col]].drop_duplicates("_mol"),
+                              on="_mol", how="left")
+            n = int(cand[col].notna().sum())
+            print(f"  {name}: {n} rows scored "
+                  f"({100*n/max(len(cand),1):.1f}% of candidate rows), "
+                  f"{int(cand.loc[cand[col].notna(), '_mol'].nunique())} "
+                  "distinct molecules")
         elif col not in cand:
             cand[col] = np.nan
             print(f"  {name}: no scores supplied")
