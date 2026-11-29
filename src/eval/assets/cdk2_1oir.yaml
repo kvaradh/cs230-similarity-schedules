@@ -1,0 +1,16 @@
+# Boltz-2 input: CDK2 (the 1OIR construct, leading X residue dropped) plus the
+# 1OIR co-crystal ligand -- which IS evaluation lead CHEMBL102926, InChIKey
+# identical. That makes this both the MSA-generation run and the strongest
+# possible sanity check: Boltz-2 scoring a molecule whose experimental CDK2
+# binding mode is solved at 1.91 A.
+version: 1
+sequences:
+  - protein:
+      id: A
+      sequence: MENFQKVEKIGEGTYGVVYKARNKLTGEVVALKKIRLDTETEGVPSTAIREISLLKELNHPNIVKLLDVIHTENKLYLVFEFLHQDLKKFMDASALTGIPLPLIKSYLFQLLQGLAFCHSHRVLHRDLKPQNLLINTEGAIKLADFGLARAFGVPVRTYTHEVVTLWYRAPEILLGCKYYSTAVDIWSLGCIFAEMVTRRALFPGDSEIDQLFRIFRTLGTPDEVVWPGVTSMPDYKPSFPKWARQDFSKVVPPLDEDGRSLLSQMLHYDPNKRISAKAALAHPFFQDVTKPVPHLRL
+  - ligand:
+      id: L
+      smiles: "Cc1nc2ccccn2c1-c1ccnc(Nc2ccc(OCC(O)CN(C)C)cc2)n1"
+properties:
+  - affinity:
+      binder: L

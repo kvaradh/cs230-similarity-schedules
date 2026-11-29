@@ -56,16 +56,28 @@ for f in results/oracle_boltz_wave1.csv results/oracle_vina_wave1.csv; do
 done
 
 # --- 3. the corrected total ----------------------------------------------------
-say "--- measuring the corrected molecule total ---"
-python scripts/score_candidates.py \
-  --scorer boltz --select passes_eval_filter --boltz-unit full \
-  --candidates $CAND --shard 0 --n-shards 16 --count-only \
-  --dump-molecules results/target_molecules.txt \
-  > results/expected_molecules.json 2>&1
-EXPECTED=$(python -c "import json;print(json.load(open('results/expected_molecules.json'))['unique_total'])" 2>/dev/null)
+# The TARGET LIST is the measurement, and its line count is the total. Parsing
+# the script's JSON was the first attempt and it failed: --count-only prints
+# human progress lines to stdout before the JSON object, and redirecting both
+# into one file left something that is not valid JSON, so the gate stopped the
+# run on its own output format. The list is needed anyway -- the coverage gate
+# intersects against it -- so counting it keeps one artifact authoritative
+# instead of two that can disagree.
+TARGETS=results/target_molecules.txt
+if [ -s "$TARGETS" ]; then
+  say "reusing the target list already measured at $TARGETS"
+  say "  (delete it to force a re-measure; it takes about 30 minutes)"
+else
+  say "--- measuring the corrected molecule total ---"
+  python scripts/score_candidates.py \
+    --scorer boltz --select passes_eval_filter --boltz-unit full \
+    --candidates $CAND --shard 0 --n-shards 16 --count-only \
+    --dump-molecules "$TARGETS" 2>&1 | tail -4
+fi
+EXPECTED=$(grep -c . "$TARGETS" 2>/dev/null || echo 0)
 if ! [ "${EXPECTED:-0}" -gt 1000 ] 2>/dev/null; then
-  say "STOP: could not measure the molecule total. Output was:"
-  tail -5 results/expected_molecules.json
+  say "STOP: the target molecule list is missing or implausibly short"
+  say "($EXPECTED lines). Nothing downstream can be trusted without it."
   exit 2
 fi
 say "corrected total: $EXPECTED distinct standardized molecules"
@@ -120,6 +132,7 @@ d = pd.read_csv("results/oracle_boltz.csv")
 want = {l.strip() for l in
         Path("results/target_molecules.txt").read_text().splitlines()
         if l.strip()}
+assert want, "empty target list"
 print(len(set(d.smiles.dropna()) & want))
 PY
 )

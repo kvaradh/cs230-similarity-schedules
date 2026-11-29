@@ -30,3 +30,23 @@ writeup/ProjectMilestoneKavin.pdf
 # locally but untracked, same as this.
 writeup/final.pdf
 writeup/final.bbl
+
+# --- kept out of a PUBLIC repo, deliberately ---------------------------------
+# AGENTS.md is the the cluster runbook: jump host and login hostnames, the SSH
+# config, the MFA flow. None of that belongs in a public repository, and none
+# of it is needed to reproduce the science -- every parameter lives in
+# configs/ and every entry point in scripts/.
+AGENTS.md
+# Same reason, smaller: env.sh names an internal proxy host. It is also pure
+# cluster plumbing (module loads, conda activate) with no scientific content.
+slurm/env.sh
+
+# Coursework for another class, kept in this tree for convenience only.
+docs/05-agentic-counterfactual-proposal.md
+redteam/
+
+# Receptor structures are FETCHED, not vendored: src/eval/receptor.py
+# downloads 1OIR from RCSB and caches it here, and tells you the exact command
+# if the cache is cold. Committing 250 KB of PDB would be bloat for a file the
+# code can retrieve by accession.
+src/eval/assets/*.pdb
