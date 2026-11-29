@@ -535,12 +535,14 @@ Run these in order. Steps 1 and 6 are the ones that fail silently and expensivel
    account (an annual access fee, requested by a PI or Lab Director), MFA enrolment, and the
    VPN. Then two hops, MFA on the way:
 
-       ssh <campus_username>@<jump-host>
-       ssh <login-host>
+       ssh <campus_username>@<jump-host>      # MFA challenge here
+       ssh <login-host>                          # from the jump host
 
-   `slurm/ssh_config.example` collapses that to the ssh alias with one MFA prompt per 8
-   hours, which matters when the next week involves many short sessions. Open OnDemand
-   would avoid the hops but the wiki still lists it as Coming Soon.
+   The two hostnames are in the cluster's own documentation and are deliberately not
+   recorded in this repository. An `~/.ssh/config` entry with `ProxyJump` collapses
+   the hops to the ssh alias with one MFA prompt per 8 hours, which matters when the
+   next week involves many short sessions; keep that file outside the repo. Open
+   OnDemand would avoid the hops but the wiki still lists it as Coming Soon.
 
 0a. **Run `bash slurm/preflight_probe.sh | tee preflight_$(date +%F).txt`.** Read-only.
    The wiki settles the hardware and the storage quotas but publishes **no partition

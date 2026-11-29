@@ -41,10 +41,9 @@ echo "home:      $HOME"
 
 if ! have sinfo; then
   echo
-  echo "!! No sinfo on PATH: this is not a the cluster login node."
-  echo "!! Connect first (VPN -> jump host -> login node):"
-  echo "!!   ssh <campus_username>@<jump-host>"
-  echo "!!   ssh <login-host>"
+  echo "!! No sinfo on PATH: this is not a cluster login node."
+  echo "!! Connect first (VPN -> jump host -> login node). The hostnames are in"
+  echo "!! your cluster's own documentation and are not recorded in this repo."
   exit 1
 fi
 
