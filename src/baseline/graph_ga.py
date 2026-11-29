@@ -1,0 +1,196 @@
+"""Graph-GA on a lead, under the project's own reward and similarity gate.
+
+A thin, auditable wrapper around mol_ga 0.2.1, which implements the graph
+crossover and seven-operator mutation set of Jensen (2019) -- the algorithm
+GuacaMol's Graph-GA baseline uses. The operators are deliberately NOT
+reimplemented here: a hand-rolled GA that underperforms is indistinguishable
+from evidence that GRPO wins, which is the one conclusion this baseline exists
+to make falsifiable.
+
+What this module is responsible for, and mol_ga is not:
+
+1. **The fitness function is the project's reward**, not a benchmark oracle --
+   the same `src.reward.compose.score` the arms trained against, gated at the
+   same shared evaluation floor. A baseline optimizing a different objective
+   would answer nothing.
+2. **The starting population is the lead and mutants of it.** mol_ga's default
+   is a sample from a molecule library, which here would start almost entirely
+   below the Tanimoto floor and score exactly 0, leaving selection nothing to
+   act on. This is lead optimization: the search starts at the lead.
+3. **The budget is bounded before the run, not measured after it.** Generations
+   are derived from the evaluation budget so the run cannot overspend.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass, field
+
+import numpy as np
+from rdkit import Chem, RDLogger
+
+RDLogger.DisableLog("rdApp.*")
+
+
+@dataclass
+class GAConfig:
+    max_evaluations: int = 20000
+    population_size: int = 100
+    offspring_size: int = 200
+    frac_graph_ga_mutate: float = 0.1
+    attempts_per_slot: int = 40
+    require_gate_pass: bool = True
+    init_pool_cap: int = 300
+
+    @classmethod
+    def from_yaml(cls, cfg: dict) -> "GAConfig":
+        init = cfg.get("init", {}) or {}
+        return cls(
+            max_evaluations=int(cfg["budget"]["max_evaluations"]),
+            population_size=int(cfg["population_size"]),
+            offspring_size=int(cfg["offspring_size"]),
+            frac_graph_ga_mutate=float(cfg.get("frac_graph_ga_mutate", 0.1)),
+            attempts_per_slot=int(init.get("attempts_per_slot", 40)),
+            require_gate_pass=bool(init.get("require_gate_pass", True)),
+            init_pool_cap=int(init.get("pool_cap", 300)),
+        )
+
+    def generations_for(self, already_used: int) -> int:
+        """Generations affordable after the initial population is paid for.
+
+        Derived rather than configured, and derived from the MEASURED cost of
+        seeding rather than from `population_size`: the seed pool is scored to
+        find out which mutants clear the floor, and that pool is larger than
+        the population it yields (measured on CHEMBL84347: a 300-molecule pool
+        gave 18 gate-passing mutants). Charging only `population_size` would
+        have let the run overspend GRPO's budget by ~2x while reporting a
+        number inside it.
+        """
+        left = self.max_evaluations - already_used
+        return max(int(left // self.offspring_size), 1)
+
+
+@dataclass
+class GARun:
+    population: list[tuple[float, str]]
+    unique_evaluations: int
+    generations: list[dict]
+    init_size: int
+    init_gate_pass: int
+    budget: int
+    seed_cost: int = 0
+    planned_generations: int = 0
+    notes: list[str] = field(default_factory=list)
+
+
+def _canon(smi: str) -> str | None:
+    m = Chem.MolFromSmiles(smi)
+    return Chem.MolToSmiles(m) if m is not None else None
+
+
+def seed_population(lead_smiles: str, rewards_of, cfg: GAConfig,
+                    rng: random.Random) -> tuple[list[str], int]:
+    """The lead plus mutants of the lead, preferring gate-passing mutants.
+
+    Returns (population, how many of them clear the gate). Mutants come from
+    mol_ga's own mutation operator so one operator set is used throughout, and
+    the lead itself is always included: it is the reference the endpoint
+    measures rank change against, and a population that has lost it has
+    wandered off the problem.
+    """
+    from mol_ga.graph_ga.mutate import mutate as ga_mutate
+
+    lead = _canon(lead_smiles) or lead_smiles
+    pool: dict[str, None] = {lead: None}
+    budget = cfg.population_size * cfg.attempts_per_slot
+    for _ in range(budget):
+        if len(pool) >= cfg.init_pool_cap:
+            break
+        parent = rng.choice(list(pool))
+        m = Chem.MolFromSmiles(parent)
+        if m is None:
+            continue
+        try:
+            child = ga_mutate(m, rng)
+        except Exception:
+            continue
+        if child is None:
+            continue
+        cs = _canon(Chem.MolToSmiles(child))
+        if cs:
+            pool[cs] = None
+
+    cands = list(pool)
+    r = np.asarray(rewards_of(cands), dtype=float)
+    passing = [s for s, v in zip(cands, r) if v > 0.0]
+
+    if cfg.require_gate_pass and len(passing) >= 2:
+        chosen = passing[: cfg.population_size]
+        if lead not in chosen:
+            chosen = [lead] + chosen[: cfg.population_size - 1]
+        return chosen, len(passing)
+
+    # Not enough mutants clear the floor. Keep the best-scoring ones anyway and
+    # say so: a run that starts from an all-zero population is reported, not
+    # silently treated as a result.
+    order = np.argsort(-r)
+    chosen = [cands[i] for i in order[: cfg.population_size]]
+    if lead not in chosen:
+        chosen = [lead] + chosen[: cfg.population_size - 1]
+    return chosen, len(passing)
+
+
+def run(lead_smiles: str, reward_fn, cfg: GAConfig, seed: int) -> GARun:
+    """Optimize `reward_fn` from `lead_smiles`. reward_fn: list[str] -> list[float]."""
+    from functools import partial
+
+    from mol_ga import default_ga
+    from mol_ga.graph_ga.gen_candidates import graph_ga_blended_generation
+
+    rng = random.Random(seed)
+    notes: list[str] = []
+
+    # One cache across seeding AND the GA, so the budget covers every
+    # surrogate call the baseline makes. mol_ga keeps its own cache, but it
+    # never sees the seeding calls, and those are real evaluations: GRPO's
+    # 20,000 counts everything it scored, so this must too.
+    seen: dict[str, float] = {}
+
+    def counted(smis):
+        smis = list(smis)
+        new = [s for s in smis if s not in seen]
+        if new:
+            seen.update(zip(new, reward_fn(new)))
+        return [seen[s] for s in smis]
+
+    pop, n_pass = seed_population(lead_smiles, counted, cfg, rng)
+    seed_cost = len(seen)
+    if n_pass < 2:
+        notes.append(
+            f"only {n_pass} of the initial mutants clear the floor; selection "
+            "starts with little signal")
+
+    gens = cfg.generations_for(seed_cost)
+    res = default_ga(
+        starting_population_smiles=pop,
+        scoring_function=counted,
+        max_generations=gens,
+        offspring_size=cfg.offspring_size,
+        population_size=cfg.population_size,
+        # frac_graph_ga_mutate belongs to the offspring generator, not to the
+        # GA loop, so it is bound here rather than passed through.
+        offspring_gen_func=partial(
+            graph_ga_blended_generation,
+            frac_graph_ga_mutate=cfg.frac_graph_ga_mutate),
+        rng=rng,
+    )
+    used = len(seen)
+    if used > cfg.max_evaluations:
+        # Should not happen given generations_for(), but an assertion that only
+        # ever fires on a library change is worth its two lines.
+        notes.append(f"BUDGET EXCEEDED: {used} > {cfg.max_evaluations}")
+    return GARun(population=list(res.population), unique_evaluations=used,
+                 generations=list(res.gen_info), init_size=len(pop),
+                 init_gate_pass=n_pass, budget=cfg.max_evaluations,
+                 seed_cost=seed_cost, planned_generations=gens, notes=notes)

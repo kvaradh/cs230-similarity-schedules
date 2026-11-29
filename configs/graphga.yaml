@@ -1,0 +1,73 @@
+# Graph-GA baseline: an external, non-RL optimizer on the same leads, the same
+# reward and the same similarity gate as the trained arms.
+#
+# WHAT IT CONTROLS FOR. best-of-N answers "does training help at all?" with the
+# same generator the arms start from, so it cannot say whether a RL policy is
+# the right tool. A graph genetic algorithm is a different family of optimizer
+# that needs no policy, no pretraining and no gradients, and it is the standard
+# strong baseline in this literature (Jensen 2019; GuacaMol). If Graph-GA
+# matches curriculum-GRPO at equal oracle budget, the schedule result is a
+# statement about GRPO rather than about lead optimization.
+#
+# IMPLEMENTATION. mol_ga 0.2.1, which implements the Jensen (2019) graph
+# crossover and the seven-operator mutation set (insert/append/delete atom,
+# change atom, change bond order, add ring, delete cyclic bond). Not
+# reimplemented here, so the baseline cannot be weak by accident.
+
+implementation: mol_ga==0.2.1
+
+budget:
+  # GRPO's cost per run, exactly: 1,250 updates x group size 16 = 20,000
+  # reward evaluations. mol_ga caches on SMILES, so its 20,000 are 20,000
+  # DISTINCT molecules while GRPO's include duplicates -- mode collapse makes
+  # that a large difference. The budget is therefore generous to the baseline,
+  # which is the direction an honest comparison should err in.
+  max_evaluations: 20000
+
+population_size: 100
+offspring_size: 200
+# max_generations is DERIVED, not set: (max_evaluations - population_size)
+# // offspring_size, so the run cannot exceed the budget even in principle.
+
+# mol_ga's default blend of crossover-only and crossover-then-mutate offspring.
+frac_graph_ga_mutate: 0.1
+
+init:
+  # The starting population is the lead plus mutants of the lead, because this
+  # is lead OPTIMIZATION: a population sampled from a library would start
+  # almost entirely below the Tanimoto floor, score 0, and give selection
+  # nothing to act on for many generations. Mutants are produced with mol_ga's
+  # own mutation operator so the whole run uses one operator set.
+  from_lead_mutants: true
+  # Attempts per population slot before giving up and starting smaller.
+  attempts_per_slot: 40
+  # How many distinct mutants to score while looking for gate-passers. This is
+  # charged against the evaluation budget, because it is real surrogate calls:
+  # measured on CHEMBL84347, a 300-molecule pool yielded 18 mutants above the
+  # 0.5132 floor, so seeding is not free and pretending it is would have let
+  # the baseline overspend GRPO's budget while reporting a number inside it.
+  pool_cap: 300
+  # Keep only gate-passing mutants while the quota can still be met; a
+  # population of zeros is a random walk, not an optimizer.
+  require_gate_pass: true
+
+# The gate Graph-GA optimizes under is the SHARED EVALUATION floor, read from
+# the arm runs' summary.json (`evaluation_filter_floor`) rather than
+# re-derived. That makes it the external counterpart of fixed@p0.25, whose
+# training floor is that same quantile. Graph-GA has no schedule and is not
+# meant to: it is the non-RL control, not a ninth arm.
+floor_source: arm_runs
+
+seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+surrogate_run: surrogate_notautomer
+reward_config: configs/reward.yaml
+data_config: configs/data.yaml
+
+candidates:
+  # The final population IS the candidate set. The arms draw 400 fresh samples
+  # from a stochastic policy; Graph-GA's analogue of "the trained generator" is
+  # the population it converged to, and taking a reward-ranked subset of it
+  # would condition selection on the quantity being over-optimized -- the
+  # mistake docs/01 change 7 records for the oracle subset.
+  source: final_population
+  checkpoint_label: final

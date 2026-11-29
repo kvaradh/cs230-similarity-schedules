@@ -26,6 +26,14 @@ trl==1.19.0
 accelerate
 datasets==5.0.1
 
+# Baselines
+# Graph-GA (Jensen 2019), the external non-RL control. Pinned 2026-11-28.
+# Chosen over a reimplementation on purpose: a hand-rolled GA that
+# underperforms is indistinguishable from evidence that GRPO wins. Light
+# dependency set (rdkit, numpy, joblib), so it does not disturb the pinned
+# transformers/peft/trl working set.
+mol_ga==0.2.1
+
 # Eval (install when phase 5 starts)
 # boltz
 
