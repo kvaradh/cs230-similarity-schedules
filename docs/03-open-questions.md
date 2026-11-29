@@ -381,7 +381,11 @@ weight.
 
 Also open: lambda, the coefficient on the ensemble standard deviation penalty.
 
-**Decision:** `(activity, qed, sa) = (2, 1, 1.75)`, replacing the `(3,1,1)` placeholder.
+**Decision (2026-11-24), SUPERSEDED:** `(activity, qed, sa) = (2, 1, 1.75)`, replacing
+the `(3,1,1)` placeholder. **The committed weights are now `(3.25, 1, 2.0)`** --
+re-derived 2026-11-27 against the retrained surrogate, and a fixed point under their
+own derivation. `configs/reward.yaml` is authoritative; this line is the record of
+what was decided at the time, not the current value.
 **Date:** 2026-11-25. Numbers provisional pending the best-of-N re-run.
 **Reasoning:** see `scripts/derive_weights.py`, which reproduces all of this.
 

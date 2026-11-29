@@ -52,7 +52,18 @@ its own sampled median. Both are recorded in
 
 The surrogate cannot judge the result, since the policy spent the run optimizing against
 it and may have learned its errors rather than real chemistry. Final judgment comes from
-scorers held out of training entirely: Boltz-2 and physics-based docking.
+scorers held out of training entirely.
+
+**Only one of the two held-out scorers earned that role.** Both were put through the same
+pre-registered gate — rank 40 held-out molecules of known activity, require a negative
+Spearman, since more negative means tighter binding. Boltz-2 passed at ρ = −0.4380
+(p = 0.0047). **AutoDock Vina failed**: ρ = +0.0702 (p = 0.667) in the tight box and
++0.1221 (p = 0.453) in the wide one — the wrong sign, nowhere near significance, and it
+survives to the partial correlation. What Vina does track is *size*: ρ(heavy atoms, Vina
+score) = −0.4079 (p = 0.0090). So Boltz-2 carries the primary claim alone, and Vina is
+kept for pose generation and as a size-confound detector rather than as an independent
+judge. The agreement-conditioned endpoint is therefore reported as compromised, not as
+corroboration (`docs/01-design-decisions.md`, change 6).
 
 The primary endpoint is **per-lead mean rank change** relative to the starting lead,
 computed separately per scorer, with paired tests across leads and bootstrap confidence
@@ -157,8 +168,9 @@ validated._ What has been measured:
   the two are indistinguishable and no claim is made that Boltz is better where it is
   used. One honest caveat: all 40 are measured compounds, hence in ChEMBL, hence in
   Boltz-2's training corpus, so -0.44 is an optimistic ceiling for novel generated
-  molecules. Vina, which has no such leakage, faces the identical gate in
-  `scripts/vina_gate.py`.
+  molecules. Vina, which has no such leakage, went through the identical gate in
+  `scripts/vina_gate.py` **and failed it** (+0.0702, p = 0.667), which is why the
+  primary rests on Boltz-2 alone.
 - **Redocking control.** The docking setup is validated against PDB 1OIR, chosen because
   its ligand HDY is InChIKey-identical to evaluation lead CHEMBL102926 -- the only lead
   with a crystal structure, found by scanning all 539 CDK2 structures at 2.5 A or better.

@@ -118,7 +118,9 @@ Nothing here is hard; all of it blocks something later.
 - [x] Fix `best_of_n.py` sampling: **done 2026-11-25**, new `--gen-batch` (default
       `--n // 4`). The re-run is still outstanding.
 - [ ] Decide the endpoint question above. **STILL OPEN -- the one blocker on `src/eval/`.**
-- [x] Derive reward weights. **Done 2026-11-25:** `(2.75, 1, 1.75)`. The premise in
+- [x] Derive reward weights. **Done 2026-11-25:** `(2.75, 1, 1.75)` -- **later
+  superseded by `(3.25, 1, 2.0)`** when the surrogate was retrained (2026-11-27);
+  `configs/reward.yaml` is authoritative. The premise in
       this line was false -- nothing sits near 0.9. See Phase 0 results.
 
 ## Phase 0 results (2026-11-25)

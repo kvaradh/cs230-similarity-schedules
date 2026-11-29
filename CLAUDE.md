@@ -38,7 +38,10 @@ Four components. Each transformed to [0,1] before combination, combined as a **w
 geometric mean** (not arithmetic — geometric prevents one great component from masking a
 terrible one).
 
-1. Predicted activity: ensemble `mean - lambda * std` (uncertainty-penalized)
+1. Predicted activity: ensemble mean, with a **flat penalty above an uncertainty
+   threshold** (0.3400, the measured lower edge of the top quintile). The linear
+   `mean - lambda * std` form was the original design and was **withdrawn**: the
+   calibration does not support it, so lambda is 0. See `configs/reward.yaml`.
 2. QED (drug-likeness)
 3. Synthetic accessibility (inverted and clamped)
 4. Tanimoto similarity to the starting lead — **a hard gate, not a weighted term**
@@ -63,14 +66,18 @@ Everything except the floor schedule must be identical between `fixed-GRPO` and
 
 The surrogate **cannot** judge the result — the policy spent the run optimizing against
 it. Final judgment comes from scorers held out of training entirely: Boltz-2 and docking
-(smina). Primary endpoint is agreement-conditioned rank improvement, not raw score deltas.
+(**AutoDock Vina**, not smina -- smina is not installable without a source build).
+The primary endpoint is **per-lead mean rank change** under Boltz-2, revised
+2026-11-27 before any arm ran; the agreement-conditioned fraction is confirmatory
+only, and is reported as compromised because **Vina failed its validation gate**.
 See `docs/01-design-decisions.md`.
 
 ## Layout
 
 ```
 configs/          YAML run configs. All parameters live here.
-data/raw/         Downloaded ChEMBL / BindingDB dumps. Never edited.
+data/raw/         Downloaded ChEMBL dumps. Never edited. (BindingDB was in the
+                  original plan and is NOT used -- one endpoint, one source.)
 data/processed/   Curated, split datasets.
 src/data/         Curation, standardization, scaffold splitting.
 src/surrogate/    D-MPNN training and inference.
@@ -201,7 +208,7 @@ Settled, with reasoning in the docs: the ten evaluation leads and individual hol
 (open question 1), one core per lead in `configs/cores.yaml` (question 2), and a
 quantile-matched rather than shared-numeric floor (question 3, and `docs/01` change 4).
 
-Five things a future session must not re-derive from scratch:
+Things a future session must not re-derive from scratch:
 
 - **The surrogate is not reproducible.** Identical config and seeds move test RMSE by up
   to 0.04 and can flip the sign of the near-lead calibration statistic. Treat sub-0.05
@@ -220,7 +227,7 @@ Five things a future session must not re-derive from scratch:
   happily through the bug above. And note *valid* is not *core-retaining*: a decoration
   can decode to a disconnected molecule RDKit parses fine, so check `HasSubstructMatch`.
 - **The reward is not the bottleneck; generation is.** Measured in the slice, reward
-  scoring (5-member ensemble + RDKit) is **0.1% of wall time** against ~60 s/update on
+  scoring (5-member ensemble + RDKit) is **0.045% of wall time** against ~60 s/update on
   CPU. Do not optimize the reward. Do get on a GPU: at 60 s/update, 1,250 updates is ~21
   hours for ONE run, and Phase 2 wants 90.
 - **CHEMBL211514 was disqualified and is now replaced by CHEMBL84347** (2026-11-25).
@@ -279,7 +286,7 @@ untouched as the record of what was handed in), `final.tex` (the **Dec 4 report*
 `numbers.tex` (**generated** -- see below), `neurips_2026.sty`, `references.bib`,
 `phase3_bindingness.pdf`. The submitted milestone PDF is `ProjectMilestoneKavin.pdf`
 (gitignored). Compile locally with `tectonic -X compile final.tex`; the page count is a
-hard limit and only a real compile settles it. `final.tex` is **4 pages with the Results
+hard limit and only a real compile settles it. `final.tex` is **5 pages with the Results
 section still empty**, against the milestone's 5.
 
 **Do not type a number into the writeup by hand.** `scripts/emit_numbers.py` generates
