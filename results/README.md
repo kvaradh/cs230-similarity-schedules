@@ -1,0 +1,70 @@
+# `results/` — what is current, and what is superseded
+
+Each run directory holds **a copy of the config that produced it**, so "which
+settings produced this number" is answerable from the directory alone. Bulk
+outputs (checkpoints, per-molecule CSVs, adapters) are gitignored; the summary
+tables and config copies are committed.
+
+That has one consequence worth stating plainly, because it will otherwise look
+like a mistake: **superseded runs are committed too, and their config copies
+disagree with `configs/`.** That is the point of a config copy. The table below
+says which generation is which.
+
+## Lineage
+
+Three generations. **Only generation 3 may be quoted.**
+
+| generation | runs | status |
+|---|---|---|
+| **3 — current** | `data_notautomer`, `surrogate_notautomer`, `bestofn_final2`, `weights_final2`, `grpo_slice_84347` | **quote these** |
+| 2 — after the lead swap | `data_relead_84347`, `surrogate_relead84347`, `bestofn_relead84347`, `weights_relead84347`, `weights_bestofn_relead84347`, `bestofn_final`, `weights_final` | superseded |
+| 1 — phases 1–4 | `data_phase1`, `surrogate_phase2`, `phase3_combined`, `bestofn_phase4`, `bestofn_phase4b`, `weights_bestofn_phase4`, `reward_fix` | superseded |
+
+Note the naming trap: **`bestofn_final` and `weights_final` are *not* final.**
+They predate the chemistry audit; `bestofn_final2` and `weights_final2`
+replace them. The `_final` names were committed before the audit happened.
+
+## What invalidated the earlier generations
+
+Four changes, in the order they landed. Each one moved numbers, so a figure
+from generation 1 or 2 is not comparable with one from generation 3.
+
+1. **A lead was disqualified** (2026-11-25). `CHEMBL211514` failed its
+   screening criteria and was replaced by `CHEMBL84347`. Every one of its 22
+   candidate backups sat in the surrogate's `train` split, so the swap forced a
+   **surrogate retrain** to keep the held-out-from-surrogate guarantee honest.
+2. **Tautomer canonicalization was removed from curation.** RDKit's tautomer
+   scorer prefers an aromatic form that relocated real CDK2 inhibitors to a
+   different parent. Generations 1 and 2 were curated with it; generation 3 is
+   not — hence `_notautomer`. See `src/data/curate.py`.
+3. **Two inverted core stereocentres were corrected.** `CHEMBL5950534`'s
+   α-methyl centre was the enantiomer of its lead's, and `CHEMBL361348`'s
+   second ring centre flipped a 1,4-diaminocyclohexane from *cis* to *trans*.
+   Both are real SAR determinants.
+4. **The reward weights were re-derived** against the corrected surrogate,
+   landing on `(3.25, 1, 2.0)` — which is a fixed point: derived from a
+   best-of-N that already ran at those weights, the derivation re-recommends
+   them.
+
+### The stereo correction is visible in these files, on purpose
+
+`configs/cores.yaml` is correct. The generation-2 copy is not:
+
+| lead | `configs/cores.yaml` and `bestofn_final2/` | `bestofn_final/cores.yaml` |
+|---|---|---|
+| `CHEMBL5950534` | `C[C@@H](*)N` | `C[C@H](*)N` — enantiomer |
+| `CHEMBL361348` | `[C@H]3CC[C@H](*)` | `[C@H]3CC[C@@H](*)` — *cis*/*trans* |
+
+Nothing in the pipeline could have caught this: the Morgan fingerprint
+generator is built with `includeChirality=False`, so the Tanimoto similarity of
+an enantiomer pair is exactly 1.0000 and the similarity gate was blind to it.
+It was found by reading structures against their source papers. The per-lead
+floors did not change as a result, and that is not an oversight — the gate
+never saw the stereocentre in the first place.
+
+## Reproducing a generation-3 number
+
+The committed config copy is the input; the entry point is in `README.md`'s
+Reproducing section. Bulk artifacts are not in git — the frozen surrogate
+ensemble (`members/*.pt`) and the per-molecule score tables live on the
+cluster, so a figure that depends on them is rerun rather than read back.
