@@ -1355,3 +1355,87 @@ cell passes, every lead carries a distinct floor, and `check_frozen.py` reports
 all 27 frozen inputs unchanged. `scripts/bestofn_candidates.py` has been run on
 the cluster, so `score_boltz.sbatch`'s precondition is already satisfied ahead
 of the watcher reaching it.
+
+## The oracle was scoring the wrong species (2026-11-28, 16:50)
+
+Found while checking why the first finished Boltz shards reported 609, 611, 608
+and 597 scores out of 652. Not a shard failure: `boltz rc=0` on all four.
+
+**What was wrong.** `src/reward/compose.py` standardizes every molecule before
+scoring it -- strips counterions, neutralizes charges -- and the surrogate, QED,
+SA and the Tanimoto gate all act on that standardized parent
+(`tan = components.tanimoto_to_lead(safe, lead_smiles)`, where `safe` is built
+from the standardized SMILES). So `passes_eval_filter` is a property of the
+parent. `score_candidates.py` sent the oracle the raw `smiles` column instead:
+the policy's unstandardized decode.
+
+Measured over all 800 runs plus best-of-N:
+
+| quantity | value |
+|---|---|
+| survivor rows whose raw decode != its standardized form | 8.63% (42,875 / 497,069) |
+| distinct raw survivors | 10,415 |
+| distinct standardized parents | 9,370 |
+| raw molecules that standardize to something else | 2,277 |
+| of those, multi-fragment | 714 |
+
+Two consequences. Boltz refuses a multi-component ligand at input validation,
+so the salts and solvates produced no prediction directory and no score --
+95% of the missing molecules in each shard were multi-fragment, the remaining
+~2 per shard being genuine Boltz failures at ~0.3%. The rest of the diverging
+molecules *were* scored, in the wrong protonation state. And deduplication,
+which the entire oracle budget rests on, counted one parent appearing as both
+a free base and a salt as two distinct molecules.
+
+**Why it was a confound and not noise.** The divergence rate is not uniform
+across arms:
+
+| arm | rows where raw != standardized |
+|---|---|
+| curriculum-cosine / linear / step | 8.22 / 8.27 / 8.31 % |
+| fixed@p0.25 / p0.5 | 9.23 / 9.06 % |
+| loosening-cosine / linear / step | 8.48 / 8.40 / 8.47 % |
+| **best-of-N** | **14.85 %** |
+
+The arm most affected by the silent drop is the one that isolates whether
+training helps at all.
+
+**Why it survived.** `compute_endpoint.py` already counted distinct survivors
+and pass rates by `std_smiles` while joining oracle scores on raw `smiles`.
+The inconsistency was inside a single script, where neither half looks wrong
+on its own. The end-to-end check that validated the chain was 40 draws on one
+lead -- too small to contain a salt form.
+
+**The fix.** One molecule key, computed once by `compute_endpoint.oracle_key()`
+and `score_candidates.mol_key()`: canonical `std_smiles`, falling back to
+`smiles`. The rank-dedup pool uses it too, so a parent occupies one rank
+position rather than one per salt form. Verified: 0 of 214 molecules in a
+six-file smoke test are multi-fragment or unparseable under the new key.
+
+**What was kept.** The queued half of the Boltz array was cancelled (wrongly
+keyed, no GPU spent). The eight first-pass shards were kept, because for the
+~91% of molecules whose decode already equals its standardized form their
+scores are scores for the right species. `slurm/topup_and_endpoint.sh`
+snapshots those as a frozen prescored set, measures the corrected total rather
+than trusting a constant, and runs a top-up pass over the remainder.
+
+**Two traps worth not rediscovering.**
+
+- `--out-dir` is mandatory on the top-up. Boltz's prediction cache is keyed by
+  a per-shard index (`m000123`) recorded in `map_NNNN.json`, and `boltz.run`
+  omits `--override`, so it skips any record whose prediction directory already
+  exists. Reusing `results/oracle_boltz/` would match this pass's `m000123`
+  against the first pass's prediction for a *different* molecule and write a
+  confident score for the wrong structure.
+- A coverage gate must intersect the target molecule list, not divide by a
+  count. After the key changed the merged file legitimately holds first-pass
+  rows that are not in the target set at all, so a ratio would read high while
+  coverage of the molecules that matter was low. `--count-only
+  --dump-molecules` writes the target set for exactly this.
+
+**On the gate that caught it.** The 95% coverage gate added the night before is
+what stopped this -- it would have refused to compute the endpoint at 93.4%.
+But its remediation message said "resubmit the missing shards", and that fix
+would have failed indefinitely, because the molecules were unscorable rather
+than unscheduled. A gate that detects a shortfall is not the same as a gate
+that explains it.

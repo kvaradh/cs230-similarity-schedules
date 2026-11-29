@@ -243,6 +243,20 @@ Five things a future session must not re-derive from scratch:
   zero, and a **single** zero-component molecule once tripled the apparent activity
   spread and inverted the answer. `scripts/derive_weights.py` uses a robust spread over
   molecules with all components > 0. Re-derive whenever the surrogate changes.
+- **The oracle scores `std_smiles`, not `smiles`, and this is not a preference.**
+  The reward standardizes every molecule before scoring, and the Tanimoto gate acts on
+  the standardized parent, so `passes_eval_filter` is a property of that parent. Sending
+  the raw decode asked Boltz about a different species for 8.63% of survivor rows --
+  salts, solvates and charge variants -- and Boltz refuses a multi-component ligand
+  outright, so ~6.6% of molecules came back unscored at an uneven rate across arms
+  (8.2-9.2% for the trained arms, 14.9% for best-of-N). It also counted one parent as
+  two molecules when it appeared as both a free base and a salt: 10,415 raw survivors
+  are 9,370 real ones. One key, `oracle_key()` / `mol_key()`. See `docs/04`.
+- **Never point a Boltz re-run at an existing `--out-dir`.** The prediction cache is
+  keyed by a per-shard `m000123` index and `boltz.run` omits `--override`, so a re-run
+  whose molecule list differs will match its own index against the earlier run's
+  prediction for a different molecule and record a confident score for the wrong
+  structure.
 - **Probe frames must be deduped on `core_smiles`, not `core_label`.** A core re-probed
   in a later run gets a new label for the same physical core, so label-based dedup
   counted five cores twice and reported 27 configurations where there are 22. Fixed in
