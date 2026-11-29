@@ -24,6 +24,46 @@ Note the naming trap: **`bestofn_final` and `weights_final` are *not* final.**
 They predate the chemistry audit; `bestofn_final2` and `weights_final2`
 replace them. The `_final` names were committed before the audit happened.
 
+## Evaluation and endpoint runs (2026-11-27 to 29)
+
+These are not a fourth generation --- they consume generation 3 rather than
+replacing it --- but there are now enough of them that which one answers which
+question needs saying.
+
+| run | what it is | quotable as |
+|---|---|---|
+| `endpoint_primary` | **the pre-registered primary**, final checkpoint, arms only | the headline result |
+| `endpoint_trajectory` | `--checkpoint all`, for the initial/middle **trajectory** | its TRAJECTORY section only |
+| `endpoint_ck_initial`, `endpoint_ck_middle` | one run per checkpoint | absolute rank change at that checkpoint |
+| `contrast_movement`, `contrast_direction`, `contrast_level` | the three mechanism contrasts from `run_arms.sbatch`'s design block | paired tests for those pairs |
+| `endpoint_with_baseline` | the same leads with Graph-GA in the ranking pool | the baseline comparison, **not** the primary |
+| `oracle_boltz`, `oracle_boltz_std`, `oracle_boltz_ga` | the three oracle passes, shard dirs | merged into `oracle_boltz.csv` |
+| `vina_gate_p2.5`, `mmgbsa_gate_p2.5` | validation gates for the second and third scorers | both **failed**; see `docs/01` changes 6 and 8 |
+| `graphga_s*_CHEMBL*` | the 100 Graph-GA baseline runs | the baseline itself |
+
+Three traps in that table, all of which have already caused a wrong number
+once or come close to it:
+
+1. **`endpoint_trajectory` has a `primary_boltz` block and it must not be
+   quoted.** It was run with `--checkpoint all`, which pools initial-, middle-
+   and final-checkpoint molecules into one percentile pool per lead, so every
+   arm's percentile is diluted. Only its `trajectory` section is valid. The
+   pre-registered primary is `endpoint_primary` and nothing else.
+2. **`endpoint_with_baseline` is not a better primary.** The statistic is a
+   percentile rank within the pool scored for that lead, so adding Graph-GA's
+   molecules moves every arm's number even where the arm is unchanged. It
+   answers where the baseline places, not whether the arms differ.
+3. **A Boltz re-run must never point at an existing `--out-dir`.** The
+   prediction cache is keyed by a per-shard `m000123` index, so a re-run whose
+   molecule list differs will match its own index against the previous run's
+   prediction for a different molecule and record a confident score for the
+   wrong structure. Each pass has its own directory for this reason.
+
+`writeup/numbers.tex` is generated from these by `scripts/emit_numbers.py`,
+and every macro carries the run it came from in a trailing comment --- so the
+answer to "which run produced this number in the report" is in the file that
+defines it.
+
 ## What invalidated the earlier generations
 
 Four changes, in the order they landed. Each one moved numbers, so a figure
