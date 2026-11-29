@@ -257,6 +257,16 @@ Five things a future session must not re-derive from scratch:
   whose molecule list differs will match its own index against the earlier run's
   prediction for a different molecule and record a confident score for the wrong
   structure.
+- **`canonical_tautomer` was a dead config flag, and it lies in five run
+  configs.** No code has ever read it. It survived the chemistry audit that
+  removed tautomer canonicalization from `src/data/curate.py`, and because every
+  run copies `configs/data.yaml` into its results directory as the record of
+  what produced it, `data_phase1`, `data_relead_84347`, `surrogate_phase2`,
+  `surrogate_relead84347` and `data_notautomer` all assert
+  `canonical_tautomer: true` -- the opposite of what ran, in a chain named
+  `_notautomer`. Deleted from the live config (not set to `false`, which would
+  imply a switch that exists); the historical copies are left alone and the
+  correction is in `results/data_notautomer/summary.md`. Do not "restore" it.
 - **Probe frames must be deduped on `core_smiles`, not `core_label`.** A core re-probed
   in a later run gets a new label for the same physical core, so label-based dedup
   counted five cores twice and reported 27 configurations where there are 22. Fixed in

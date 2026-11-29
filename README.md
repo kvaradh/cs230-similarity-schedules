@@ -79,6 +79,18 @@ recorded in [`docs/01-design-decisions.md`](docs/01-design-decisions.md).
 | fixed-GRPO | yes | fixed at final value | matched control |
 | curriculum-GRPO | yes | rises on schedule | the contribution |
 | loosening-GRPO | yes | falls on schedule | whether tightening matters, or only movement |
+| Graph-GA | n/a (not RL) | fixed at final value | whether any of this beats a genetic algorithm |
+
+Graph-GA is an external, non-RL control: the graph crossover and seven-operator mutation
+set of Jensen (2019), which GuacaMol uses as its baseline, through `mol_ga` with the
+operators unmodified -- a hand-rolled GA that underperforms is indistinguishable from
+evidence that GRPO wins. It optimizes the same reward at the same per-lead floor. Budget
+matching is the whole claim there and the two conventions disagree: GRPO pays for every
+sampled completion whether or not it has produced that molecule before, while `mol_ga`
+caches and pays only for distinct molecules. We match on the distinct count, the more
+generous reading for the baseline, and report both -- over its 100 runs Graph-GA spends a
+median 19,678 distinct evaluations of 20,000 while *proposing* a median 62,065, i.e.
+2.2-6.2x GRPO's budget. It is at least as well resourced under either convention.
 
 Ten seeds x ten held-out evaluation leads x eight configurations (two fixed floors,
 three curriculum shapes, three loosening shapes) = 800 runs. Everything except the floor
@@ -229,7 +241,10 @@ python scripts/best_of_n.py --n 2000 --gen-batch 500 \
 # derivation re-recommends (3.25, 1, 2.0). Re-derive whenever the surrogate changes.
 python scripts/derive_weights.py --bestofn results/bestofn_final2
 
-# GRPO: screen prompts once on the frozen policy, then run the arms
+# GRPO: screen prompts once on the frozen policy, then run the arms.
+# configs/prompts.yaml is COMMITTED, so this step is only needed if you change
+# the cores or the policy -- run_arm.py refuses to start without it, and core
+# retention is deterministic in the SAFE encoding rather than random.
 python scripts/screen_prompts.py
 python scripts/grpo_slice.py --lead CHEMBL84347 --updates 30   # vertical slice
 python scripts/run_arm.py --arm curriculum --lead CHEMBL84347 --seed 0
