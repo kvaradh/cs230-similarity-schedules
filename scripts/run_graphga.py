@@ -100,6 +100,9 @@ def main() -> int:
                     help="overrides the config; the config is the record")
     ap.add_argument("--accelerator", default="cpu")
     ap.add_argument("--run-id", default=None)
+    ap.add_argument("--max-seconds", type=int, default=None,
+                    help="override the config's wall-clock ceiling; used to "
+                         "prove the ceiling fires and still writes artifacts")
     ap.add_argument("--max-evaluations", type=int, default=None,
                     help="override the config's budget. For smoke tests only; "
                          "summary.json records the value actually used, so a "
@@ -110,6 +113,8 @@ def main() -> int:
     gacfg = graph_ga.GAConfig.from_yaml(cfg)
     if args.max_evaluations is not None:
         gacfg.max_evaluations = args.max_evaluations
+    if args.max_seconds is not None:
+        gacfg.max_seconds = args.max_seconds
     rcfg_path = REPO / cfg["reward_config"]
     dcfg = yaml.safe_load((REPO / cfg["data_config"]).read_text())
     rcfg = compose.RewardConfig.from_yaml(yaml.safe_load(rcfg_path.read_text()))
@@ -202,6 +207,12 @@ def main() -> int:
         "seed_population_evaluations": res.seed_cost,
         "generations_run": res.planned_generations,
         "continuation_chunks": res.chunks,
+        # Which bound actually ended the search. "budget" / "converged" mean
+        # the baseline was given everything it could use; "time" or "cap" mean
+        # it was cut off, which changes how the comparison must be read.
+        "stopped_on": res.stopped_on,
+        "ga_seconds": res.seconds,
+        "max_seconds": gacfg.max_seconds,
         "reward_proposals_incl_duplicates": res.proposals,
         "budget_fraction_used": round(
             res.unique_evaluations / max(gacfg.max_evaluations, 1), 4),

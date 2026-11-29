@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import math
 import random
+import sys
+import time
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -44,6 +46,7 @@ class GAConfig:
     init_pool_cap: int = 300
     max_generations_cap: int = 2000
     min_new_per_chunk: int = 50
+    max_seconds: int = 23400
 
     @classmethod
     def from_yaml(cls, cfg: dict) -> "GAConfig":
@@ -58,6 +61,7 @@ class GAConfig:
             init_pool_cap=int(init.get("pool_cap", 300)),
             max_generations_cap=int(cfg.get("max_generations_cap", 2000)),
             min_new_per_chunk=int(cfg.get("min_new_per_chunk", 50)),
+            max_seconds=int(cfg.get("max_seconds", 23400)),
         )
 
     def generations_for(self, already_used: int) -> int:
@@ -87,6 +91,8 @@ class GARun:
     planned_generations: int = 0
     chunks: int = 0
     proposals: int = 0
+    stopped_on: str = "unknown"
+    seconds: float = 0.0
     notes: list[str] = field(default_factory=list)
 
 
@@ -192,18 +198,50 @@ def run(lead_smiles: str, reward_fn, cfg: GAConfig, seed: int) -> GARun:
     # sharing one cache so nothing is rescored. The loop ends when the budget
     # is spent, when a chunk discovers no new molecule at all (genuine
     # convergence, reported), or at the generation cap.
+    # A WALL-CLOCK CEILING, not a tuning knob. The loop above stops on the
+    # evaluation budget, convergence or the generation cap -- none of which is
+    # bounded in TIME, and the array that runs this has an 8 h walltime. A run
+    # killed by Slurm writes no summary.json and no candidates, so 100 runs
+    # could each burn 8 h of CPU and leave nothing to report. The ceiling is
+    # set below the walltime, the chunk length is trimmed so a chunk cannot
+    # overrun it, and if it fires it is recorded in `stopped_on` and in the
+    # notes -- a time-limited baseline is reported as one, never passed off as
+    # a converged one.
+    t0 = time.monotonic()
     population = list(pop)
     gen_info: list[dict] = []
     total_gens = 0
     chunk = 0
+    stopped_on = "budget"
     while True:
         used_before = len(seen)
         if used_before >= cfg.max_evaluations:
+            stopped_on = "budget"
+            break
+        elapsed = time.monotonic() - t0
+        if elapsed >= cfg.max_seconds:
+            notes.append(
+                f"stopped on the {cfg.max_seconds} s wall-clock ceiling after "
+                f"{total_gens} generations with {len(seen)} of "
+                f"{cfg.max_evaluations} evaluations used. This run is time "
+                "limited, not converged.")
+            stopped_on = "time"
             break
         gens = min(cfg.generations_for(used_before),
                    cfg.max_generations_cap - total_gens)
+        # Trim the chunk to what the remaining time affords, measured from this
+        # run's own generations rather than assumed, so the ceiling cannot be
+        # overshot by a whole chunk.
+        if total_gens > 0:
+            s_per_gen = elapsed / total_gens
+            affordable = int((cfg.max_seconds - elapsed) / max(s_per_gen, 1e-9))
+            gens = max(min(gens, affordable), 1)
         if gens <= 0:
+            stopped_on = "cap"
             break
+        print(f"[graph-ga] chunk {chunk}: {gens} generations, "
+              f"{len(seen)}/{cfg.max_evaluations} unique evaluations, "
+              f"{elapsed / 60:.1f} min elapsed", flush=True)
         res = default_ga(
             starting_population_smiles=population,
             scoring_function=counted,
@@ -234,11 +272,13 @@ def run(lead_smiles: str, reward_fn, cfg: GAConfig, seed: int) -> GARun:
                     "this population, and is demonstrated so rather than "
                     "assumed.")
             notes.append(stop)
+            stopped_on = "converged"
             break
         if total_gens >= cfg.max_generations_cap:
             notes.append(
                 f"stopped at the {cfg.max_generations_cap}-generation cap with "
                 f"{len(seen)} of {cfg.max_evaluations} evaluations used")
+            stopped_on = "cap"
             break
 
     used = len(seen)
@@ -264,4 +304,5 @@ def run(lead_smiles: str, reward_fn, cfg: GAConfig, seed: int) -> GARun:
                  generations=gen_info, init_size=len(pop),
                  init_gate_pass=n_pass, budget=cfg.max_evaluations,
                  seed_cost=seed_cost, planned_generations=total_gens,
-                 chunks=chunk, proposals=proposals, notes=notes)
+                 chunks=chunk, proposals=proposals, stopped_on=stopped_on,
+                 seconds=round(time.monotonic() - t0, 1), notes=notes)

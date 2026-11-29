@@ -49,6 +49,16 @@ max_generations_cap: 2000
 # budget. summary.json records the stop reason and the fraction used.
 min_new_per_chunk: 50
 
+# WALL-CLOCK CEILING, in seconds. Not a tuning knob: none of the stopping
+# rules above is bounded in time, and `slurm/run_graphga.sbatch` has an 8 h
+# walltime. A run Slurm kills writes no summary.json and no candidates, so
+# without this the array could spend 800 core-hours and leave nothing to
+# report. 6.5 h leaves 1.5 h of headroom, and the loop trims its last chunk to
+# fit rather than overrunning by a whole chunk. If it fires, summary.json's
+# `stopped_on` reads "time" and the run is reported as time limited, not
+# converged.
+max_seconds: 23400
+
 init:
   # The starting population is the lead plus mutants of the lead, because this
   # is lead OPTIMIZATION: a population sampled from a library would start
