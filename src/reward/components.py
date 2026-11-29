@@ -28,6 +28,13 @@ if _SA_DIR not in sys.path:
     sys.path.append(_SA_DIR)
 import sascorer  # noqa: E402
 
+# includeChirality is left at its default of False, so this fingerprint cannot
+# see stereochemistry: the Tanimoto of an enantiomer pair is exactly 1.0000.
+# That is not a tuning choice to revisit casually -- it is the reason two cores
+# shipped with inverted stereocentres and the similarity gate scored them at
+# full credit (configs/cores.yaml). Anything relying on tanimoto_to_lead() as a
+# chemistry check, rather than as a shape/topology constraint, is relying on
+# something this does not provide.
 _FPGEN = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
 
 

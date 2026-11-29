@@ -53,10 +53,9 @@ class Box:
 def fetch_pdb(pdb_id: str = PDB_ID, dest: Path | None = None) -> Path:
     """Return the cached asymmetric unit, downloading only if necessary.
 
-    MUST be primed from a login node. the cluster compute nodes have no outbound
-    internet -- proven 2026-11-27, they fail with
-    `the site proxy -- No route to host` -- so a job that reaches for
-    RCSB dies instantly. The structure never changes, so caching it under
+    MUST be primed from a login node. The compute nodes have no outbound
+    internet -- proven 2026-11-27, they fail with `No route to host` against
+    the site proxy -- so a job that reaches for RCSB dies instantly. The structure never changes, so caching it under
     src/eval/assets/ is both correct and the only thing that works on a
     compute node.
     """

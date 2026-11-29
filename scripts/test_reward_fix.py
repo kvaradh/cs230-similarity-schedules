@@ -35,6 +35,7 @@ sys.path.insert(0, str(REPO))
 
 from rdkit import Chem, RDLogger  # noqa: E402
 
+from src.policy.schedules import floor_for_pass_fraction  # noqa: E402
 from src.reward import components, compose  # noqa: E402
 from src.surrogate import dmpnn  # noqa: E402
 
@@ -70,7 +71,15 @@ def main() -> int:
         for cid, core in cores.items():
             lead_smi = D.loc[cid, "smiles"]
             mapping = core.get("floor_by_pass_fraction") or {}
-            floor = float(mapping.get(f"{pass_target:.2f}", base.similarity_floor))
+            # floor_for_pass_fraction, NOT mapping.get(..., similarity_floor).
+            # The dict get only works while the target is exactly a tabulated point.
+            # At any other value every lead silently falls back to the SHARED
+            # similarity_floor (0.45) -- the one shared number the per-lead
+            # quantile design exists to avoid -- and still prints a plausible
+            # floor. Measured 2026-11-28: identical to the old path at p=0.25
+            # (max diff 0.00e+00), but p=0.20/0.30/0.40 collapse 10/10 leads.
+            # The helper interpolates, clamps, and raises on an empty mapping.
+            floor = floor_for_pass_fraction(mapping, pass_target)
             cfg = compose.RewardConfig(
                 **{**base.__dict__, "similarity_floor": floor,
                    "alert_catalogs": cats})

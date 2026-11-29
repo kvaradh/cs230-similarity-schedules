@@ -20,7 +20,7 @@ the scheduled and fixed arms finish at the same floor, so the comparison is betw
 training paths, not endpoints.
 
 Two mechanisms are claimed. Early freedom lets the policy learn what the reward responds
-to before being confined. And because GRPO computes advantages within a sampled group, a
+to before being confined. And because GRPO (Group Relative Policy Optimization) computes advantages within a sampled group, a
 loose early floor keeps samples inside the gate and preserves reward variance, where a
 tight floor can zero out an entire group and starve the update of signal.
 
@@ -54,13 +54,18 @@ The surrogate cannot judge the result, since the policy spent the run optimizing
 it and may have learned its errors rather than real chemistry. Final judgment comes from
 scorers held out of training entirely: Boltz-2 and physics-based docking.
 
-The primary endpoint is **agreement-conditioned rank improvement**: among candidates
-satisfying the final floor, the fraction per lead ranked better than the starting lead by
-two mechanistically different independent scorers, with paired tests across leads and
-bootstrap confidence intervals.
+The primary endpoint is **per-lead mean rank change** relative to the starting lead,
+computed separately per scorer, with paired tests across leads and bootstrap confidence
+intervals. The **agreement-conditioned fraction** -- the share per lead ranked above the
+lead by both Boltz-2 and docking -- is retained as the confirmatory endpoint. Both were
+pre-registered; the primary was revised to the mean-rank form on 2026-11-27, *before any
+arm had run*, because five of the ten leads already saturate a top-k counter at 25/25 in
+best-of-N, so such a counter cannot separate the arms on half the leads
+(`docs/01-design-decisions.md`, change 1).
 
-The floor is **not one shared number**. The bindingness probe found the usable window to
-be lead-specific, so it is defined as a fixed quantile of the frozen policy's own
+The floor is **not one shared number**. The bindingness probe -- which measures what fraction
+of a core's samples clear the floor at all (`scripts/bindingness_probe.py`) -- found the
+usable window to be lead-specific, so it is defined as a fixed quantile of the frozen policy's own
 similarity distribution: the quantile is common across leads and arms, the numeric value
 is not. A single common numeric floor is retained as a secondary robustness check.
 
@@ -104,8 +109,9 @@ many (lead, seed) cells are controlled comparisons.
 _The 800-run arm array is executing; the held-out scorers are built and both have been
 validated._ What has been measured:
 
-- **Dataset.** 4,902 raw ChEMBL records to 2,041 unique IC50 compounds, scaffold-disjoint
-  1,592 / 204 / 205, plus 30 near-lead analogs and 10 evaluation leads held out.
+- **Dataset.** 4,902 raw ChEMBL records to 2,043 unique IC50 compounds, scaffold-disjoint
+  1,594 / 204 / 205, plus 30 near-lead analogs and 10 evaluation leads held out
+  (`results/data_notautomer/summary.md`).
 - **Surrogate.** 5-member D-MPNN ensemble, test RMSE 0.9305 / Spearman 0.6330
   (`results/surrogate_notautomer`, scaffold-disjoint 1594/204/205). ECFP4 baselines are
   competitive and the random forest is in fact ahead on the test split (0.8762 / 0.6588);
@@ -212,9 +218,14 @@ src/surrogate/    D-MPNN training and inference.
 src/policy/       safe-gpt loading, SAFE decoration, sampling.
 src/reward/       Reward components and composition.
 src/eval/         Docking, Boltz-2, metrics.
+src/baseline/     Graph-GA, the external non-RL control.
 scripts/          Entry points.
+slurm/            Cluster submission scripts and the unattended drivers.
 results/<run_id>/ Outputs, each with a copy of the config that produced it.
+                  See results/README.md for which generation may be quoted.
 docs/             Project context and design reasoning.
+writeup/          Report sources. numbers.tex is generated, never hand-typed.
+notebooks/        Exploration only. Nothing load-bearing.
 ```
 
 ## Reproducing
@@ -267,12 +278,16 @@ config fields and are fixed.
 - [`docs/02-build-plan.md`](docs/02-build-plan.md) — phase plan
 - [`docs/03-open-questions.md`](docs/03-open-questions.md) — decisions still open, and
   verification items
+- [`docs/04-endgame-plan.md`](docs/04-endgame-plan.md) — **the operative plan**, and the
+  engineering record of what each measurement actually showed. Supersedes `docs/02`'s
+  post-milestone section wherever the two compete for time. The longest document here;
+  read it when you want to know *why* something is the way it is.
 
 ## Data
 
 CDK2 bioactivity from [ChEMBL](https://www.ebi.ac.uk/chembl/) (target `CHEMBL301`,
 CC BY-SA 3.0). BindingDB was in the original plan but is **not** used: ChEMBL alone
-supplied 2,041 curated IC50 compounds, and adding a second source would have meant
+supplied 2,043 curated IC50 compounds, and adding a second source would have meant
 reconciling two curation conventions for no clear gain. IC50 and Ki are kept as separate
 endpoints rather than pooled. Splits are Bemis-Murcko scaffold-disjoint,
 so reported error measures generalization to unfamiliar chemistry.

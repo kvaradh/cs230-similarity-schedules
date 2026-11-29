@@ -12,7 +12,6 @@ chemprop>=2.0
 safe-mol
 
 # Data sources
-chembl_webresource_client
 requests          # used directly by src/data/fetch.py
 
 # Policy / RL
@@ -34,8 +33,14 @@ datasets==5.0.1
 # transformers/peft/trl working set.
 mol_ga==0.2.1
 
-# Eval (install when phase 5 starts)
-# boltz
+# Eval. INSTALL THESE IN A SEPARATE ENVIRONMENT (the sbatch files call it
+# `cs230eval`). Boltz's resolver moves torch and would disturb the pinned
+# transformers/peft/trl working set above, which is the one thing that must not
+# move -- `safe` depends on transformers internals. Versions are the ones the
+# reported oracle scores were produced with.
+boltz==2.2.1
+meeko==0.8.0
+vina==1.2.7
 
 # Plotting
 matplotlib
