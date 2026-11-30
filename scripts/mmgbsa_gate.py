@@ -173,7 +173,38 @@ class MMGBSA:
             forcefield_kwargs={"constraints": None, "rigidWater": False,
                                "removeCMMotion": False})
         self._sys_rec = sg_rec.create_system(self.rec.topology)
+        # Reference receptor geometry, for the RMSD guard above.
+        import numpy as _np0
+        self._rec_heavy = _np0.array(
+            [a.index for a in self.rec.topology.atoms()
+             if a.element is not None and a.element.symbol != "H"])
+        self._rec_heavy_xyz = _np0.array(
+            self.rec.positions.value_in_unit(unit.nanometer),
+            dtype=float)[self._rec_heavy]
+
+        self._sys_rec_vac = sg_rec.create_system(self.rec.topology)
+        n = self._strip_gb(self._sys_rec_vac)
+        if n == 0:
+            raise RuntimeError(
+                "no GB force found in the receptor system, so the gas-phase "
+                "decomposition would silently equal the solvated one")
         return self
+
+    @staticmethod
+    def _strip_gb(system) -> int:
+        """Remove the implicit-solvent force, leaving the gas-phase system.
+
+        Cheaper and less error-prone than parameterising a second time: the
+        solvated and vacuum systems then differ by exactly one force, so
+        dE_gas and dG_total are guaranteed to come from identical force field
+        terms otherwise. Returns how many forces were removed, so a silent
+        zero cannot be mistaken for a vacuum system.
+        """
+        idx = [i for i in range(system.getNumForces())
+               if "GB" in type(system.getForce(i)).__name__]
+        for i in reversed(idx):
+            system.removeForce(i)
+        return len(idx)
 
     def _platform(self):
         if self.platform_name:
@@ -281,6 +312,14 @@ class MMGBSA:
         # system rather than from sys_c, because sys_c is bound to the
         # Simulation that every pose reuses.
         sys_c_clean = sg.create_system(cplx_top)
+        # Gas-phase twins, for the decomposition. dG_total lumps the
+        # interaction energy and the solvation change together; splitting them
+        # says WHICH half is failing, and it is common for GB solvation to be
+        # the noise source while raw interaction energy ranks better.
+        sys_c_vac = sg.create_system(cplx_top)
+        sys_l_vac = sg.create_system(lig_top)
+        if not (self._strip_gb(sys_c_vac) and self._strip_gb(sys_l_vac)):
+            return {"error": "no GB force to strip; decomposition invalid"}
         nrec = self.n_rec_atoms
         import numpy as _np
 
@@ -304,10 +343,28 @@ class MMGBSA:
                 g_c = self._energy(sys_c_clean, cplx_top, mpos)
                 g_r = self._energy(sys_r, self.rec.topology, mpos[:nrec])
                 g_l = self._energy(sys_l, lig_top, mpos[nrec:])
+                e_c = self._energy(sys_c_vac, cplx_top, mpos)
+                e_r = self._energy(self._sys_rec_vac, self.rec.topology,
+                                   mpos[:nrec])
+                e_l = self._energy(sys_l_vac, lig_top, mpos[nrec:])
             except Exception as e:
                 errs.append(f"pose {i}: {type(e).__name__}")
                 continue
-            results.append({"pose": i, "dg": g_c - g_r - g_l,
+            dg = g_c - g_r - g_l
+            de = e_c - e_r - e_l
+            # How far the receptor moved. Without this an unrestrained run is
+            # uninterpretable: a changed dG could be better physics (induced
+            # fit) or a protein the minimiser has wrecked, and the energy
+            # alone cannot tell those apart. Heavy atoms only, since hydrogens
+            # were added by PDBFixer and are expected to move.
+            mv = _np.asarray(mpos.value_in_unit(unit.nanometer)
+                             if hasattr(mpos, "value_in_unit") else mpos,
+                             dtype=float)[:nrec][self._rec_heavy]
+            rec_rmsd = float(
+                _np.sqrt(((mv - self._rec_heavy_xyz) ** 2).sum(axis=1).mean())
+                * 10.0)
+            results.append({"pose": i, "dg": dg, "de_gas": de,
+                            "dg_solv": dg - de, "receptor_rmsd": rec_rmsd,
                             "g_complex": g_c, "g_receptor": g_r,
                             "g_ligand": g_l})
         del sim, integrator
@@ -315,7 +372,14 @@ class MMGBSA:
             return {"error": ("all poses failed: " + "; ".join(errs))[:160]}
 
         best = min(results, key=lambda r: r["dg"])
-        return {"dg": best["dg"], "g_complex": best["g_complex"],
+        # The decomposition is reported for the pose dG chose, so all three
+        # numbers describe one geometry rather than three different ones.
+        return {"dg": best["dg"], "de_gas": best["de_gas"],
+                "dg_solv": best["dg_solv"],
+                "receptor_rmsd": best["receptor_rmsd"],
+                "receptor_rmsd_max": max(r["receptor_rmsd"]
+                                         for r in results),
+                "g_complex": best["g_complex"],
                 "g_receptor": best["g_receptor"],
                 "g_ligand": best["g_ligand"],
                 "best_pose": best["pose"], "n_poses_scored": len(results),
@@ -370,6 +434,21 @@ def report(df, out: Path, rec: dict, name: str = "summary.json") -> int:
         rec["partial_spearman_controlling_size"] = float(r_par)
         rec["partial_p"] = float(p_par)
         print(f"\n  partial rho (size controlled) {r_par:+.4f}  p {p_par:.4f}")
+
+    # Which HALF of the calculation carries signal, if either.
+    if "receptor_rmsd" in df:
+        print(f"\n  receptor heavy-atom RMSD after minimisation: "
+              f"median {df.receptor_rmsd.median():.2f} A, "
+              f"max {df.receptor_rmsd_max.max():.2f} A")
+        rec["receptor_rmsd_median"] = float(df.receptor_rmsd.median())
+        rec["receptor_rmsd_max"] = float(df.receptor_rmsd_max.max())
+
+    for col, nm in (("de_gas", "gas-phase interaction"),
+                    ("dg_solv", "solvation change")):
+        if col in df:
+            r_h, p_h, n_h = spearman(df[col], df.p_activity)
+            rec[f"spearman_{col}"], rec[f"p_{col}"] = r_h, p_h
+            print(f"\n  {nm:<22} rho {r_h:+.4f} p {p_h:.4f} n {n_h}")
 
     # Head-to-head with Vina on the identical poses, which is the comparison
     # that says whether rescoring bought anything.
