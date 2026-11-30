@@ -104,19 +104,30 @@ writeup/          Overleaf inputs for the report (see the Writeup section).
 
 ## Current phase
 
-Updated 2026-11-27. The Nov 10 milestone is submitted. Phases 0 to 4 are done (data,
-surrogate, feasibility probe, reward + best-of-N), the chemistry audit's fixes are in
-(tautomer canonicalization removed from curation, two inverted core stereocentres
-corrected, standardization and an element whitelist moved inside the reward), and the
-**800-run arm array is executing on the cluster**.
+Updated 2026-11-29. **All compute is finished and the cluster is released.** The Nov 10
+milestone is submitted, phases 0 to 4 are done, the chemistry audit's fixes are in, the
+800-run array completed, both oracles were put through the same validation gate (Boltz-2
+passed, Vina failed), and every endpoint, contrast and baseline run has landed.
 
-`src/eval/` is built and both oracles are validated -- see the handover note below for
-the numbers. What remains before the Dec 4 report:
+**The result is a directional null.** The primary -- per-lead mean rank change under
+Boltz-2, curriculum-linear against fixed@p0.25 -- is **+0.0133**, CI [-0.0001, +0.0269],
+p 0.131, favouring the curriculum on 6 of 10 leads. 45.8% of the paired test's variance
+is seed noise; 24 leads would be needed for 80% power, and more leads are *blocked*
+because every molecule meeting the lead criteria sits in the surrogate's training split.
+The project's only significant findings are in training diagnostics (dead groups 8.57x
+rarer than under a tight fixed floor, p 0.0020, 10/10 leads) and in the baseline contrast.
 
-1. the array finishing, then `scripts/verify_arms.py results/arm_*` reporting
-   **100/100 cells are controlled comparisons**
-2. `scripts/sample_candidates.py` turning adapters into scored candidate sets
-3. running the two oracles over those candidates and computing the endpoint
+**The Graph-GA control is the sharpest result, and it bounds the claim.** Graph-GA
+optimizes the same reward and beats every arm on it (-0.1772, p 0.0020, 0/10 leads;
+unchanged when subsampled to the arms' molecule count). But its best molecules abandon
+the committed core in **92 of 100 cells** where the arms retain it in 100 of 100, at
+*matched* Tanimoto to the lead -- so **a Tanimoto floor does not enforce scaffold
+retention**, and part of the gap is search space rather than optimizer. See
+`scripts/graphga_contrast.py` and `results/graphga_contrast/`.
+
+What remains before the Dec 4 report is **writing, not computing**: Kavin's review pass
+on `writeup/final.tex`, whose two open judgement calls are how hard to push the Boltz-2
+leakage limitation and how to present a null primary.
 
 The primary endpoint is **settled but was revised**: as of 2026-11-27, *before any arm
 run*, it is **per-lead mean rank change** -- the exact wording already pre-registered in

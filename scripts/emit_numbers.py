@@ -83,7 +83,7 @@ class Numbers:
                           "Boltz", "Redock", "Artifact", "Endpoint", "Arm",
                           "Traj", "Collapse", "Robust", "Coverage",
                           "Power", "Contrast", "Dead", "LeadPr", "Pool",
-                          "GraphGa", "Mmgbsa")
+                          "GraphGa", "Mmgbsa", "Oracle")
         missing = sorted(n for n in wanted - have
                          if n.startswith(known_prefixes))
         for n in missing:
@@ -157,6 +157,8 @@ def main() -> int:
     ap.add_argument("--mmgbsa-singlepose", default="mmgbsa_gate_p2.5",
                     help="the superseded single-pose run, emitted for the "
                          "comparison that shows pose choice mattered")
+    ap.add_argument("--graphga-contrast", default="graphga_contrast",
+                    help="run id of scripts/graphga_contrast.py's artifact")
     ap.add_argument("--trajectory-endpoint", default="endpoint_trajectory",
                     help="results/<id> for the initial/middle checkpoints. "
                          "A SECOND run is needed because the primary is "
@@ -461,6 +463,109 @@ def main() -> int:
     else:
         print("  [absent] results/graphga_s*_CHEMBL*/summary.json -- "
               "baseline macros will be placeholders")
+
+    # --- the Graph-GA contrast ------------------------------------------------
+    # Separate from the block above on purpose. Those macros are properties of
+    # the SEARCH (did it spend its budget, did it optimize); these are the
+    # COMPARISON against the arms, and the comparison needs four measurements
+    # rather than one because the baseline is not another arm -- different
+    # search, different action space, different molecule count. Emitting a
+    # single "the GA won/lost" scalar would be the mistake the artifact exists
+    # to prevent.
+    gc = REPO / "results" / args.graphga_contrast / "contrast.json"
+    if gc.exists():
+        c = json.loads(gc.read_text())
+        src = f"{args.graphga_contrast}/contrast.json"
+        base = c["baseline_arm"]
+        ref = c["draw_count_corrected"]["reference_arm"]
+        N.add("graph ga contrast reference arm", arm_tex(ref), src)
+        N.add("graph ga contrast distinct ga",
+              c["distinct_molecules_per_cell"][base], src, "{:.1f}")
+        N.add("graph ga contrast distinct arm",
+              c["distinct_molecules_per_cell"][ref], src, "{:.1f}")
+        N.add("graph ga contrast tanimoto ga",
+              c["mean_tanimoto_to_lead"][base], src)
+        N.add("graph ga contrast tanimoto arm",
+              c["mean_tanimoto_to_lead"][ref], src)
+
+        so = c["shared_objective"]
+        N.add("graph ga contrast best reward ga",
+              so["mean_best_reward_per_cell"][base], src)
+        N.add("graph ga contrast best reward arm",
+              so["mean_best_reward_per_cell"][ref], src)
+        d = so["paired_vs_baseline"][ref]
+        N.add("graph ga contrast reward diff", d["mean_difference"], src)
+        N.add("graph ga contrast reward p", d["wilcoxon_p"], src)
+        N.add("graph ga contrast reward leads", d["leads_favouring_arm"], src, "{:d}")
+        N.add("graph ga contrast n leads", d["n_leads"], src, "{:d}")
+        # The worst case across arms, so the report can say "every arm" and
+        # cite the weakest instance of the claim rather than the strongest.
+        worst = max((v["mean_difference"], a)
+                    for a, v in so["paired_vs_baseline"].items()
+                    if "error" not in v and a != "best-of-N")
+        N.add("graph ga contrast reward diff weakest", worst[0], src)
+        N.add("graph ga contrast reward diff weakest arm", arm_tex(worst[1]), src)
+        N.add("graph ga contrast reward p max",
+              max(v["wilcoxon_p"] for a, v in so["paired_vs_baseline"].items()
+                  if "error" not in v and a != "best-of-N"), src)
+
+        dc = c["draw_count_corrected"]
+        N.add("graph ga contrast subsample n",
+              dc["subsampled_to_n_distinct"], src, "{:d}")
+        N.add("graph ga contrast subsample reps", dc["replicates"], src, "{:d}")
+        N.add("graph ga contrast best reward ga subsampled",
+              dc["baseline_best_reward_subsampled"], src)
+        ds = dc["paired_vs_baseline"][ref]
+        N.add("graph ga contrast reward diff subsampled", ds["mean_difference"], src)
+        N.add("graph ga contrast reward p subsampled", ds["wilcoxon_p"], src)
+        N.add("graph ga contrast reward leads subsampled",
+              ds["leads_favouring_arm"], src, "{:d}")
+
+        ret = c["action_space"]["best_molecule_retains_committed_core"]
+        N.add("graph ga contrast core kept ga", ret[base]["retained"], src, "{:d}")
+        N.add("graph ga contrast core cells", ret[base]["n"], src, "{:d}")
+        N.add("graph ga contrast core kept arm", ret[ref]["retained"], src, "{:d}")
+        N.add("graph ga contrast core abandoned ga",
+              ret[base]["n"] - ret[base]["retained"], src, "{:d}")
+
+        for scorer in ("boltz", "vina"):
+            blk = c["oracle"].get(scorer)
+            if not blk:
+                continue
+            tag = f"graph ga contrast {scorer}"
+            N.add(f"{tag} ga", blk["mean_rank_change"][base], src)
+            N.add(f"{tag} arm", blk["mean_rank_change"][ref], src)
+            v = blk["paired_vs_baseline"][ref]
+            N.add(f"{tag} diff", v["mean_difference"], src)
+            N.add(f"{tag} p", v["wilcoxon_p"], src)
+            N.add(f"{tag} leads", v["leads_favouring_arm"], src, "{:d}")
+
+        ag = c.get("oracle_agreement") or {}
+        N.add("oracle agreement n", ag.get("n"), src, "{:d}")
+        N.add("oracle spearman vina boltz", ag.get("spearman_vina_boltz"), src)
+        N.add("oracle spearman logp vina", ag.get("spearman_logp_vina"), src)
+        N.add("oracle spearman logp boltz", ag.get("spearman_logp_boltz"), src)
+        N.add("oracle partial spearman",
+              ag.get("partial_spearman_controlling_logp"), src)
+
+        ps = c["pool_shift"]
+        N.add("pool arms only distinct", ps["arms_only"]["distinct_total"], src, "{:d}")
+        N.add("pool with baseline distinct",
+              ps["with_baseline"]["distinct_total"], src, "{:d}")
+        pb = ps["with_baseline"]["primary_boltz"]
+        if pb:
+            N.add("pool with baseline primary boltz", pb["mean_difference"], src)
+            N.add("pool with baseline primary boltz ci lo", pb["ci95"][0], src)
+            N.add("pool with baseline primary boltz ci hi", pb["ci95"][1], src)
+            N.add("pool with baseline primary boltz p", pb["wilcoxon_p"], src)
+            N.add("pool with baseline primary boltz leads",
+                  pb["leads_favouring_a"], src, "{:d}")
+        print(f"  [graph-ga contrast] {base} vs {ref}: reward "
+              f"{d['mean_difference']:+.4f} p={d['wilcoxon_p']:.4f}, core kept "
+              f"{ret[base]['retained']}/{ret[base]['n']}")
+    else:
+        print(f"  [absent] {args.graphga_contrast}/contrast.json -- "
+              "baseline contrast macros will be placeholders")
 
     # --- the initial/middle trajectory, from its own run --------------------
     tep = REPO / "results" / args.trajectory_endpoint / "endpoint.json"
