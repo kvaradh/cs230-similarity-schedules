@@ -74,8 +74,8 @@ from src.eval.receptor import fetch_pdb, split_pdb, write_receptor_pdb  # noqa: 
 KCAL = 4.184  # kJ/mol per kcal/mol
 
 
-def top_pose_from_pdbqt(pq: Path) -> Chem.Mol | None:
-    """The top-scored pose as an RDKit Mol, read through meeko.
+def poses_from_pdbqt(pq: Path) -> Chem.Mol | None:
+    """Every docked pose as conformers of one RDKit Mol, read through meeko.
 
     NOT src.eval.poses.pdbqt_poses_to_mols, and the reason is measured.
     That function routes the PDBQT through Chem.MolFromPDBBlock, which
@@ -97,11 +97,7 @@ def top_pose_from_pdbqt(pq: Path) -> Chem.Mol | None:
         return None
     if not mols or mols[0] is None or mols[0].GetNumConformers() == 0:
         return None
-    src = mols[0]
-    out = Chem.Mol(src)
-    out.RemoveAllConformers()
-    out.AddConformer(Chem.Conformer(src.GetConformer(0)), assignId=True)
-    return out
+    return mols[0]          # one Mol, one conformer per pose, pose 0 best
 
 
 def spearman(x, y) -> tuple[float, float, int]:
@@ -201,21 +197,39 @@ class MMGBSA:
         del ctx, integrator
         return float(val)
 
-    def score(self, pose: Chem.Mol) -> dict:
-        """dG for one posed ligand. Returns {'dg': float} or {'error': str}."""
+    def score_poses(self, mol: Chem.Mol, n_poses: int = 1) -> dict:
+        """dG over the first `n_poses` conformers; the best one wins.
+
+        WHY MORE THAN ONE POSE. Vina picks the pose it scores best, and Vina's
+        scoring failed its validation gate -- so trusting its top pose means
+        handing MM-GBSA a geometry chosen by an instrument we have measured to
+        be uninformative. Rescoring several poses and keeping the best dG is
+        the standard protocol and removes that dependency.
+
+        It is nearly free here because the expensive work is per MOLECULE, not
+        per pose: AM1-BCC charge assignment, the SystemGenerator, and all three
+        systems are built once and reused, so N poses cost roughly one
+        parameterisation plus N minimisations rather than N of everything.
+        Charges come from the first conformer, which is standard -- AM1-BCC is
+        assigned once per molecule, not per geometry.
+        """
         app, unit, openmm = self.app, self.unit, self.openmm
         from openff.toolkit import Molecule
         from openmmforcefields.generators import SystemGenerator
 
-        # meeko returns the pose with explicit hydrogens already placed; a
-        # second AddHs would add a duplicate shell.
-        if not any(a.GetAtomicNum() == 1 for a in pose.GetAtoms()):
-            pose = Chem.AddHs(pose, addCoords=True)
+        # meeko returns poses with explicit hydrogens already placed; a second
+        # AddHs would add a duplicate shell.
+        if not any(a.GetAtomicNum() == 1 for a in mol.GetAtoms()):
+            mol = Chem.AddHs(mol, addCoords=True)
+        n_avail = mol.GetNumConformers()
+        if n_avail == 0:
+            return {"error": "no conformers"}
+        n_use = max(1, min(n_poses, n_avail))
+
         try:
-            off = Molecule.from_rdkit(pose, allow_undefined_stereo=True)
+            off = Molecule.from_rdkit(mol, allow_undefined_stereo=True)
         except Exception as e:
             return {"error": f"openff: {type(e).__name__}: {e}"[:160]}
-
         try:
             sg = SystemGenerator(
                 forcefields=["amber14/protein.ff14SB.xml", self.solvent],
@@ -227,11 +241,10 @@ class MMGBSA:
             return {"error": f"systemgen: {type(e).__name__}: {e}"[:160]}
 
         lig_top = off.to_topology().to_openmm()
-        lig_pos = off.conformers[0].to_openmm()
-
         model = app.Modeller(self.rec.topology, self.rec.positions)
-        model.add(lig_top, lig_pos)
-        cplx_top, cplx_pos = model.topology, model.positions
+        model.add(lig_top, off.conformers[0].to_openmm())
+        cplx_top = model.topology
+        base_pos = model.positions
 
         try:
             sys_c = sg.create_system(cplx_top)
@@ -240,10 +253,8 @@ class MMGBSA:
         except Exception as e:
             return {"error": f"params: {type(e).__name__}: {e}"[:160]}
 
-        # Restrain receptor heavy atoms: the pose is the quantity Vina's 0.24 A
-        # redocking control validated, and an unrestrained minimisation is free
-        # to walk away from it. The restraint is on the receptor only, so the
-        # ligand still relaxes out of any docking clash.
+        # Restrain receptor heavy atoms. Built once: the receptor's reference
+        # coordinates are identical for every pose, only the ligand moves.
         restraint_index = None
         if self.restrain > 0:
             force = openmm.CustomExternalForce(
@@ -251,148 +262,71 @@ class MMGBSA:
             force.addGlobalParameter(
                 "k", self.restrain * KCAL
                 * unit.kilojoule_per_mole / unit.angstrom**2)
-            for p in ("x0", "y0", "z0"):
-                force.addPerParticleParameter(p)
+            for q in ("x0", "y0", "z0"):
+                force.addPerParticleParameter(q)
             for atom in self.rec.topology.atoms():
                 if atom.element is not None and atom.element.symbol != "H":
                     force.addParticle(atom.index,
-                                      cplx_pos[atom.index].value_in_unit(
+                                      base_pos[atom.index].value_in_unit(
                                           unit.nanometer))
             restraint_index = sys_c.addForce(force)
 
         integrator = openmm.VerletIntegrator(0.001 * unit.picoseconds)
         plat = self._platform()
-        sim = app.Simulation(cplx_top, sys_c, integrator, plat) if plat \
-            else app.Simulation(cplx_top, sys_c, integrator)
-        sim.context.setPositions(cplx_pos)
-        try:
-            sim.minimizeEnergy(maxIterations=self.max_iterations)
-        except Exception as e:
-            return {"error": f"minimise: {type(e).__name__}: {e}"[:160]}
-        pos = sim.context.getState(getPositions=True).getPositions(
-            asNumpy=True)
+        sim = (app.Simulation(cplx_top, sys_c, integrator, plat) if plat
+               else app.Simulation(cplx_top, sys_c, integrator))
 
-        # The restraint is a bias on the minimiser, not part of the energy the
-        # subtraction uses, so it comes off before G_complex is evaluated.
-        # Removing the force beats rebuilding the system: identical result,
-        # one fewer parameterisation pass per molecule.
-        if restraint_index is not None:
-            sys_c.removeForce(restraint_index)
-        n = self.n_rec_atoms
-        try:
-            g_c = self._energy(sys_c, cplx_top, pos)
-            g_r = self._energy(sys_r, self.rec.topology, pos[:n])
-            g_l = self._energy(sys_l, lig_top, pos[n:])
-        except Exception as e:
-            return {"error": f"energy: {type(e).__name__}: {e}"[:160]}
+        # A clean copy for the energy subtraction: the restraint is a bias on
+        # the minimiser, not part of the energy. It is removed from a SECOND
+        # system rather than from sys_c, because sys_c is bound to the
+        # Simulation that every pose reuses.
+        sys_c_clean = sg.create_system(cplx_top)
+        nrec = self.n_rec_atoms
+        import numpy as _np
+
+        # Modeller.positions is a Quantity that may wrap either a list of Vec3
+        # or an ndarray depending on how the topology was assembled, so go
+        # through value_in_unit rather than unpacking .x/.y/.z.
+        base_arr = _np.array(base_pos.value_in_unit(unit.nanometer),
+                             dtype=float)
+
+        results, errs = [], []
+        for i in range(n_use):
+            conf = mol.GetConformer(i)
+            lig_xyz = conf.GetPositions() / 10.0          # A -> nm
+            pos = base_arr.copy()
+            pos[nrec:] = lig_xyz
+            sim.context.setPositions(pos * unit.nanometer)
+            try:
+                sim.minimizeEnergy(maxIterations=self.max_iterations)
+                mpos = sim.context.getState(
+                    getPositions=True).getPositions(asNumpy=True)
+                g_c = self._energy(sys_c_clean, cplx_top, mpos)
+                g_r = self._energy(sys_r, self.rec.topology, mpos[:nrec])
+                g_l = self._energy(sys_l, lig_top, mpos[nrec:])
+            except Exception as e:
+                errs.append(f"pose {i}: {type(e).__name__}")
+                continue
+            results.append({"pose": i, "dg": g_c - g_r - g_l,
+                            "g_complex": g_c, "g_receptor": g_r,
+                            "g_ligand": g_l})
         del sim, integrator
-        return {"dg": g_c - g_r - g_l, "g_complex": g_c,
-                "g_receptor": g_r, "g_ligand": g_l}
+        if not results:
+            return {"error": ("all poses failed: " + "; ".join(errs))[:160]}
+
+        best = min(results, key=lambda r: r["dg"])
+        return {"dg": best["dg"], "g_complex": best["g_complex"],
+                "g_receptor": best["g_receptor"],
+                "g_ligand": best["g_ligand"],
+                "best_pose": best["pose"], "n_poses_scored": len(results),
+                "dg_top_pose": next((r["dg"] for r in results
+                                     if r["pose"] == 0), None),
+                "dg_spread": max(r["dg"] for r in results) - best["dg"]}
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--run-id", default="mmgbsa_gate")
-    ap.add_argument("--padding", type=float, default=2.5,
-                    help="box padding; must match the padding the redocking "
-                         "control was validated at")
-    ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--exhaustiveness", type=int, default=8)
-    ap.add_argument("--n-poses", type=int, default=20)
-    ap.add_argument("--restrain", type=float, default=10.0,
-                    help="harmonic restraint on receptor heavy atoms, "
-                         "kcal/mol/A^2; 0 minimises the receptor freely")
-    ap.add_argument("--max-iterations", type=int, default=500)
-    ap.add_argument("--platform", default=None)
-    ap.add_argument("--solvent", default="implicit/obc2.xml",
-                    help="implicit solvent XML; obc2 covers every element the "
-                         "reward whitelist allows, gbn2 does not")
-    ap.add_argument("--limit", type=int, default=None,
-                    help="score only the first N molecules (a smoke test)")
-    ap.add_argument("--splits", nargs="+", default=["eval_lead", "near_lead"])
-    args = ap.parse_args()
-
-    out = REPO / "results" / args.run_id
-    out.mkdir(parents=True, exist_ok=True)
-
-    dcfg = yaml.safe_load((REPO / "configs/data.yaml").read_text())
-    D = pd.read_csv(REPO / ("data/processed/%s_%s.csv" % (
-        dcfg["target"]["chembl_id"], dcfg["primary_endpoint"])))
-    held = D[D.split.isin(args.splits)].reset_index(drop=True)
-    if args.limit:
-        held = held.head(args.limit)
-    print(f"held-out molecules: {len(held)}  "
-          f"pActivity {held.p_activity.min():.2f}-{held.p_activity.max():.2f}")
-    print(f"  by split: {held.split.value_counts().to_dict()}")
-
-    d = Docker(out / "prep", padding=args.padding, seed=args.seed,
-               exhaustiveness=args.exhaustiveness,
-               n_poses=args.n_poses).prepare()
-    print(f"  box centre {tuple(round(c, 2) for c in d.box.center)}  "
-          f"volume {box_volume(d.box):.0f} A^3")
-
-    scorer = MMGBSA(out / "mm", restrain=args.restrain,
-                    max_iterations=args.max_iterations,
-                    platform=args.platform, solvent=args.solvent).prepare()
-    print(f"  receptor prepared: {scorer.n_rec_atoms} atoms "
-          f"(hydrogens added, pH 7.4)")
-
-    poses_dir = out / "poses"
-    poses_dir.mkdir(exist_ok=True)
-    rows, t0 = [], time.time()
-    for i, r in held.iterrows():
-        rec = {"molecule_chembl_id": r.molecule_chembl_id, "split": r.split,
-               "p_activity": float(r.p_activity), "mmgbsa_dg": None,
-               "vina_top": None, "error": None}
-        m = Chem.MolFromSmiles(r.smiles)
-        rec["n_heavy"] = None if m is None else m.GetNumHeavyAtoms()
-
-        pq = poses_dir / f"{r.molecule_chembl_id}.pdbqt"
-        res = d.dock(r.smiles, keep_poses=pq)
-        rec["vina_top"] = res.top_score
-        if res.error is not None:
-            rec["error"] = f"dock: {res.error}"
-        else:
-            pose = top_pose_from_pdbqt(pq)
-            if pose is None:
-                rec["error"] = "no pose recoverable from pdbqt"
-            else:
-                got = scorer.score(pose)
-                if "error" in got:
-                    rec["error"] = got["error"]
-                else:
-                    rec.update({k: round(v, 3) for k, v in got.items()})
-                    rec["mmgbsa_dg"] = rec.pop("dg")
-        rows.append(rec)
-        flag = "" if rec["error"] is None else f"  !! {rec['error']}"
-        dg = rec["mmgbsa_dg"]
-        print(f"  [{i+1:>2}/{len(held)}] {r.molecule_chembl_id:<16} "
-              f"p={r.p_activity:.2f}  dG="
-              f"{'n/a' if dg is None else f'{dg:9.2f}'}{flag}", flush=True)
-        # Written every molecule, for the reason vina_gate.py gives.
-        pd.DataFrame(rows).to_csv(out / "mmgbsa_gate.csv", index=False)
-    dt = time.time() - t0
-
-    df = pd.DataFrame(rows)
-    df.to_csv(out / "mmgbsa_gate.csv", index=False)
-    nfail = int(df.mmgbsa_dg.isna().sum())
-    print(f"\nscored {len(df)-nfail}/{len(df)} in {dt/60:.1f} min "
-          f"({dt/max(1,len(df)):.1f} s/molecule)"
-          + (f"   {nfail} FAILED" if nfail else ""))
-    if nfail:
-        print("  failures by cause:")
-        for cause, k in df[df.mmgbsa_dg.isna()].error.value_counts().items():
-            print(f"    {k:3d}  {cause}")
-
-    rec = {"run_id": args.run_id, "padding": args.padding, "seed": args.seed,
-           "exhaustiveness": args.exhaustiveness,
-           "restrain_kcal_per_A2": args.restrain,
-           "max_iterations": args.max_iterations,
-           "solvent": args.solvent, "protein_ff": "amber14/ff14SB",
-           "ligand_ff": "gaff-2.11", "entropy_term": False,
-           "box_center": list(d.box.center), "box_volume": box_volume(d.box),
-           "n": len(df), "n_failed": nfail, "seconds": round(dt, 1)}
-
+def report(df, out: Path, rec: dict) -> int:
+    """The gate statistics. Shared by a single run and by --merge, so a
+    sharded run reports exactly what an unsharded one does."""
     print("\n######## Spearman: MM-GBSA dG vs measured pActivity ########")
     print("  (negative = works; more negative dG means better binding)")
     for name, sub in [("all", df)] + [(s, df[df.split == s])
@@ -438,6 +372,151 @@ def main() -> int:
     (out / "summary.json").write_text(json.dumps(rec, indent=2) + "\n")
     print(f"\nwrote {out}/mmgbsa_gate.csv and summary.json")
     return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--run-id", default="mmgbsa_gate")
+    ap.add_argument("--padding", type=float, default=2.5,
+                    help="box padding; must match the padding the redocking "
+                         "control was validated at")
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--exhaustiveness", type=int, default=8)
+    ap.add_argument("--n-poses", type=int, default=20)
+    ap.add_argument("--restrain", type=float, default=10.0,
+                    help="harmonic restraint on receptor heavy atoms, "
+                         "kcal/mol/A^2; 0 minimises the receptor freely")
+    ap.add_argument("--max-iterations", type=int, default=500)
+    ap.add_argument("--platform", default=None)
+    ap.add_argument("--solvent", default="implicit/obc2.xml",
+                    help="implicit solvent XML; obc2 covers every element the "
+                         "reward whitelist allows, gbn2 does not")
+    ap.add_argument("--n-rescore", type=int, default=1,
+                    help="how many of Vina's poses to rescore per molecule, "
+                         "keeping the best dG. 1 trusts Vina's ranking, which "
+                         "failed its own gate; higher removes that dependency "
+                         "at roughly one extra minimisation per pose")
+    ap.add_argument("--limit", type=int, default=None,
+                    help="score only the first N molecules (a smoke test)")
+    ap.add_argument("--splits", nargs="+", default=["eval_lead", "near_lead"])
+    ap.add_argument("--shard", type=int, default=0)
+    ap.add_argument("--n-shards", type=int, default=1,
+                    help="split the molecules across array tasks. Measured at "
+                         "35.6 min/molecule for 5 poses, so 40 molecules x 10 "
+                         "poses is ~24 h serially and a few hours sharded. "
+                         "The `cpu` partition had 16,802 idle cores.")
+    ap.add_argument("--merge", action="store_true",
+                    help="concatenate the shard CSVs and compute the gate; "
+                         "runs no physics")
+    args = ap.parse_args()
+
+    out = REPO / "results" / args.run_id
+    out.mkdir(parents=True, exist_ok=True)
+    csv_name = ("mmgbsa_gate.csv" if args.n_shards == 1
+                else f"mmgbsa_gate_{args.shard:02d}.csv")
+
+    if args.merge:
+        parts = sorted(out.glob("mmgbsa_gate_*.csv"))
+        if not parts:
+            print(f"no shard CSVs in {out}")
+            return 1
+        df = pd.concat([pd.read_csv(f) for f in parts], ignore_index=True)
+        df = df.drop_duplicates("molecule_chembl_id")
+        df.to_csv(out / "mmgbsa_gate.csv", index=False)
+        print(f"merged {len(parts)} shards -> {len(df)} molecules")
+        return report(df, out, {"run_id": args.run_id, "merged_shards":
+                                len(parts), "n": len(df),
+                                "n_failed": int(df.mmgbsa_dg.isna().sum())})
+
+    dcfg = yaml.safe_load((REPO / "configs/data.yaml").read_text())
+    D = pd.read_csv(REPO / ("data/processed/%s_%s.csv" % (
+        dcfg["target"]["chembl_id"], dcfg["primary_endpoint"])))
+    held = D[D.split.isin(args.splits)].reset_index(drop=True)
+    if args.limit:
+        held = held.head(args.limit)
+    if args.n_shards > 1:
+        held = held.iloc[args.shard::args.n_shards].reset_index(drop=True)
+    print(f"held-out molecules: {len(held)}  "
+          f"pActivity {held.p_activity.min():.2f}-{held.p_activity.max():.2f}")
+    print(f"  by split: {held.split.value_counts().to_dict()}")
+
+    # Per-shard prep directories. Both Docker.prepare() and MMGBSA.prepare()
+    # write a receptor file behind an `if not exists` check, which is a race
+    # when 20 array tasks start together: one task can read a half-written
+    # receptor.pdbqt and dock against a truncated protein without erroring.
+    # The duplicated prep costs seconds per task.
+    tag = "" if args.n_shards == 1 else f"_{args.shard:02d}"
+    d = Docker(out / f"prep{tag}", padding=args.padding, seed=args.seed,
+               exhaustiveness=args.exhaustiveness,
+               n_poses=args.n_poses).prepare()
+    print(f"  box centre {tuple(round(c, 2) for c in d.box.center)}  "
+          f"volume {box_volume(d.box):.0f} A^3")
+
+    scorer = MMGBSA(out / f"mm{tag}", restrain=args.restrain,
+                    max_iterations=args.max_iterations,
+                    platform=args.platform, solvent=args.solvent).prepare()
+    print(f"  receptor prepared: {scorer.n_rec_atoms} atoms "
+          f"(hydrogens added, pH 7.4)")
+
+    poses_dir = out / f"poses{tag}"
+    poses_dir.mkdir(exist_ok=True)
+    rows, t0 = [], time.time()
+    for i, r in held.iterrows():
+        rec = {"molecule_chembl_id": r.molecule_chembl_id, "split": r.split,
+               "p_activity": float(r.p_activity), "mmgbsa_dg": None,
+               "vina_top": None, "error": None}
+        m = Chem.MolFromSmiles(r.smiles)
+        rec["n_heavy"] = None if m is None else m.GetNumHeavyAtoms()
+
+        pq = poses_dir / f"{r.molecule_chembl_id}.pdbqt"
+        res = d.dock(r.smiles, keep_poses=pq)
+        rec["vina_top"] = res.top_score
+        if res.error is not None:
+            rec["error"] = f"dock: {res.error}"
+        else:
+            poses = poses_from_pdbqt(pq)
+            if poses is None:
+                rec["error"] = "no pose recoverable from pdbqt"
+            else:
+                got = scorer.score_poses(poses, args.n_rescore)
+                if "error" in got:
+                    rec["error"] = got["error"]
+                else:
+                    rec.update({k: (round(v, 3) if isinstance(v, float)
+                                    else v) for k, v in got.items()})
+                    rec["mmgbsa_dg"] = rec.pop("dg")
+        rows.append(rec)
+        flag = "" if rec["error"] is None else f"  !! {rec['error']}"
+        dg = rec["mmgbsa_dg"]
+        print(f"  [{i+1:>2}/{len(held)}] {r.molecule_chembl_id:<16} "
+              f"p={r.p_activity:.2f}  dG="
+              f"{'n/a' if dg is None else f'{dg:9.2f}'}{flag}", flush=True)
+        # Written every molecule, for the reason vina_gate.py gives.
+        pd.DataFrame(rows).to_csv(out / csv_name, index=False)
+    dt = time.time() - t0
+
+    df = pd.DataFrame(rows)
+    df.to_csv(out / csv_name, index=False)
+    nfail = int(df.mmgbsa_dg.isna().sum())
+    print(f"\nscored {len(df)-nfail}/{len(df)} in {dt/60:.1f} min "
+          f"({dt/max(1,len(df)):.1f} s/molecule)"
+          + (f"   {nfail} FAILED" if nfail else ""))
+    if nfail:
+        print("  failures by cause:")
+        for cause, k in df[df.mmgbsa_dg.isna()].error.value_counts().items():
+            print(f"    {k:3d}  {cause}")
+
+    rec = {"run_id": args.run_id, "padding": args.padding, "seed": args.seed,
+           "exhaustiveness": args.exhaustiveness,
+           "restrain_kcal_per_A2": args.restrain,
+           "n_rescore": args.n_rescore,
+           "max_iterations": args.max_iterations,
+           "solvent": args.solvent, "protein_ff": "amber14/ff14SB",
+           "ligand_ff": "gaff-2.11", "entropy_term": False,
+           "box_center": list(d.box.center), "box_volume": box_volume(d.box),
+           "n": len(df), "n_failed": nfail, "seconds": round(dt, 1)}
+
+    return report(df, out, rec)
 
 
 if __name__ == "__main__":
