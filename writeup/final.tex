@@ -398,21 +398,20 @@ fixed floor held at the schedule's own mean).
 
 \paragraph{No validated second opinion, and the decision not to pursue one.}
 See \S\ref{sec:oracles}. Two scorers went through the same gate and both
-failed; MM-GBSA reaches $\rho=\MmgbsaGateSpearman$ ($p=\MmgbsaGateP$,
-$n=\MmgbsaGateN$), with no size confound to explain it
-($\MmgbsaGatePartialSpearman$ controlled) and no agreement with Vina
-($\rho=\MmgbsaVinaAgreement$ on identical poses). \emph{Where} it fails is
-why we stopped rather than climbing further: it discriminates across
-chemotypes ($\MmgbsaGateSpearmanEvalLead$ on the ten leads) and not within a
-series of close analogs ($\MmgbsaGateSpearmanNearLead$ on their thirty), and
-every comparison this experiment needs is the latter. Across ten plausible
-poses of one molecule the $\Delta G$ spread is a median
-$\MmgbsaDgSpreadMedian$~kcal/mol, so there is no stable per-molecule number
-here whatever the rank correlation. No physics-based scorer therefore carries
-an affinity claim in this report; Vina is kept for pose generation and as a
-size-confound probe. Appendix~\ref{sec:posesel} records a defect of ours that
-this corrected. The bound is on the cheap single-snapshot protocol, not the
-method --- CDK2 is itself a standard FEP benchmark target.
+failed; MM-GBSA reaches $\rho=\MmgbsaRestrainedSpearman$
+($p=\MmgbsaRestrainedP$, $n=\MmgbsaGateN$). We stopped on reproducibility
+rather than on the $p$-value: run twice at identical settings, with Vina's
+scores matching for $\MmgbsaReproVinaIdentical$ of $\MmgbsaReproN$ molecules
+so the input is fixed, $\Delta G$ differs by up to
+$\MmgbsaReproDgMax$~kcal/mol, and the gate statistic then moves by more than
+the effect it is meant to resolve. Appendix~\ref{sec:posesel} decomposes why
+--- the solvation term carries the opposite sign to the interaction energy and
+cancels it, in both of two arms --- and shows that relaxing the receptor
+trades the problem for a size confound. No physics-based scorer therefore
+carries an affinity claim here; Vina is kept for pose generation and as a
+size-confound probe. The bound is on single-snapshot MM-GBSA, not the method,
+but the diagnosis implicates the solvation model rather than sampling, so
+ensemble averaging is not the indicated fix.
 
 \paragraph{The validation set is inside the oracle's training corpus.}
 All 40 validation molecules have measured activity, so they are in ChEMBL, so they are in
@@ -474,34 +473,37 @@ actually works in. The flat top-quintile penalty is what the data supports
 $\UncertaintyRatio$); a linear $\mu-\lambda\sigma$ penalty is not.
 
 
-\section{Pose selection in the MM-GBSA gate}
+\section{The MM-GBSA gate: protocol and what it measured}
 \label{sec:posesel}
 
-The first MM-GBSA run scored only Vina's \emph{top} pose. Vina's ranking is
-what failed this same gate, so that handed the rescorer a geometry chosen by
-an instrument already measured to be uninformative --- a defect in our test
-rather than in the method. Rescoring the best of $\MmgbsaNRescore$ poses per
-molecule instead:
+Protocol: $\MmgbsaLigandFf$ with AM1-BCC charges, ff14SB protein,
+$\MmgbsaSolvent$, single minimised snapshot, no entropy term, best of
+$\MmgbsaNRescore$ Vina poses per molecule, single-trajectory subtraction so
+protein- and ligand-internal terms cancel.
 
 \begin{center}
-\begin{tabular}{lrr}
+\begin{tabular}{lrrrrr}
 \toprule
- & Spearman vs pActivity & $p$ \\
+ & $\rho(\Delta G)$ & gas-phase & solvation & size & receptor RMSD \\
 \midrule
-Vina's top pose only            & \MmgbsaGateSpearmanTopPoseOnly & \MmgbsaGatePTopPoseOnly \\
-best of $\MmgbsaNRescore$ poses & \MmgbsaGateSpearman            & \MmgbsaGateP \\
-\quad the ten \texttt{eval\_lead} molecules & \MmgbsaGateSpearmanEvalLead & \MmgbsaGatePEvalLead \\
-\quad their thirty analogs                  & \MmgbsaGateSpearmanNearLead & \MmgbsaGatePNearLead \\
+restrained, 10 kcal/mol/\AA$^2$ & \MmgbsaRestrainedSpearman & \MmgbsaRestrainedGasSpearman & \MmgbsaRestrainedSolvSpearman & \MmgbsaRestrainedSizeSpearman & \MmgbsaRestrainedRmsd~\AA \\
+unrestrained                    & \MmgbsaUnrestrainedSpearman & \MmgbsaUnrestrainedGasSpearman & \MmgbsaUnrestrainedSolvSpearman & \MmgbsaUnrestrainedSizeSpearman & \MmgbsaUnrestrainedRmsd~\AA \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Vina's top pose was not the best for $\MmgbsaWrongTopPose$ of
-$\MmgbsaNMolecules$ molecules, and correcting it moved the correlation from
-the wrong sign to the right one. The $\Delta G$ spread across poses of one
-molecule reaches $\MmgbsaDgSpreadMax$~kcal/mol at worst. Protocol:
-$\MmgbsaLigandFf$ with AM1-BCC charges, ff14SB protein, $\MmgbsaSolvent$,
-receptor heavy atoms restrained at $\MmgbsaGateRestrain$~kcal/mol/\AA$^2$,
-single minimised snapshot, no entropy term.
+All correlations are against measured pActivity, $n=\MmgbsaGateN$, none
+significant. The two arms differ only in \texttt{--restrain}.
+
+\paragraph{A defect these runs corrected.} The first MM-GBSA run scored only
+Vina's \emph{top} pose. Vina's ranking is what failed this same gate, so that
+handed the rescorer a geometry chosen by an instrument already measured to be
+uninformative. Vina's top pose was not the best for $\MmgbsaWrongTopPose$ of
+$\MmgbsaNMolecules$ molecules, and correcting it moved $\rho$ from
+$\MmgbsaGateSpearmanTopPoseOnly$ to the values above. A per-lead figure read
+off the corrected run was quoted in an earlier draft of this appendix and is
+withdrawn: re-running the identical protocol moved it by more than its own
+magnitude, which is the reproducibility problem described in
+\S\ref{sec:oracles} rather than a result.
 
 \end{document}

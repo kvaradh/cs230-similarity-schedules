@@ -141,7 +141,14 @@ def main() -> int:
     ap.add_argument("--boltz-gate", default=None,
                     help="results/<id> holding the Boltz validation gate")
     ap.add_argument("--vina-gate", default="vina_gate_p2.5")
-    ap.add_argument("--mmgbsa-gate", default="mmgbsa_multipose_p2.5",
+    ap.add_argument("--mmgbsa-unrestrained",
+                    default="mmgbsa_unrestrained_p2.5",
+                    help="the --restrain 0 arm, for the restraint contrast")
+    ap.add_argument("--mmgbsa-replicate", default="mmgbsa_multipose_p2.5",
+                    help="an earlier run at IDENTICAL settings to --mmgbsa-"
+                         "gate. Emitted to quantify reproducibility, which is "
+                         "the finding: same flags, same poses, different dG.")
+    ap.add_argument("--mmgbsa-gate", default="mmgbsa_restrained_p2.5",
                     help="results/<id> holding the MM-GBSA validation gate. "
                          "Defaults to the MULTIPOSE run: the single-pose run "
                          "mmgbsa_gate_p2.5 scored only Vina's top pose, and "
@@ -722,6 +729,47 @@ def main() -> int:
             N.add("mmgbsa gate p top pose only", float(pv), csrc)
     else:
         print(f"  [absent] {args.mmgbsa_gate}/summary.json")
+
+    # The restraint contrast, and what each half of the calculation carries.
+    for rid, tag in ((args.mmgbsa_gate, "restrained"),
+                     (args.mmgbsa_unrestrained, "unrestrained")):
+        q = REPO / "results" / rid / "summary.json"
+        if not q.exists():
+            print(f"  [absent] {rid}/summary.json")
+            continue
+        j2 = json.loads(q.read_text())
+        q2 = f"{rid}/summary.json"
+        N.add(f"mmgbsa {tag} spearman", j2.get("spearman_all"), q2)
+        N.add(f"mmgbsa {tag} p", j2.get("p_all"), q2)
+        N.add(f"mmgbsa {tag} gas spearman", j2.get("spearman_de_gas"), q2)
+        N.add(f"mmgbsa {tag} gas p", j2.get("p_de_gas"), q2)
+        N.add(f"mmgbsa {tag} solv spearman", j2.get("spearman_dg_solv"), q2)
+        N.add(f"mmgbsa {tag} solv p", j2.get("p_dg_solv"), q2)
+        N.add(f"mmgbsa {tag} size spearman",
+              j2.get("spearman_size_vs_mmgbsa"), q2)
+        N.add(f"mmgbsa {tag} rmsd", j2.get("receptor_rmsd_median"), q2,
+              "{:.2f}")
+
+    # Reproducibility: two runs at identical settings on identical poses.
+    rep = REPO / "results" / args.mmgbsa_replicate / "mmgbsa_gate.csv"
+    cur = REPO / "results" / args.mmgbsa_gate / "mmgbsa_gate.csv"
+    if rep.exists() and cur.exists():
+        A = pd.read_csv(rep)[["molecule_chembl_id", "mmgbsa_dg", "vina_top",
+                              "best_pose"]]
+        B = pd.read_csv(cur)[["molecule_chembl_id", "mmgbsa_dg", "vina_top",
+                              "best_pose"]]
+        J = A.merge(B, on="molecule_chembl_id",
+                    suffixes=("_a", "_b")).dropna()
+        rsrc2 = f"{args.mmgbsa_replicate} vs {args.mmgbsa_gate}"
+        dd = (J.mmgbsa_dg_a - J.mmgbsa_dg_b).abs()
+        N.add("mmgbsa repro n", len(J), rsrc2, "{:d}")
+        N.add("mmgbsa repro dg median", float(dd.median()), rsrc2, "{:.2f}")
+        N.add("mmgbsa repro dg max", float(dd.max()), rsrc2, "{:.2f}")
+        N.add("mmgbsa repro vina identical",
+              int((J.vina_top_a - J.vina_top_b).abs().lt(1e-6).sum()), rsrc2,
+              "{:d}")
+        N.add("mmgbsa repro same best pose",
+              int((J.best_pose_a == J.best_pose_b).sum()), rsrc2, "{:d}")
 
     sp_path = REPO / "results" / args.mmgbsa_singlepose / "summary.json"
     if sp_path.exists():

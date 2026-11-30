@@ -440,12 +440,17 @@ molecule instead:
 |---|---|---|
 | Vina's top pose only | +0.0257 | 0.875 |
 | best of 10 poses | **-0.1023** | 0.530 |
-| best of 10, the ten `eval_lead` molecules only | **-0.4924** | 0.148 |
+| best of 10, restrained re-run | -0.0737 | 0.651 |
+| best of 10, unrestrained | -0.0156 | 0.924 |
 
 Vina's top pose was **not** the best MM-GBSA pose for **26 of 40** molecules, and
-correcting it moved the correlation from the wrong sign to the right one. On the ten
-evaluation leads it reaches -0.4924, comparable in magnitude to Boltz-2's -0.4380,
-though ten points cannot make that significant.
+correcting it moved the correlation from the wrong sign to the right one.
+
+**A figure quoted here earlier is withdrawn.** This entry previously reported -0.4924 on
+the ten `eval_lead` molecules and called it comparable to Boltz-2's -0.4380. Re-running
+the identical protocol gave -0.1337, and the unrestrained arm -0.1033. The original
+number was noise on ten points and should not have been stated. What follows is why it
+moved.
 
 **The gate still fails, and the pose spread is the reason to distrust the method here
 regardless of the correlation.** Across ten plausible poses of the *same* molecule the dG
@@ -463,6 +468,49 @@ within-series, the easier regime). Label noise is real but not the explanation: 
 replicate std is 0.518 log units against ~3 log units of signal, and restricting to the
 13 molecules with repeat measurements does not rescue either scorer. Pose selection was
 the one real defect of the four, and it was mine.
+
+**The scorer is not reproducible, and that is the reason to stop.** Two runs at
+identical settings -- same flags, same seed, same ten poses -- on 40 molecules:
+
+| | |
+|---|---|
+| Vina top score identical | 40/40 |
+| same best pose chosen | 32/40 |
+| median \|dG\| difference | 0.35 kcal/mol |
+| max \|dG\| difference | **7.01 kcal/mol** |
+
+Docking is deterministic, so the input is fixed; the energies are not. The minimiser
+reaches different local minima because the surface is rough, and different thread counts
+and CPU models are enough to change which. The gate statistic consequently moves from
+-0.1023 to -0.0737 overall, and from -0.4924 to -0.1337 on the ten leads -- further than
+any effect it is meant to resolve. This is the same class of limitation already recorded
+for the surrogate, whose test RMSE moves by up to 0.04 under identical seeds.
+
+**The decomposition says which half fails, and it replicates.** Splitting dG into the
+gas-phase interaction energy and the solvation change, in two arms differing only in the
+receptor restraint:
+
+| arm | rho(dG) | gas-phase | solvation | size | receptor RMSD |
+|---|---|---|---|---|---|
+| restrained, 10 kcal/mol/A^2 | -0.0737 | **-0.1773** | **+0.1147** | -0.0555 | 0.30 A |
+| unrestrained | -0.0156 | **-0.2162** | **+0.1933** | -0.2975 | 0.76 A |
+
+The interaction energy carries what signal exists and the solvation term carries the
+opposite sign, so adding them cancels. Both arms agree on direction and magnitude, which
+is what makes this a finding rather than another single-run number.
+
+**Relaxing the receptor makes it worse.** The unrestrained arm moves the protein 0.76 A
+-- real induced fit, not a wrecked structure -- and that relaxation lets larger ligands
+carve out more favourable pockets, so the score starts tracking molecular size
+(-0.2975, p 0.062) where the restrained arm had no size dependence (-0.0555, p 0.73).
+That is the failure mode Vina already has.
+
+**This is where the physics work stopped, by decision.** Not because a p-value missed,
+but because the method is irreproducible at the precision required, the failing component
+is identified, and the fix the diagnosis points to is not more sampling: ensemble
+averaging reduces variance from point-sampling a rough surface and cannot remove a
+systematic sign error in a solvation model. A different solvation treatment (MM-PBSA,
+another GB variant) is the indicated direction and is left to future work.
 
 **What this does and does not license.** It bounds the protocol, not the method. This was
 the cheapest MM-GBSA there is: one minimised snapshot, implicit solvent, no entropy,
