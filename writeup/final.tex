@@ -396,18 +396,23 @@ output, and that at matched mean constraint a schedule is one way to obtain
 that efficiency rather than a better one ($p=\DeadCurVsMatchedP$ against a
 fixed floor held at the schedule's own mean).
 
-\paragraph{No validated second opinion.}
+\paragraph{No validated second opinion, and the decision not to pursue one.}
 See \S\ref{sec:oracles}. Two scorers went through the same gate and both
-failed: Vina, and single-snapshot MM-GBSA ($\MmgbsaLigandFf$,
-$\MmgbsaSolvent$) at $\rho=\MmgbsaGateSpearman$ ($p=\MmgbsaGateP$,
-$n=\MmgbsaGateN$, $\MmgbsaGateFailed$ unscored), neither with a size confound
-to explain it ($\MmgbsaGatePartialSpearman$ with size controlled). They do not
-agree with each other either ($\rho=\MmgbsaVinaAgreement$ on identical
-poses), so they are independently uninformative rather than jointly biased.
-The two-scorer consensus the design was built around is unavailable and the
-agreement-conditioned endpoint is reported as compromised. MM-GBSA ran at its
-cheapest protocol --- one minimised snapshot, implicit solvent, no entropy
-term --- so this bounds that protocol, not the method.
+failed; MM-GBSA reaches $\rho=\MmgbsaGateSpearman$ ($p=\MmgbsaGateP$,
+$n=\MmgbsaGateN$), with no size confound to explain it
+($\MmgbsaGatePartialSpearman$ controlled) and no agreement with Vina
+($\rho=\MmgbsaVinaAgreement$ on identical poses). \emph{Where} it fails is
+why we stopped rather than climbing further: it discriminates across
+chemotypes ($\MmgbsaGateSpearmanEvalLead$ on the ten leads) and not within a
+series of close analogs ($\MmgbsaGateSpearmanNearLead$ on their thirty), and
+every comparison this experiment needs is the latter. Across ten plausible
+poses of one molecule the $\Delta G$ spread is a median
+$\MmgbsaDgSpreadMedian$~kcal/mol, so there is no stable per-molecule number
+here whatever the rank correlation. No physics-based scorer therefore carries
+an affinity claim in this report; Vina is kept for pose generation and as a
+size-confound probe. Appendix~\ref{sec:posesel} records a defect of ours that
+this corrected. The bound is on the cheap single-snapshot protocol, not the
+method --- CDK2 is itself a standard FEP benchmark target.
 
 \paragraph{The validation set is inside the oracle's training corpus.}
 All 40 validation molecules have measured activity, so they are in ChEMBL, so they are in
@@ -467,5 +472,36 @@ test split but only $0.0670$ ($p=0.73$) on near-lead analogs --- the regime the 
 actually works in. The flat top-quintile penalty is what the data supports
 ($\UncertaintyTopQuintileMAE$ against $\UncertaintyLowerFourMAE$, a ratio of
 $\UncertaintyRatio$); a linear $\mu-\lambda\sigma$ penalty is not.
+
+
+\section{Pose selection in the MM-GBSA gate}
+\label{sec:posesel}
+
+The first MM-GBSA run scored only Vina's \emph{top} pose. Vina's ranking is
+what failed this same gate, so that handed the rescorer a geometry chosen by
+an instrument already measured to be uninformative --- a defect in our test
+rather than in the method. Rescoring the best of $\MmgbsaNRescore$ poses per
+molecule instead:
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+ & Spearman vs pActivity & $p$ \\
+\midrule
+Vina's top pose only            & \MmgbsaGateSpearmanTopPoseOnly & \MmgbsaGatePTopPoseOnly \\
+best of $\MmgbsaNRescore$ poses & \MmgbsaGateSpearman            & \MmgbsaGateP \\
+\quad the ten \texttt{eval\_lead} molecules & \MmgbsaGateSpearmanEvalLead & \MmgbsaGatePEvalLead \\
+\quad their thirty analogs                  & \MmgbsaGateSpearmanNearLead & \MmgbsaGatePNearLead \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Vina's top pose was not the best for $\MmgbsaWrongTopPose$ of
+$\MmgbsaNMolecules$ molecules, and correcting it moved the correlation from
+the wrong sign to the right one. The $\Delta G$ spread across poses of one
+molecule reaches $\MmgbsaDgSpreadMax$~kcal/mol at worst. Protocol:
+$\MmgbsaLigandFf$ with AM1-BCC charges, ff14SB protein, $\MmgbsaSolvent$,
+receptor heavy atoms restrained at $\MmgbsaGateRestrain$~kcal/mol/\AA$^2$,
+single minimised snapshot, no entropy term.
 
 \end{document}

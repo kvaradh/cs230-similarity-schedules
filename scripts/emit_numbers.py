@@ -141,8 +141,15 @@ def main() -> int:
     ap.add_argument("--boltz-gate", default=None,
                     help="results/<id> holding the Boltz validation gate")
     ap.add_argument("--vina-gate", default="vina_gate_p2.5")
-    ap.add_argument("--mmgbsa-gate", default="mmgbsa_gate_p2.5",
-                    help="results/<id> holding the MM-GBSA validation gate")
+    ap.add_argument("--mmgbsa-gate", default="mmgbsa_multipose_p2.5",
+                    help="results/<id> holding the MM-GBSA validation gate. "
+                         "Defaults to the MULTIPOSE run: the single-pose run "
+                         "mmgbsa_gate_p2.5 scored only Vina's top pose, and "
+                         "Vina's ranking failed this same gate, so that "
+                         "number is superseded. See docs/01 change 8.")
+    ap.add_argument("--mmgbsa-singlepose", default="mmgbsa_gate_p2.5",
+                    help="the superseded single-pose run, emitted for the "
+                         "comparison that shows pose choice mattered")
     ap.add_argument("--trajectory-endpoint", default="endpoint_trajectory",
                     help="results/<id> for the initial/middle checkpoints. "
                          "A SECOND run is needed because the primary is "
@@ -687,10 +694,44 @@ def main() -> int:
               mg.get("spearman_size_vs_mmgbsa"), msrc)
         N.add("mmgbsa vina agreement",
               mg.get("spearman_vina_vs_mmgbsa"), msrc)
+        N.add("mmgbsa gate restrain", mg.get("restrain_kcal_per_A2"), msrc,
+              "{:.0f}")
         N.add("mmgbsa solvent", mg.get("solvent"), msrc)
         N.add("mmgbsa ligand ff", mg.get("ligand_ff"), msrc)
+        N.add("mmgbsa n rescore", mg.get("n_rescore"), msrc, "{:d}")
+        for sp in ("eval_lead", "near_lead"):
+            N.add(f"mmgbsa gate spearman {sp}", mg.get(f"spearman_{sp}"), msrc)
+            N.add(f"mmgbsa gate p {sp}", mg.get(f"p_{sp}"), msrc)
+
+        # How much pose choice mattered. This is the measurement that says the
+        # first run's defect was real: if Vina's top pose were usually right,
+        # these would be small.
+        mcsv = REPO / "results" / args.mmgbsa_gate / "mmgbsa_gate.csv"
+        if mcsv.exists():
+            M = pd.read_csv(mcsv).dropna(subset=["mmgbsa_dg"])
+            csrc = f"{args.mmgbsa_gate}/mmgbsa_gate.csv"
+            N.add("mmgbsa wrong top pose", int((M.best_pose != 0).sum()),
+                  csrc, "{:d}")
+            N.add("mmgbsa n molecules", len(M), csrc, "{:d}")
+            N.add("mmgbsa dg spread median", float(M.dg_spread.median()),
+                  csrc, "{:.2f}")
+            N.add("mmgbsa dg spread max", float(M.dg_spread.max()),
+                  csrc, "{:.2f}")
+            r, pv = stats.spearmanr(M.dg_top_pose, M.p_activity)
+            N.add("mmgbsa gate spearman top pose only", float(r), csrc)
+            N.add("mmgbsa gate p top pose only", float(pv), csrc)
     else:
         print(f"  [absent] {args.mmgbsa_gate}/summary.json")
+
+    sp_path = REPO / "results" / args.mmgbsa_singlepose / "summary.json"
+    if sp_path.exists():
+        sp = json.loads(sp_path.read_text())
+        ssrc = f"{args.mmgbsa_singlepose}/summary.json"
+        N.add("mmgbsa singlepose spearman", sp.get("spearman_all"), ssrc)
+        N.add("mmgbsa singlepose p", sp.get("p_all"), ssrc)
+    else:
+        print(f"  [absent] {args.mmgbsa_singlepose}/summary.json -- "
+              "the superseded single-pose comparison will be a placeholder")
 
     # Any macro the report asks for that could not be produced gets a visible
     # placeholder, so the document COMPILES with gaps instead of dying on an

@@ -415,7 +415,11 @@ kcal/mol/A^2, no entropy term.
 |---|---|---|---|---|
 | Boltz-2 | **-0.4380** | 0.0047 | 40 | - |
 | Vina (2.5 A box) | +0.0702 | 0.667 | 40 | 0 |
-| MM-GBSA | **-0.0330** | 0.840 | 40 | 0 |
+| MM-GBSA, Vina's top pose only | -0.0330 | 0.840 | 40 | 0 |
+| MM-GBSA, best of 10 poses | **-0.1023** | 0.530 | 40 | 0 |
+
+The first MM-GBSA row is **superseded and reported only for the comparison**; see the
+pose-selection subsection below. Neither row passes.
 
 Partial rho controlling for heavy-atom count is -0.0247 (p 0.880), so unlike Vina there
 is no size confound to blame --- and no signal either. rho(heavy atoms, MM-GBSA dG) is
@@ -426,8 +430,44 @@ is no size confound to blame --- and no signal either. rho(heavy atoms, MM-GBSA 
 they are not both measuring one shared wrong thing such as molecular size, they are
 independently uninformative about this series.
 
+**The first MM-GBSA run had a defect, and correcting it mattered.** It scored only
+Vina's *top* pose. Vina's ranking is the thing that failed this same gate, so that handed
+the rescorer a geometry chosen by an instrument already measured to be uninformative --
+a flaw in the test rather than in the method. Rescoring the best of ten poses per
+molecule instead:
+
+| | Spearman vs pActivity | p |
+|---|---|---|
+| Vina's top pose only | +0.0257 | 0.875 |
+| best of 10 poses | **-0.1023** | 0.530 |
+| best of 10, the ten `eval_lead` molecules only | **-0.4924** | 0.148 |
+
+Vina's top pose was **not** the best MM-GBSA pose for **26 of 40** molecules, and
+correcting it moved the correlation from the wrong sign to the right one. On the ten
+evaluation leads it reaches -0.4924, comparable in magnitude to Boltz-2's -0.4380,
+though ten points cannot make that significant.
+
+**The gate still fails, and the pose spread is the reason to distrust the method here
+regardless of the correlation.** Across ten plausible poses of the *same* molecule the dG
+spread is a median of **18.46 kcal/mol** and a maximum of 33.81. A calculation whose
+answer moves by 18 kcal/mol depending on which pose it is handed does not have a stable
+per-molecule number, whatever rank correlation it achieves on 40 of them. That is a
+stronger objection to using it as an oracle than the p-value is.
+
+**The credit for this belongs to the question that prompted it**, which was whether the
+*test* rather than the scorers was at fault. Three ways it could have been were checked
+and two are cleanly ruled out: the gate is not a narrow-dynamic-range problem (within-
+family activity spread is a median of 3.01 log units) and not primarily a
+cross-chemotype one (the spread of family means is 0.48 sd, so most of the range is
+within-series, the easier regime). Label noise is real but not the explanation: median
+replicate std is 0.518 log units against ~3 log units of signal, and restricting to the
+13 molecules with repeat measurements does not rescue either scorer. Pose selection was
+the one real defect of the four, and it was mine.
+
 **What this does and does not license.** It bounds the protocol, not the method. This was
-the cheapest MM-GBSA there is: one minimised snapshot, implicit solvent, no entropy. An
+the cheapest MM-GBSA there is: one minimised snapshot, implicit solvent, no entropy,
+ten of Vina's twenty poses, and a receptor restrained at 10 kcal/mol/A^2 that cannot
+relax into an induced fit. An
 ensemble protocol over short MD typically does better, and alchemical FEP is a different
 accuracy tier again --- CDK2 is itself a standard FEP benchmark target. The honest claim
 is "cheap physics does not rank this series", not "physics cannot".

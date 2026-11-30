@@ -436,9 +436,38 @@ def main() -> int:
         df = df.drop_duplicates("molecule_chembl_id")
         df.to_csv(out / "mmgbsa_gate.csv", index=False)
         print(f"merged {len(parts)} shards -> {len(df)} molecules")
-        return report(df, out, {"run_id": args.run_id, "merged_shards":
-                                len(parts), "n": len(df),
-                                "n_failed": int(df.mmgbsa_dg.isna().sum())})
+        # The merged summary has to record the protocol, or results/<run>/
+        # holds a number with no statement of what produced it -- the one
+        # thing this project's conventions are explicit about. Prefer the
+        # shards' own summaries; fall back to what the data itself proves.
+        rec = {"run_id": args.run_id, "merged_shards": len(parts),
+               "n": len(df), "n_failed": int(df.mmgbsa_dg.isna().sum())}
+        shard_sums = sorted(out.glob("summary_[0-9]*.json"))
+        if shard_sums:
+            first = json.loads(shard_sums[0].read_text())
+            for k in ("padding", "seed", "exhaustiveness",
+                      "restrain_kcal_per_A2", "n_rescore", "max_iterations",
+                      "solvent", "protein_ff", "ligand_ff", "entropy_term",
+                      "box_center", "box_volume"):
+                if k in first:
+                    rec[k] = first[k]
+            rec["protocol_source"] = f"{shard_sums[0].name} ({len(shard_sums)} shards)"
+        else:
+            # No shard summaries: the array predates per-shard summaries. Take
+            # what the CSV proves and label the rest as the script's defaults
+            # rather than asserting values nothing recorded.
+            if "n_poses_scored" in df:
+                rec["n_rescore"] = int(df.n_poses_scored.median())
+                rec["n_rescore_source"] = "median of n_poses_scored in the CSV"
+            rec.update({"solvent": args.solvent, "protein_ff": "amber14/ff14SB",
+                        "ligand_ff": "gaff-2.11", "entropy_term": False,
+                        "restrain_kcal_per_A2": args.restrain,
+                        "max_iterations": args.max_iterations})
+            rec["protocol_source"] = (
+                "no per-shard summary on disk; force fields and solvent are "
+                "this script's defaults at merge time, not values read back "
+                "from the run. n_rescore is derived from the CSV.")
+        return report(df, out, rec)
 
     dcfg = yaml.safe_load((REPO / "configs/data.yaml").read_text())
     D = pd.read_csv(REPO / ("data/processed/%s_%s.csv" % (

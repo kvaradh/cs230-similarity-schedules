@@ -9,12 +9,18 @@
 #
 # docs/01's oracle validation gate, third scorer: MM-GBSA.
 #
-# CPU and not GPU, deliberately. The smoke test measured 540 s/molecule with
-# minimisation capped at 100 iterations and 460 s at 200, i.e. the minimiser is
-# not the cost -- parameterisation and AM1-BCC charge assignment are, and
-# neither is GPU-accelerated. The `cpu` partition also had 16,802 idle cores
-# while `gpu` had 349 jobs pending behind the Graph-GA pass, so this runs now
-# instead of queueing behind work that actually needs a card.
+# CPU and not GPU. The reason is availability, not a claim about where the time
+# goes: the `cpu` partition had 16,802 idle cores while `gpu` had 349 jobs
+# pending behind the Graph-GA pass, so this starts now instead of queueing
+# behind work that actually needs a card.
+#
+# CORRECTION. This comment previously argued that minimisation was not the cost
+# -- parameterisation and AM1-BCC were -- citing 540 s/molecule at 100
+# minimiser iterations against 460 s at 200. Those were two noisy
+# single-molecule timings and the inference was wrong: the multi-pose run,
+# which reuses one parameterisation across ten poses, spends roughly 2 min per
+# additional pose, so minimisation is a large share. GPUs would help; they were
+# simply not free. See slurm/mmgbsa_multipose.sbatch.
 set -uo pipefail
 cd /scratch/user/$USER/cs230-similarity-schedules
 module load SITE_MODULES && module load miniforge3
