@@ -324,9 +324,18 @@ class MMGBSA:
                 "dg_spread": max(r["dg"] for r in results) - best["dg"]}
 
 
-def report(df, out: Path, rec: dict) -> int:
+def report(df, out: Path, rec: dict, name: str = "summary.json") -> int:
     """The gate statistics. Shared by a single run and by --merge, so a
-    sharded run reports exactly what an unsharded one does."""
+    sharded run reports exactly what an unsharded one does.
+
+    `name` exists because every shard used to write the SHARED summary.json.
+    Each finishing task overwrote it with its own 2-molecule statistics, so
+    until the merge ran there was a file called summary.json holding n=2 and
+    spearman nan, sitting where the gate verdict belongs. That is the same
+    failure class as the raw-vs-standardized molecule key: a real artifact in
+    the right place, saying something other than what it appears to say. A
+    shard now writes summary_<NN>.json and only --merge writes summary.json.
+    """
     print("\n######## Spearman: MM-GBSA dG vs measured pActivity ########")
     print("  (negative = works; more negative dG means better binding)")
     for name, sub in [("all", df)] + [(s, df[df.split == s])
@@ -369,8 +378,8 @@ def report(df, out: Path, rec: dict) -> int:
     print(f"\n  Vina on these same poses: rho {r_v:+.4f} p {p_v:.4f} n {n_v}")
     print(f"  rho(Vina, MM-GBSA)        {r_vm:+.4f} p {p_vm:.4f}")
 
-    (out / "summary.json").write_text(json.dumps(rec, indent=2) + "\n")
-    print(f"\nwrote {out}/mmgbsa_gate.csv and summary.json")
+    (out / name).write_text(json.dumps(rec, indent=2) + "\n")
+    print(f"\nwrote {out}/mmgbsa_gate.csv and {name}")
     return 0
 
 
@@ -516,7 +525,9 @@ def main() -> int:
            "box_center": list(d.box.center), "box_volume": box_volume(d.box),
            "n": len(df), "n_failed": nfail, "seconds": round(dt, 1)}
 
-    return report(df, out, rec)
+    return report(df, out, rec,
+                  "summary.json" if args.n_shards == 1
+                  else f"summary_{args.shard:02d}.json")
 
 
 if __name__ == "__main__":
