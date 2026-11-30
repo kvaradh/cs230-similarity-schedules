@@ -126,8 +126,11 @@ retention**, and part of the gap is search space rather than optimizer. See
 `scripts/graphga_contrast.py` and `results/graphga_contrast/`.
 
 What remains before the Dec 4 report is **writing, not computing**: Kavin's review pass
-on `writeup/final.tex`, whose two open judgement calls are how hard to push the Boltz-2
-leakage limitation and how to present a null primary.
+on `writeup/final.tex`, whose three open judgement calls are how hard to push the
+Boltz-2 leakage limitation, how to present a null primary, and whether the abstract
+should keep leading with the schedule and the null or lead instead with the Graph-GA
+contrast and the Tanimoto-floor finding (deferred 2026-11-29 -- the abstract currently
+leads with the schedule).
 
 The primary endpoint is **settled but was revised**: as of 2026-11-27, *before any arm
 run*, it is **per-lead mean rank change** -- the exact wording already pre-registered in
