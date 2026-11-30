@@ -338,15 +338,18 @@ def report(df, out: Path, rec: dict, name: str = "summary.json") -> int:
     """
     print("\n######## Spearman: MM-GBSA dG vs measured pActivity ########")
     print("  (negative = works; more negative dG means better binding)")
-    for name, sub in [("all", df)] + [(s, df[df.split == s])
-                                      for s in sorted(df.split.unique())]:
+    # NOT `name`: that is this function's output-filename parameter, and using
+    # it as the loop variable here shadowed it, so the summary was written to a
+    # file called "near_lead" -- the last split visited.
+    for label, sub in [("all", df)] + [(sp, df[df.split == sp])
+                                       for sp in sorted(df.split.unique())]:
         r, p, n = spearman(sub.mmgbsa_dg, sub.p_activity)
-        rec[f"spearman_{name}"], rec[f"p_{name}"], rec[f"n_{name}"] = r, p, n
+        rec[f"spearman_{label}"], rec[f"p_{label}"], rec[f"n_{label}"] = r, p, n
         verdict = ""
-        if name == "all" and np.isfinite(r):
+        if label == "all" and np.isfinite(r):
             verdict = "   <-- GATE: " + ("PASS" if (r < 0 and p < 0.05)
                                          else "does not reach p<0.05")
-        print(f"  {name:<12} rho {r:+.4f}   p {p:.4f}   n {n}{verdict}")
+        print(f"  {label:<12} rho {r:+.4f}   p {p:.4f}   n {n}{verdict}")
 
     # Same size confound Vina failed on, and the same partial correlation.
     r_sz, p_sz, _ = spearman(df.n_heavy, df.mmgbsa_dg)
