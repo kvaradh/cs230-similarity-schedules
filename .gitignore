@@ -65,3 +65,24 @@ writeup/*.out
 writeup/*.bbl
 writeup/*.blg
 writeup/*.log
+
+# Per-task output of the Slurm arrays: 800 arm runs and 100 Graph-GA runs.
+# Each directory holds a byte-identical copy of cores.yaml/reward.yaml plus its
+# own adapters and summary.json, so committing them would add ~1,800 duplicate
+# config files and no information -- the fingerprint that distinguishes the runs
+# is in summary.json, which `results/*/*` already excludes. The aggregate
+# artifacts these feed (endpoint_*, graphga_contrast, bestofn_*) ARE tracked,
+# and results/README.md records the lineage.
+results/arm_*/
+results/graphga_s*_CHEMBL*/
+
+# Hardware and timing probes, and intermediates superseded inside the
+# `_notautomer`/`final2` chain. The committed artifacts are named in CLAUDE.md
+# (surrogate_notautomer, bestofn_final2, weights_final2); these are the runs
+# that informed a choice and were then replaced, so they carry config copies
+# but no number the writeup cites.
+results/rtxprobe_run/
+results/timing_g8/
+results/timing_g16/
+results/bestofn_notautomer/
+results/weights_notautomer/

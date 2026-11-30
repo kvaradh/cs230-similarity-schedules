@@ -1616,6 +1616,100 @@ itself* competing for the same cores. On a dedicated 8-core allocation the
 same work is 8-26 min: chunk 0 alone (98 generations, 8,469 evaluations) takes
 2.7 min. A timing measured under self-contention is not a timing.
 
+### What the contrast measured (2026-11-29, 20:55)
+
+`endpoint_with_baseline` completed in 17 min. `scripts/graphga_contrast.py`
+writes `results/graphga_contrast/contrast.json`, and the comparison needs four
+measurements rather than one, because the baseline is not another arm: it
+optimizes the same reward through a different search, over a different action
+space, and offers a different number of molecules.
+
+**1. On the shared objective, Graph-GA beats every arm, decisively.** Best
+reward found per (lead, seed) cell, paired per lead with seeds averaged first:
+
+| | mean best reward | vs Graph-GA | Wilcoxon p | leads favouring arm |
+|---|---|---|---|---|
+| Graph-GA | **0.7373** | — | — | — |
+| curriculum-linear | 0.5601 | −0.1772 | **0.0020** | **0/10** |
+| fixed@p0.25 | 0.5600 | −0.1772 | 0.0020 | 0/10 |
+| loosening-step | 0.5675 | −0.1698 | 0.0020 | 0/10 |
+
+p = 0.001953 is the floor of a 10-pair Wilcoxon, and no arm wins on a single
+lead. This is the one quantity both methods were pointed at, so it needs no
+translation, and it is the strongest effect anywhere in the project.
+
+**2. It is not a draw-count artifact.** The GA reports its converged population
+of 100 molecules; an arm reports the distinct survivors of 400 stochastic
+draws, which mode collapse reduces to 38.2. A maximum over more draws is larger
+for free, so the GA is subsampled to 38 distinct per cell, 200 replicates. Its
+best reward falls from 0.7373 to **0.7297** and the contrast is unchanged:
+−0.1696 against curriculum-linear, p = 0.0020, 0/10. The draw-count asymmetry
+accounts for 0.008 of a 0.177 gap.
+
+**3. But the two methods are not solving the same problem, and this is the
+finding.** At essentially *matched* similarity to the lead — mean Tanimoto
+0.5167 for Graph-GA against 0.5224 for curriculum-linear — each cell's best
+molecule retains the committed core in:
+
+| | best molecule retains the committed core |
+|---|---|
+| Graph-GA | **8/100** |
+| every GRPO arm | **100/100** (by construction) |
+
+The arms decorate a committed core at fixed attachment points, so retention is
+structural. Graph-GA's operators mutate the whole graph and are bounded only by
+the Tanimoto floor, and it used that freedom in 92 of 100 cells. So part of the
+reward gap is a search-space gap, not an optimizer gap, and the comparison must
+be reported as such.
+
+**The sharper reading is about this project's own device.** The floor is the
+mechanism being scheduled — the entire subject of the experiment — and it is
+there to express "stay near the lead". Graph-GA satisfied it exactly as
+written, at the same numeric Tanimoto as the arms, while discarding the
+scaffold 92% of the time. **A Tanimoto floor does not enforce scaffold
+retention.** That is a limitation of the constraint, surfaced by the control
+rather than assumed, and it is the most interesting thing the baseline
+produced.
+
+**4. The two oracles give opposite verdicts, and one of them failed its gate.**
+
+| | Graph-GA | curriculum-linear | arm − GA | p | leads favouring arm |
+|---|---|---|---|---|---|
+| Boltz-2 (validated) | −0.2536 | −0.3798 | −0.1262 | 0.131 | 4/10 |
+| Vina (**failed its gate**) | −0.2015 | +0.0998 | +0.3013 | 0.0020 | 10/10 |
+
+Under the validated oracle the GA is ahead and the difference is not
+significant. Under Vina the ordering reverses with high confidence. That
+divergence is evidence against Vina, not for GRPO: Vina failed its validation
+gate (+0.0702, p = 0.667), and over the 274,300 scored molecules the two
+oracles **anti-correlate at Spearman −0.4982**. The mechanism is visible —
+each is largely a logP proxy with opposite sign (logP→Vina −0.5526,
+logP→Boltz +0.5115), and controlling for logP leaves −0.3010. So the honest
+reading is Boltz's, and it does not show the trained arms beating a 2019
+genetic algorithm.
+
+**5. The primary endpoint is untouched, and the pool shift is now measured.**
+Adding the baseline's molecules enlarges the per-lead percentile pool from
+5,376 to 8,815 distinct molecules, which moves every arm's percentile including
+arms whose own molecules did not change. Measured:
+
+| pool | distinct | curriculum-linear − fixed@p0.25 (Boltz) | leads favouring |
+|---|---|---|---|
+| arms only (**pre-registered**) | 5,376 | **+0.0133**, CI [−0.0001, +0.0269], p 0.131 | 6/10 |
+| with baseline | 8,815 | +0.0112, CI [−0.0006, +0.0234], p 0.160 | 6/10 |
+
+Same sign, same lead count, CI still touching zero. The pre-registered figure
+remains the one reported; the second is a robustness check, and the fact that
+3,439 external molecules move the primary by 0.002 is itself reassuring.
+
+**What this does and does not cost the claim.** The claim is curriculum versus
+fixed, both GRPO, and the baseline cannot speak to it — it is not in that
+contrast. What the baseline does establish is the boundary of the result: the
+schedule effect is a result *about GRPO at this budget and action space*, not
+a result about molecular optimization, because an off-the-shelf GA given the
+same reward and a looser structural constraint finds better-scoring molecules
+than any arm. Reporting that is the point of having built the control.
+
 ## Deferred to after the endpoint lands (2026-11-28)
 
 Four independent reviews of the repo, read as a potential employer would. The

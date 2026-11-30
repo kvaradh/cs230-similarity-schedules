@@ -40,8 +40,9 @@ question needs saying.
 | `oracle_boltz`, `oracle_boltz_std`, `oracle_boltz_ga` | the three oracle passes, shard dirs | merged into `oracle_boltz.csv` |
 | `vina_gate_p2.5`, `mmgbsa_gate_p2.5` | validation gates for the second and third scorers | both **failed**; see `docs/01` changes 6 and 8 |
 | `graphga_s*_CHEMBL*` | the 100 Graph-GA baseline runs | the baseline itself |
+| `graphga_contrast` | the four-way baseline contrast, from the candidates and `endpoint_with_baseline`'s `rank_change.csv` | **every baseline-vs-arm claim** |
 
-Three traps in that table, all of which have already caused a wrong number
+Four traps in that table, all of which have already caused a wrong number
 once or come close to it:
 
 1. **`endpoint_trajectory` has a `primary_boltz` block and it must not be
@@ -53,7 +54,15 @@ once or come close to it:
    percentile rank within the pool scored for that lead, so adding Graph-GA's
    molecules moves every arm's number even where the arm is unchanged. It
    answers where the baseline places, not whether the arms differ.
-3. **A Boltz re-run must never point at an existing `--out-dir`.** The
+3. **A single mean cannot settle the baseline comparison**, which is why
+   `graphga_contrast` exists. Graph-GA beats every arm on the shared reward,
+   but its best molecules abandon the committed core in 92 of 100 cells where
+   the arms retain it in 100 of 100, at *matched* Tanimoto to the lead --- so
+   it is optimizing over a larger action space, not merely optimizing better.
+   It also offers 100 distinct molecules per cell against the arms' 38, so the
+   contrast is reported both raw and with the baseline subsampled. Quote the
+   artifact, not one row of the table.
+4. **A Boltz re-run must never point at an existing `--out-dir`.** The
    prediction cache is keyed by a per-shard `m000123` index, so a re-run whose
    molecule list differs will match its own index against the previous run's
    prediction for a different molecule and record a confident score for the

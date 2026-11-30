@@ -136,33 +136,26 @@ best-of-$N$            & no  & fixed, $0.25$          & whether training helps a
 The three moving arms each run in linear, cosine and step shapes.
 
 \paragraph{A non-RL baseline.}
-The four arms isolate the \emph{schedule}; none of them answers whether any of this
-beats a genetic algorithm. We therefore add Graph-GA \citep{jensen2019} --- the graph
-crossover and seven-operator mutation set GuacaMol \citep{brown2019guacamol} uses as its
-baseline --- as an external control, through \texttt{mol\_ga}, with the operators left unmodified: a
-hand-rolled GA that underperforms is indistinguishable from evidence that GRPO wins.
-It optimizes the \emph{same} reward at the \emph{same} per-lead floor, and its starting
-population is the lead and mutants of the lead, since a library sample would begin below
-the floor and score zero everywhere.
-
-Budget matching is the whole claim here, and the two conventions disagree. GRPO pays for
-every sampled completion whether or not it has seen that molecule before, spending
-\GraphGaBudget{} \emph{proposals} per run; \texttt{mol\_ga} caches, so it pays only for
-\emph{distinct} molecules. We match on the distinct count --- the more generous reading
-for the baseline --- and report both. Over \GraphGaRuns{} runs ($\GraphGaLeads{}$ leads
-$\times$ \GraphGaSeeds{} seeds) Graph-GA spends a median \GraphGaUniqueMedian{} distinct
-evaluations of \GraphGaBudget{} while proposing a median \GraphGaProposalsMedian{}
-molecules, i.e.\ $\GraphGaProposalRatioMin{}$--$\GraphGaProposalRatioMax{}\times$ GRPO's
-budget, so it is at least as well resourced under either convention.
-
-A weak baseline would make any curriculum result vacuous, so two properties are
-reported: every run found gate-passing molecules (median best reward
-\GraphGaBestRewardMedian{}), and \GraphGaStoppedConverged{} of \GraphGaRuns{} runs
-stopped by demonstrating their population could no longer spend the remaining budget
-rather than on a limit we imposed. Since the primary statistic is a percentile
-\emph{within} each lead's scored pool, adding the baseline would move every arm's
-number, so it is scored into a separate endpoint and the pre-registered arms-only
-primary is left exactly as computed.
+The four arms isolate the \emph{schedule}; none of them answers whether any of
+this beats a genetic algorithm. We therefore add Graph-GA \citep{jensen2019}
+--- the graph crossover and seven-operator mutation set GuacaMol
+\citep{brown2019guacamol} uses as its baseline --- as an external control,
+through \texttt{mol\_ga} with the operators left unmodified, since a
+hand-rolled GA that underperforms is indistinguishable from evidence that GRPO
+wins. It optimizes the \emph{same} reward at the \emph{same} per-lead floor,
+starting from the lead and mutants of it. Budget matching is the whole claim,
+and the two conventions disagree: GRPO pays for every sampled completion
+(\GraphGaBudget{} \emph{proposals} per run) while \texttt{mol\_ga} caches and
+pays only for \emph{distinct} molecules. We match on the distinct count --- the
+more generous reading for the baseline --- so across
+$\GraphGaLeads{}\times\GraphGaSeeds{}$ runs it spends a median
+\GraphGaUniqueMedian{} distinct evaluations while \emph{proposing}
+$\GraphGaProposalRatioMin{}$--$\GraphGaProposalRatioMax{}\times$ GRPO's budget.
+It is not a strawman: every run found gate-passing molecules (median best
+reward \GraphGaBestRewardMedian{}) and \GraphGaStoppedConverged{} of
+\GraphGaRuns{} stopped by demonstrating their population could no longer spend
+the budget rather than on a limit we imposed
+(Appendix~\ref{sec:gacontrast}).
 
 \paragraph{Endpoint.}
 The surrogate cannot judge the result, since the policy spent the run optimizing against
@@ -352,16 +345,6 @@ are training diagnostics, not pre-registered endpoints, and are reported as
 descriptive. Taken together: the intervention acts on the mechanism it
 targets, and the effect does not reach the molecules.
 
-\paragraph{Robustness to the scoring unit.}
-The endpoint was pre-registered on a random $\EndpointTopK$ candidates per
-(lead, arm) with seeds pooled, and is reported here over every surviving
-candidate instead --- $\CoverageDistinct$ distinct molecules from
-$\CoverageSurvivorRows$ survivor rows, the two differing by more than an
-order of magnitude because the policy mode-collapses. Recomputing the primary
-on the superseded unit gives $\RobustPooledDiff$ ($p=\RobustPooledP$). The
-upgrade is reported this way so that it can be checked rather than assumed
-harmless; the reasoning and the date it was fixed are in the design record.
-
 \subsection{Mode collapse}
 \label{sec:collapse}
 
@@ -381,37 +364,63 @@ $\CollapseTopshareCurVsLooseLeadsFavouring$ of ten leads). Against the fixed
 arm the difference is not detectable ($p=\CollapseUniqueCurVsTightP$). A
 rising floor buys its similarity by narrowing what the policy will propose.
 
+\subsection{The non-RL baseline}
+\label{sec:baseline}
+
+Graph-GA optimises the \emph{same} reward and finds better molecules than every
+arm. Best reward reached per (lead, seed) cell is
+$\GraphGaContrastBestRewardGa$ against $\GraphGaContrastBestRewardArm$ for
+\GraphGaContrastReferenceArm{} --- a paired per-lead difference of
+$\GraphGaContrastRewardDiff$ ($p=\GraphGaContrastRewardP$), with no arm winning
+on a single one of the $\GraphGaContrastNLeads$ leads, and the weakest instance
+across arms at $\GraphGaContrastRewardDiffWeakest$
+($p=\GraphGaContrastRewardPMax$), and subsampling the baseline to the arms'
+distinct-molecule count leaves it unchanged
+(Appendix~\ref{sec:gacontrast}).
+
+The two methods are not, however, solving the same problem. At \emph{matched}
+similarity to the lead (mean Tanimoto $\GraphGaContrastTanimotoGa$ against
+$\GraphGaContrastTanimotoArm$) each cell's best molecule retains the committed
+core in $\GraphGaContrastCoreKeptGa/\GraphGaContrastCoreCells$ cells for the
+baseline and $\GraphGaContrastCoreKeptArm/\GraphGaContrastCoreCells$ for every
+arm, where retention is structural because the policy decorates fixed
+attachment points. Part of the gap is therefore a search-space gap rather than
+an optimiser gap --- and the sharper reading is about our own instrument
+(\S\ref{sec:floorproxy}). The two scorers then disagree about the baseline:
+Boltz-2 puts it ahead but not significantly
+($\GraphGaContrastBoltzDiff$, $p=\GraphGaContrastBoltzP$) while Vina reverses
+the ordering with high confidence ($\GraphGaContrastVinaDiff$,
+$p=\GraphGaContrastVinaP$), which we read as further evidence against Vina
+rather than for the arms (Appendix~\ref{sec:gacontrast}).
+The primary endpoint is unaffected: scored in the enlarged pool the
+arms-only $\EndpointPrimaryDiff$ becomes $\PoolWithBaselinePrimaryBoltz$
+($p=\PoolWithBaselinePrimaryBoltzP$), same sign and same lead count.
+
 \section{Discussion and limitations}
 
 The schedule does what it was designed to do, and that turns out not to be
-enough. The floor moves as specified, the arms are provably identical before
-it moves, and a rising floor makes training markedly more efficient --- dead
+enough. The floor moves as specified, the arms are provably identical before it
+moves, and a rising floor makes training markedly more efficient --- dead
 groups $\DeadCurVsTightRatio\times$ rarer than under a tight fixed floor,
 across all ten leads. None of it reaches the molecules: the pre-registered
-endpoint is null, both designed mechanism contrasts are null, and no arm's
-decorations out-rank the lead they were derived from under the only oracle
-that passed validation. The reading we are willing to defend is that the
-dead-group mechanism is real and acts on the optimisation rather than on the
-output, and that at matched mean constraint a schedule is one way to obtain
-that efficiency rather than a better one ($p=\DeadCurVsMatchedP$ against a
-fixed floor held at the schedule's own mean).
+endpoint is null, both mechanism contrasts are null, no arm out-ranks its
+starting lead under the only validated oracle, and an off-the-shelf genetic
+algorithm given the same reward finds better-scoring molecules than any arm
+(\S\ref{sec:baseline}). The reading we defend is that the dead-group mechanism
+is real but acts on the optimisation rather than on the output, and that at
+matched mean constraint a schedule is one way to obtain that efficiency rather
+than a better one ($p=\DeadCurVsMatchedP$).
 
 \paragraph{No validated second opinion, and the decision not to pursue one.}
 See \S\ref{sec:oracles}. Two scorers went through the same gate and both
 failed; MM-GBSA reaches $\rho=\MmgbsaRestrainedSpearman$
 ($p=\MmgbsaRestrainedP$, $n=\MmgbsaGateN$). We stopped on reproducibility
-rather than on the $p$-value: run twice at identical settings, with Vina's
-scores matching for $\MmgbsaReproVinaIdentical$ of $\MmgbsaReproN$ molecules
-so the input is fixed, $\Delta G$ differs by up to
-$\MmgbsaReproDgMax$~kcal/mol, and the gate statistic then moves by more than
-the effect it is meant to resolve. Appendix~\ref{sec:posesel} decomposes why
---- the solvation term carries the opposite sign to the interaction energy and
-cancels it, in both of two arms --- and shows that relaxing the receptor
-trades the problem for a size confound. No physics-based scorer therefore
-carries an affinity claim here; Vina is kept for pose generation and as a
-size-confound probe. The bound is on single-snapshot MM-GBSA, not the method,
-but the diagnosis implicates the solvation model rather than sampling, so
-ensemble averaging is not the indicated fix.
+rather than on the $p$-value: at identical settings and identical input,
+$\Delta G$ differs by up to $\MmgbsaReproDgMax$~kcal/mol --- more than the
+effect it must resolve. Appendix~\ref{sec:posesel} decomposes why and
+implicates the solvation model rather than sampling, so ensemble averaging is
+not the indicated fix. No physics-based scorer carries an affinity claim here;
+Vina is kept for pose generation and as a size-confound probe.
 
 \paragraph{The validation set is inside the oracle's training corpus.}
 All 40 validation molecules have measured activity, so they are in ChEMBL, so they are in
@@ -423,9 +432,16 @@ scored per lead, at the ceiling for $\LeadPrBoltzAtCeiling$ of ten leads,
 where Vina places it at $\LeadPrVinaMean$. Recall and the leads simply being
 better are not separable with the molecules available here.
 
-\paragraph{One target.}
-CDK2 only. Nothing here establishes that a similarity schedule transfers to another
-target, and the per-lead floor calibration would have to be redone for one.
+\paragraph{A Tanimoto floor is a loose proxy for the scaffold.}
+\label{sec:floorproxy}
+The floor is this study's entire instrument and it stands in for ``stay near
+the lead''; \S\ref{sec:baseline} shows the substitution is loose, since at
+matched similarity the baseline still abandoned the committed core. Our arms
+are unaffected, since their action space makes retention structural, but a
+schedule on Tanimoto schedules a fingerprint overlap: on an unconstrained
+generator it would need a constraint naming the scaffold. And this is one
+target --- CDK2 only, with per-lead floors that would need recalibrating
+elsewhere.
 
 \section*{References}
 \bibliographystyle{plainnat}
@@ -459,6 +475,16 @@ loosening-step       & \ArmLooseningStepBoltzRankChange    & \ArmLooseningStepVi
 \end{tabular}
 \end{table}
 
+\paragraph{Robustness to the scoring unit.}
+The endpoint was pre-registered on a random $\EndpointTopK$ candidates per
+(lead, arm) with seeds pooled, and is reported here over every surviving
+candidate instead --- $\CoverageDistinct$ distinct molecules from
+$\CoverageSurvivorRows$ survivor rows, the two differing by more than an
+order of magnitude because the policy mode-collapses. Recomputing the primary
+on the superseded unit gives $\RobustPooledDiff$ ($p=\RobustPooledP$). The
+upgrade is reported this way so that it can be checked rather than assumed
+harmless; the reasoning and the date it was fixed are in the design record.
+
 \section{Surrogate calibration}
 
 \paragraph{The surrogate is not reproducible to better than $0.05$ RMSE.}
@@ -472,6 +498,78 @@ actually works in. The flat top-quintile penalty is what the data supports
 ($\UncertaintyTopQuintileMAE$ against $\UncertaintyLowerFourMAE$, a ratio of
 $\UncertaintyRatio$); a linear $\mu-\lambda\sigma$ penalty is not.
 
+
+\section{The non-RL baseline: full contrast}
+\label{sec:gacontrast}
+
+The baseline is not another arm --- it optimises the same reward through a
+different search, over a different action space, and reports a different
+number of molecules --- so the comparison needs four measurements rather than
+one. All four are in \texttt{results/graphga\_contrast/contrast.json}.
+
+\paragraph{Budget, in both conventions.} Over \GraphGaRuns{} runs Graph-GA
+spends \GraphGaUniqueMin{}--\GraphGaUniqueMax{} distinct evaluations of its
+\GraphGaBudget{} budget (median \GraphGaUniqueMedian{}) while proposing a
+median \GraphGaProposalsMedian{} molecules, so under the proposals convention
+--- the one GRPO is charged on --- it received
+$\GraphGaProposalRatioMin{}$--$\GraphGaProposalRatioMax{}\times$ GRPO's spend.
+\GraphGaStoppedConverged{} runs ended on convergence, \GraphGaStoppedBudget{}
+on the budget, and \GraphGaStoppedTime{} on the wall-clock ceiling, so no run
+was cut off while still improving. A baseline that is weak because it was
+stopped early is the one thing this control must not be.
+
+\paragraph{The shared objective, and the draw-count correction.}
+Best reward per (lead, seed) cell is the one quantity both methods were
+pointed at. Graph-GA reaches $\GraphGaContrastBestRewardGa$ and no arm
+exceeds $\GraphGaContrastBestRewardArm$; paired per lead with seeds averaged
+first, every arm loses on all $\GraphGaContrastNLeads$ leads at
+$p\le\GraphGaContrastRewardPMax$ ($p=\GraphGaContrastRewardP$ is the floor of
+a ten-pair Wilcoxon). Because a maximum over more draws is larger for free,
+the baseline is subsampled from its converged population of
+$\GraphGaContrastDistinctGa$ molecules to the arms'
+$\GraphGaContrastDistinctArm$ distinct survivors,
+$\GraphGaContrastSubsampleReps$ replicates: its best reward falls only to
+$\GraphGaContrastBestRewardGaSubsampled$ and the contrast is
+$\GraphGaContrastRewardDiffSubsampled$
+($p=\GraphGaContrastRewardPSubsampled$, still
+$\GraphGaContrastRewardLeadsSubsampled/\GraphGaContrastNLeads$). The
+asymmetry accounts for a small fraction of the gap.
+
+\paragraph{The action space.}
+Mean Tanimoto to the lead is matched ($\GraphGaContrastTanimotoGa$ for the
+baseline, $\GraphGaContrastTanimotoArm$ for \GraphGaContrastReferenceArm{}),
+so the baseline is not buying its advantage by drifting further from the lead.
+It is buying it by discarding the scaffold: core retention of each cell's best
+molecule is $\GraphGaContrastCoreKeptGa/\GraphGaContrastCoreCells$ against
+$\GraphGaContrastCoreKeptArm/\GraphGaContrastCoreCells$ for every arm.
+\texttt{mol\_ga}'s operators mutate the whole graph and are bounded only by
+the floor; the policy decorates a committed core at fixed attachment points.
+
+\paragraph{The oracles disagree, and the disagreement is diagnosable.}
+Under Boltz-2 the baseline out-ranks the arms by $\GraphGaContrastBoltzDiff$
+($p=\GraphGaContrastBoltzP$, favouring the arm on
+$\GraphGaContrastBoltzLeads/\GraphGaContrastNLeads$ leads); under Vina the
+arms out-rank it by $\GraphGaContrastVinaDiff$
+($p=\GraphGaContrastVinaP$, $\GraphGaContrastVinaLeads/\GraphGaContrastNLeads$).
+Over the $\OracleAgreementN$ scored molecules the two \emph{anti}-correlate at
+Spearman $\OracleSpearmanVinaBoltz$, and the mechanism is visible: each is
+largely a $\log P$ proxy of opposite sign ($\OracleSpearmanLogpVina$ for Vina,
+$\OracleSpearmanLogpBoltz$ for Boltz-2), with $\OraclePartialSpearman$
+remaining once $\log P$ is partialled out. Vina failed its validation gate
+(\S\ref{sec:oracles}), so we take Boltz-2's ordering.
+
+\paragraph{Why the baseline has its own endpoint run.}
+The primary statistic is a percentile within the pool of molecules scored for
+each lead, so adding the baseline's molecules moves every arm's percentile ---
+including arms whose own molecules did not change. Writing the baseline into
+the pre-registered run would have restated the primary on a different pool, so
+it is scored separately: the pool grows from $\PoolArmsOnlyDistinct$ to
+$\PoolWithBaselineDistinct$ distinct molecules and the primary contrast moves
+from $\EndpointPrimaryDiff$ to $\PoolWithBaselinePrimaryBoltz$
+(CI $[\PoolWithBaselinePrimaryBoltzCiLo,
+\PoolWithBaselinePrimaryBoltzCiHi]$, $p=\PoolWithBaselinePrimaryBoltzP$,
+favouring the curriculum on
+$\PoolWithBaselinePrimaryBoltzLeads/\EndpointPrimaryNLeads$ leads).
 
 \section{The MM-GBSA gate: protocol and what it measured}
 \label{sec:posesel}
