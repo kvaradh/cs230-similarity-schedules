@@ -203,8 +203,8 @@ the misconfigured setup scores better; only a pose-level control separates them.
 charge state, the initial hypothesis for the near-miss, turned out not to matter.
 
 \paragraph{Boltz-2 passes. Vina does not.}
-On the identical 40 molecules, Boltz-2 \citep{passaro2025boltz2} reaches Spearman $-0.4380$
-($p=0.0047$), where negative is correct since more negative predictions mean tighter
+On the identical 40 molecules, Boltz-2 \citep{passaro2025boltz2} reaches Spearman $\BoltzGateSpearman$
+($p=\BoltzGateP$), where negative is correct since more negative predictions mean tighter
 binding. Vina reaches $\VinaGateSpearman$ ($p=\VinaGateP$) --- the wrong sign and far
 from significance --- and $\VinaGatePartial$ after controlling for molecular size. What
 Vina does track is size: $\rho(\text{heavy atoms},\text{Vina})=-0.41$ ($p=0.009$) in a
@@ -232,7 +232,7 @@ been reported at the order of the differences being ranked here, replicate noise
 measured directly: 5 molecules spanning the activity range, 8 seeds each. The mean
 within-molecule standard deviation is $\BoltzNoiseSd$ log$_{10}$ units, i.e.
 $\BoltzNoiseKcal$\,kcal/mol, against a between-molecule spread of $0.894$ --- a
-signal-to-noise of $\BoltzNoiseSnr$. Propagated into the gate by resampling, $-0.4380$
+signal-to-noise of $\BoltzNoiseSnr$. Propagated into the gate by resampling, $\BoltzGateSpearman$
 becomes $-0.4354\pm0.0092$ with 100\,\% of resamples still significant, and
 $\BoltzTopkRetained$ of top-25 membership is retained between replicates. This measures
 \emph{seed} variance with the protein and cached MSA held fixed, which is the variance
@@ -424,7 +424,7 @@ Vina is kept for pose generation and as a size-confound probe.
 
 \paragraph{The validation set is inside the oracle's training corpus.}
 All 40 validation molecules have measured activity, so they are in ChEMBL, so they are in
-Boltz-2's training data. The $-0.4380$ is an optimistic ceiling for novel generated
+Boltz-2's training data. The $\BoltzGateSpearman$ is an optimistic ceiling for novel generated
 molecules, and nothing here bounds how far it degrades off-distribution.
 A diagnostic consistent with that: Boltz-2 places the known lead at mean
 percentile $\LeadPrBoltzMean$ among the $\PoolSizePerLead$ novel molecules
