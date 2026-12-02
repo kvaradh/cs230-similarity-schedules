@@ -138,7 +138,7 @@ def main() -> int:
     ap.add_argument("--surrogate", default="surrogate_notautomer")
     ap.add_argument("--bestofn", default="bestofn_final2")
     ap.add_argument("--weights", default="weights_final2")
-    ap.add_argument("--boltz-gate", default=None,
+    ap.add_argument("--boltz-gate", default="boltz_gate40",
                     help="results/<id> holding the Boltz validation gate")
     ap.add_argument("--vina-gate", default="vina_gate_p2.5")
     ap.add_argument("--mmgbsa-unrestrained",
@@ -313,10 +313,24 @@ def main() -> int:
         bg = R / args.boltz_gate / "boltz_gate.json"
         if bg.exists():
             j = json.loads(bg.read_text())
-            for k, name in (("spearman_all", "boltz gate Spearman"),
-                            ("p_all", "boltz gate P"),
-                            ("n_all", "boltz gate N")):
-                N.add(name, j.get(k), f"{args.boltz_gate}/boltz_gate.json")
+            src = f"{args.boltz_gate}/boltz_gate.json"
+            N.add("boltz gate Spearman", j.get("spearman_all"), src)
+            N.add("boltz gate P", j.get("p_all"), src, "{:.4f}")
+            N.add("boltz gate N", j.get("n_all"), src)
+            # Reported for the same reason as Vina's: a rank correlation that
+            # is really molecular size in disguise says nothing about binding.
+            # Boltz's gets STRONGER once size is partialled out, Vina's does
+            # not, which is the like-for-like the report was missing.
+            N.add("boltz gate partial",
+                  j.get("partial_spearman_controlling_size"), src)
+            N.add("boltz gate size confound",
+                  j.get("spearman_size_vs_boltz"), src)
+            # The affinity head is the gate; the binary head is an independent
+            # second opinion from the same model, and runs the other way.
+            N.add("boltz gate pbinary Spearman",
+                  j.get("spearman_pbinary_all"), src)
+            N.add("boltz gate pbinary P", j.get("p_pbinary_all"), src,
+                  "{:.4g}")
     vg = R / args.vina_gate / "vina_gate.json"
     if vg.exists():
         j = json.loads(vg.read_text())
