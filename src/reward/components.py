@@ -5,7 +5,8 @@ apart matters because the components are on wildly different native scales
 (pActivity roughly 4-10, QED 0-1, SA 1-10) and weights only mean something
 after the transform (docs/00 section 5).
 
-CLAUDE.md fixes the component list at exactly four. Nothing is added here --
+The design fixes the component list at exactly four (docs/00-project-overview.md, section 5).
+Nothing is added here --
 an anti-target (CDK1) term in particular is deliberately excluded from the
 reward and belongs in evaluation only.
 """
@@ -47,7 +48,7 @@ def tanimoto_to_lead(mols: list[Chem.Mol], lead_smiles: str) -> np.ndarray:
 
     This is the only component that is not weighted and combined. It is a hard
     condition applied on top: below the floor the reward collapses regardless
-    of everything else (CLAUDE.md).
+    of everything else.
     """
     lead = Chem.MolFromSmiles(lead_smiles)
     if lead is None:
@@ -87,7 +88,7 @@ def predicted_activity(
     """Ensemble (mean, std) predicted pActivity from the frozen surrogate.
 
     Information flows one way: the policy generates, the surrogate scores. The
-    surrogate is never updated by anything the policy does (CLAUDE.md).
+    surrogate is never updated by anything the policy does (docs/00-project-overview.md, section 2).
     """
     from src.surrogate import dmpnn
 
@@ -151,7 +152,7 @@ def structural_alerts(mols: list[Chem.Mol], catalogs: tuple[str, ...]):
 
     This is a VALIDITY GATE, not a fifth reward component: it returns a boolean
     per molecule, to be applied the way the similarity floor is applied.
-    CLAUDE.md fixes the component list at four, and this does not add a
+    The component list is fixed at four, and this does not add a
     weighted term or anything the policy can trade off against activity.
 
     It exists because the hackability check found the reward preferring Michael

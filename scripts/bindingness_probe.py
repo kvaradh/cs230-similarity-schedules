@@ -30,7 +30,7 @@ individual sample's similarity, merged with earlier passes rather than
 overwritten), verdicts.csv, leads.txt and meta.json.
 
 Run ONE PROCESS PER LEAD. The probe leaks about 6.8 GB across a few
-configurations (CLAUDE.md), so a single process sweeping every lead will be
+configurations, so a single process sweeping every lead will be
 killed partway -- which is survivable only because probe_results.csv appends.
 """
 from __future__ import annotations

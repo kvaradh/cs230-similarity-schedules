@@ -69,7 +69,7 @@ def load_adapter(policy, adapter_dir: Path):
 
     The base must come from load_policy(): it strips the tokenizer's
     post-processor, without which generation yields 0/16 decodable molecules
-    and every reward is silently zero (CLAUDE.md).
+    and every reward is silently zero.
     """
     from peft import PeftModel
     model = PeftModel.from_pretrained(policy.model, str(adapter_dir))
@@ -195,7 +195,7 @@ def main() -> int:
                     continue
                 m = Chem.MolFromSmiles(smi)
                 # valid is NOT core-retaining: a decoration can decode to a
-                # disconnected molecule RDKit parses fine (CLAUDE.md).
+                # disconnected molecule RDKit parses fine.
                 if m is None or not m.HasSubstructMatch(q):
                     continue
                 rows.append(smi)

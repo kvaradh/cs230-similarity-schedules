@@ -12,8 +12,8 @@ Why it is hand-rolled rather than dimorphite-dl or a pKa predictor. Those are
 better in general and are another dependency with another opinion; here only
 two transformations matter for CDK2 ligand chemistry, both are unambiguous at
 pH 7.4, and writing them out means the rule applied to every molecule is
-inspectable rather than delegated. CLAUDE.md requires asking before adding
-dependencies, and this avoids needing to.
+inspectable rather than delegated. A new dependency here would have to be
+justified, and writing the rules out avoids needing one.
 
 Rules, applied once:
   protonate   aliphatic amines (sp3 N whose neighbours are all sp3 C or H)

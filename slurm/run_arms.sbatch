@@ -17,7 +17,7 @@
 # Untyped, Slurm would spread the 90 tasks over all of them, so the `fixed` run
 # for a (lead, seed) could train on one while its `curriculum` twin trained on
 # another. Different kernels, different reduction orders: divergence that is
-# NOT the floor schedule, which is the one thing CLAUDE.md requires to be
+# NOT the floor schedule, which is the one thing the design requires to be
 # identical between those two arms. See docs/04 "Pin the GPU model".
 #
 # `nvidia_l40s` is the pin: it is widely available, and has far more memory

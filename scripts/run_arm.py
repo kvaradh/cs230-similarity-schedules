@@ -366,7 +366,7 @@ def main() -> int:
         smis = [policy.to_smiles(pr, c) for pr, c in zip(prompts, completions)]
         mols = [Chem.MolFromSmiles(s) if s else None for s in smis]
         # valid is NOT core-retaining, and the HasSubstructMatch is what makes
-        # the distinction (CLAUDE.md). A decoration can decode to a molecule
+        # the distinction. A decoration can decode to a molecule
         # RDKit parses happily that has lost the committed core -- a
         # disconnected fragment is still a valid molecule -- and rewarding
         # those would let the policy leave the core while every diagnostic

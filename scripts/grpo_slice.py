@@ -3,7 +3,7 @@
 
     python scripts/grpo_slice.py --lead CHEMBL84347 --updates 30 --group-size 8
 
-This is the project's gate, not a training pipeline. CLAUDE.md asks for a
+This is the project's gate, not a training pipeline. The project asks for a
 vertical slice before any width, and docs/04 lists three unknowns it exists to
 answer:
 

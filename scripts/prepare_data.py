@@ -3,7 +3,7 @@
 
     python scripts/prepare_data.py --config configs/data.yaml
 
-Thin by design (see CLAUDE.md): every decision lives in the config or in
+Thin by design: every decision lives in the config or in
 src/data/, and this script only sequences the stages and writes the artifacts.
 
 Outputs
@@ -141,7 +141,7 @@ def main() -> int:
     if split_cfg.get("method") != "scaffold":
         raise ValueError(
             f"split.method must be 'scaffold' (got {split_cfg.get('method')!r}); "
-            "a random split is explicitly forbidden, see CLAUDE.md"
+            "a random split is explicitly forbidden, see docs/00-project-overview.md"
         )
 
     summary_rows: list[dict] = []

@@ -217,7 +217,7 @@ def main() -> None:
         mol = Chem.MolFromSmiles(smi)
         # HasSubstructMatch, not validity, and here that is the finding itself:
         # a molecule RDKit parses fine can have lost the committed core
-        # (CLAUDE.md), and the GA's graph operators do exactly that while
+        # and the GA's graph operators do exactly that while
         # staying above the Tanimoto floor. So this line is what shows a
         # Tanimoto floor does not enforce scaffold retention. It must stay a
         # substructure test on the per-lead core query -- counting parseable
