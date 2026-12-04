@@ -42,10 +42,10 @@
 Lead optimization asks a generative model to improve a molecule while staying
 near it, and the standard constraint is a Tanimoto floor to the starting lead,
 fixed for the whole run. We ask whether raising that floor on a schedule
-produces better molecules than holding it fixed. A mechanism predicts it should:
-under GRPO a group in which no sample clears the floor has no advantage spread
-and contributes no gradient, so a tight floor wastes updates a rising one would
-not. We fine-tune a SAFE-encoded chemistry language model with GRPO over ten
+produces better molecules than holding it fixed. We predicted it would: under
+GRPO a group in which no sample clears the floor has no advantage spread and
+contributes no gradient, so a tight floor wastes updates a rising one spends ---
+and we expected that saved search to reach the molecules. We fine-tune a SAFE-encoded chemistry language model with GRPO over ten
 CDK2 leads, ten seeds and \TrainRuns{} runs, varying only the floor schedule ---
 rising, fixed, fixed at the schedule's own mean, falling, and an untrained
 best-of-$N$ control --- and judge the result only with scorers the policy never
