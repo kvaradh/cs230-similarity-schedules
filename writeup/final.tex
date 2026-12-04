@@ -126,30 +126,28 @@ accuracy at a thousandth of the cost. We gate both identically and report that o
 \section{Dataset}
 \label{sec:dataset}
 
-\paragraph{What it is, and what the target costs us.}
+\paragraph{What it is, and what it costs.}
 One row is one compound with one measured potency against cyclin-dependent kinase 2
-(CDK2, ChEMBL \DataTarget{}), chosen for its literature: enough single-endpoint
-measurement to fit a reward model, and a crystal structure for the pose control. Its
-prominence in that literature is also what limits the result
-(\S\ref{sec:leakage}).
-ChEMBL \citep{mendez2019chembl} release \DataChemblRelease{} (\DataChemblReleaseDate),
-fetched \DataFetched{} under CC BY-SA 3.0, gives \DataRawRecords{} raw records, which
-curation reduces to \SplitTotal{} molecules
-(Appendix~\ref{sec:curation}), with activity as pActivity $=-\log_{10}$(molar), so
-larger is more potent. IC50 and $K_i$ are \textbf{never pooled}, since IC50 depends on
-assay conditions where $K_i$ is closer to a thermodynamic constant;
-\DataPrimaryEndpoint{} alone is modelled, from this one source.
+(CDK2): \SplitTotal{} curated molecules from ChEMBL \citep{mendez2019chembl},
+activity as pActivity $=-\log_{10}$(molar), so larger is more
+potent; provenance and curation steps are in Appendix~\ref{sec:curation}. The target
+was chosen for its literature, which supplies enough single-endpoint measurement
+to fit a reward model and a crystal structure to redock against as a control
+(\S\ref{sec:oracles}). That literature is also the cost: CDK2 is heavily represented in
+public data, so a learned held-out scorer may be recognising these molecules rather
+than judging them (\S\ref{sec:leakage}). IC50 and $K_i$ are \textbf{never
+pooled}: \DataPrimaryEndpoint{} alone is modelled, from ChEMBL only.
 
-\paragraph{The three jobs it does.}
-The surrogate trains on a Bemis--Murcko \DataSplitMethod{} split
-\citep{bemis1996properties}, never random, at
-\DataSplitFracTrain/\DataSplitFracVal/\DataSplitFracTest{}, giving
-\SplitTrain/\SplitVal/\SplitTest{} molecules; that split measures unfamiliar chemistry. The
-\DataLeads{} evaluation leads are the molecules the policy starts from, held out
-\emph{individually} rather than by scaffold family. With \DataNearLeadPerLead{}
-near-lead analogs each they make up the \DataHoldoutTotal{} molecules the held-out
-scorers are gated on (\S\ref{sec:oracles}), and that set measures the regime the reward
-actually operates in.
+\paragraph{Three jobs.}
+(i) The surrogate trains on a Bemis--Murcko \DataSplitMethod{} split
+\citep{bemis1996properties}, never random, giving
+\SplitTrain/\SplitVal/\SplitTest{} molecules, which tests generalisation to scaffolds
+it has not seen. (ii) The \DataLeads{} evaluation leads are the molecules the
+policy starts from; each lead is excluded from surrogate training while the rest of its
+scaffold family stays in, since a real campaign has SAR around its lead. (iii) Those
+leads and \DataNearLeadPerLead{} near-lead analogs of each make up the
+\DataHoldoutTotal{} molecules both held-out scorers are gated on, which tests ranking
+among close analogs instead.
 
 \section{Methods}
 \label{sec:method}
@@ -318,8 +316,7 @@ $\CoverageInitialPassRate\%$ at initialisation through $\CoverageMiddlePassRate\
 to $\CoverageFinalPassRate\%$ at the final adapter. Training moves the quantity it
 is constrained on, and a long way.
 
-Per-lead mean rank change against the starting lead, Boltz-2 adjudicating,
-paired across the $\EndpointPrimaryNLeads$ evaluation leads. The curriculum
+Under Boltz-2, the curriculum
 arm differs from the fixed arm by $\EndpointPrimaryDiff$
 (95\% CI $[\EndpointPrimaryCiLo, \EndpointPrimaryCiHi]$, Wilcoxon
 $p=\EndpointPrimaryP$), favouring the curriculum on
@@ -342,8 +339,7 @@ result: a policy that over-optimised the surrogate, and a core no decoration of
 which improves on its lead. Every trained arm sits below best-of-$N$ under Boltz-2
 ($\ArmBestOfNBoltzRankChange$, against $\ArmCurriculumLinearBoltzRankChange$
 for the curriculum and $\ArmFixedTightBoltzRankChange$ for the matched fixed
-arm), and every arm including best-of-$N$ is negative: no arm's decorations
-out-rank the lead they were derived from. Two readings survive and the design does not separate them. Either GRPO against this
+arm), and every arm including best-of-$N$ is negative: no arm's decorations out-rank the lead they were derived from. Either GRPO against this
 surrogate degraded oracle-judged quality, or these leads, end points of published medicinal-chemistry campaigns, are not
 improved by decorating their cores at all. Either way the arm comparison above is
 a comparison among non-improvements. It is not, however, over-optimisation: the
@@ -731,8 +727,13 @@ Tautomer canonicalisation was in the pipeline and was \emph{removed}: it relocat
 CDK2 inhibitors onto a different parent, which changes the molecule the surrogate is
 asked about. Every artifact quoted in this report post-dates that removal.
 
-The ChEMBL release is inferred from the fetch date (\DataFetched), since the dump
-itself records none.
+ChEMBL is distributed under CC BY-SA 3.0, and the release is inferred from the fetch
+date (\DataFetched), since the dump itself records none.
+
+IC50 and $K_i$ are never pooled because IC50 depends on assay conditions --
+substrate concentration, enzyme concentration, incubation time -- where $K_i$ is
+closer to a thermodynamic constant, so a pooled column would mix two quantities
+under one label.
 
 The \DataHoldoutTotal{} molecules held out for the oracle gates span pActivity
 $\BoltzGatePActivityMin$--$\BoltzGatePActivityMax$, so the gates are scored over a
