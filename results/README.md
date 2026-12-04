@@ -73,6 +73,59 @@ and every macro carries the run it came from in a trailing comment --- so the
 answer to "which run produced this number in the report" is in the file that
 defines it.
 
+## Supporting controls, probes and dead ends
+
+Everything not in the two tables above. None of these is a generation --- each is a
+control, a calibration, or a documented dead end --- and they are listed so that **no
+directory in `results/` is unexplained**. A directory a reader cannot account for is
+indistinguishable from one left behind by mistake, which is the thing this file exists
+to prevent.
+
+| run(s) | what it is | quotable as |
+|---|---|---|
+| `boltz_gate40` | Boltz-2 through the pre-registered scorer gate, 40 held-out molecules of known activity | the gate Boltz **passed**, ρ = −0.4380 (p = 0.0047) |
+| `boltz_replicates` | 8 repeats over 5 molecules, to size the oracle's own run-to-run noise | the oracle SNR, and the noise band on the gate statistic |
+| `vina_gate_p5.0` | Vina through the identical gate in the wide box | the second of Vina's two failures (+0.1221, p = 0.453) |
+| `redock_control` | the 1OIR redocking control at the committed settings | median core RMSD 0.24 Å |
+| `redock_neutral` | the same control with a neutral ligand | charge state does **not** explain the near-miss |
+| `redock_s42`, `redock_s43`, `redock_s44`, `redock_s45`, `redock_s46` | the same control, one directory per Vina seed | seed sensitivity, and why `--seed 0` is a trap |
+| `rg_prot_*`, `rg_neut_*` (20 dirs) | the 5 seeds x {protonated, neutral} x {2.5, 5.0 Å padding} grid | the box-size table in the root README; **box size dominates** |
+| `probe_phase3`, `probe_phase3b` | the bindingness probe --- 22 distinct cores, 2,000 samples each | floor usability per core, and the 5-of-22 no-gradient finding |
+| `probe_refloor` | re-probe after the floor became a per-lead quantile | that the committed floors realize their target pass rate |
+| `probe_84347` | the probe for the replacement lead | that `CHEMBL84347` has a usable floor |
+| `probe_211514_recore` | the attempt to rescue the lead that was disqualified, by re-coring it | that it could **not** be rescued; the swap was necessary |
+| `probe_wiring` | a 60-sample wiring check of the probe itself | **nothing** --- too few samples to measure anything |
+| `mmgbsa_unrestrained_p2.5`, `mmgbsa_restrained_p2.5`, `mmgbsa_multipose_p2.5`, `mmgbsa_si`, `mmgbsa_rmsd_check` | the variants tried before concluding MM-GBSA could not be gated | **the dead end itself**, not a result; `docs/01` change 8 |
+| `mmgbsa_smoke`, `mmgbsa_multi_smoke`, `mmgbsa_decomp_smoke` | plumbing checks for the above | **nothing** |
+| `endpoint_plumbing`, `endpoint_slice`, `endpoint_cell0`, `endpoint_chain2` | endpoint-pipeline checks run before enough data existed to compute an endpoint | **nothing** --- each holds only an error message such as `"only 1 paired leads"`. Kept only because the pipeline refusing to compute on insufficient data is itself the behaviour you would want to verify |
+
+### One inconsistency a reader will hit
+
+`phase3_combined/summary.md` reports **23** core configurations where the root README
+reports **22**. The root README is right: that probe frame has 23 rows but **22 distinct
+`core_smiles`**, because a core re-probed in a later run is given a fresh label for the
+same physical core, and label-based dedup double-counts it. The fix landed in
+`figure_phase3`, `emit_tables`, `choose_cores` and `combine_probe`. This one summary was
+generated before the fix and is **left as written rather than regenerated**, because it
+is the record of what that run produced --- the same reason superseded config copies are
+left alone.
+
+### Keeping this index complete
+
+```bash
+# Every *committed* run directory should be accounted for in this file.
+# Deliberately `git ls-files`, not `ls`: an untracked scratch run in a working
+# tree is nobody else's problem, and a committed one that nothing explains is.
+for d in $(git ls-files results/ | awk -F/ 'NF>2{print $2}' | sort -u); do
+  case "$d" in arm_*|graphga_s*|rg_prot_*|rg_neut_*) continue;; esac
+  grep -q -- "$d" results/README.md || echo "UNINDEXED: $d"
+done
+```
+
+Four families are skipped by that check because one table row covers each of them:
+`arm_*` (the 800 training runs), `graphga_s*_CHEMBL*` (the 100 baseline runs),
+`rg_prot_*` and `rg_neut_*` (the 20-run docking grid).
+
 ## What invalidated the earlier generations
 
 Four changes, in the order they landed. Each one moved numbers, so a figure
