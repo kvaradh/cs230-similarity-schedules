@@ -28,7 +28,7 @@
 # the oracle scoring for the one resource that is capped (gres/gpu=8 per user).
 set -uo pipefail
 cd /scratch/user/$USER/cs230-similarity-schedules
-module load SITE_MODULES && module load miniforge3
+module load "${MODULE_COLLECTION:?set MODULE_COLLECTION in slurm/env.sh -- see slurm/env.sh.example}" && module load miniforge3
 source "$_CONDA_ROOT/etc/profile.d/conda.sh"
 conda activate cs230
 

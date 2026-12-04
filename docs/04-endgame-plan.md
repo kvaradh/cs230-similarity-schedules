@@ -53,7 +53,7 @@ Everything else is optional. In order, each step gating the next:
 Keep these on the Future Work list in the report rather than attempting them:
 
 **Three of these were later REINSTATED** -- Graph-GA, 10 seeds and full oracle
-coverage all shipped, because the cluster access removed the compute constraint this table
+coverage all shipped, because cluster access removed the compute constraint this table
 was written under. The table is the record of what was triaged on 2026-11-17, not a
 description of the final experiment; the arm count below (90) is likewise superseded by
 the 800-run array.
@@ -94,10 +94,10 @@ contain.
 **Decided 2026-11-25: none of the above -- the endpoint stands as originally written,
 with Boltz-2 kept in.** Option (a) was recommended on 17 Nov because Boltz-2 was a
 stretch on memory and time. Both reasons went away, and as of 2026-11-26 both are
-sourced to "Compute Hardware ()" rather than asserted: the `gpu` partition's smallest
-card is the L40 at 48 GB, which meets the container's stated minimum, and the cost is
-immaterial against a cluster with no per-user allocation. So the primary stays
-**agreement-conditioned** rather than degrading to a single scorer.
+sourced to the cluster's published hardware table rather than asserted: the `gpu`
+partition's smallest card is the L40 at 48 GB, which meets the container's stated
+minimum, and the cost is immaterial against a cluster with no per-user allocation. So
+the primary stays **agreement-conditioned** rather than degrading to a single scorer.
 
 Two changes to the endpoint as written, both recorded in `docs/01` change 1:
 
@@ -214,7 +214,7 @@ and needs no custom logging. Log it per step and the dead-group trace in Phase 3
 ### Throughput, measured
 
 **30.5 s/step on CPU** at G=4 and 24 completion tokens. At ~1,250 updates that is ~10
-hours per run, so 90 runs are not feasible on CPU and the GPU allocation is
+hours per run, so 90 runs are not feasible on CPU and the cluster's GPUs are
 required, not merely preferred. Measure again on the GPU before fixing the budget.
 
 Also: `completions/clipped_ratio` was 1.0 at `max_completion_length=24`, meaning every
@@ -490,17 +490,18 @@ the fallback below rather than spending Phase 2 on it.
 
 ## Pre-flight, before submitting 90 jobs (written 2026-11-25)
 
-Compute is **the cluster, `gpu` partition.** Not AWS: the cluster publishes no per-user
-compute allocation, charges no recharge beyond a an annual access fee access fee, and schedules
-by fair share, so the hardware is both better suited and effectively free.
+Compute is **a Slurm cluster's `gpu` partition**, not the single cloud GPU this project
+was originally scoped to. The cluster publishes no per-user compute allocation and
+schedules by fair share, so the hardware is both better suited and effectively free at
+the point of use. Access details are deliberately not recorded in this repository.
 
-From "Compute Hardware ()" and "Storage Architecture ()", read 2026-11-26:
+From the cluster's published hardware and storage documentation, read 2026-11-26:
 
 | partition | nodes | GPUs | per node |
 |---|---|---|---|
 | `gpu` | 24 | 42 | 12 x dual **L40**, 6 x single **H100 NVL**, 6 x dual **RTX 6000 Blackwell**; 384 GB RAM, ~6 TB local NVMe |
 | `pod` | 8 | 64 | 8 x H200, InfiniBand NDR; request + engineer consultation |
-| `large_gpu` | 16 | 116 | H200 / H200 NVL; contributing-group customers, academic backfill from Oct 2026 |
+| `large_gpu` | 16 | 116 | H200 / H200 NVL; reserved for contributing groups, academic backfill from Oct 2026 |
 | `cpu` | 48 | -- | 11,216 cores total |
 | `community` | 80 | -- | 3,840 cores, **14-day walltime**, HTC/parameter sweeps |
 
@@ -515,8 +516,8 @@ cores suits a docking sweep far better than a GPU partition does.
 **One design consequence of that table: `--gres=gpu:1` is untyped**, so the 90 runs would
 be spread across three different GPU models. See "Pin the GPU model" below. Submission
 template in `slurm/run_arms.sbatch`; run `slurm/preflight_probe.sh` on a login node first
-for the numbers the wiki does not publish (partition walltime, `MaxArraySize`, per-user
-job caps, the GRES type strings, and the real scratch path).
+for the numbers the cluster's documentation does not publish (partition walltime,
+`MaxArraySize`, per-user job caps, the GRES type strings, and the real scratch path).
 
 ### Pin the GPU model, or the arms are not controlled
 
@@ -546,30 +547,24 @@ Two mitigations, both cheap, and both applied:
    verifier refuses the comparison instead of letting it into a table.
 
 Note this is a different question from how many GPUs to ask for. One per task is right;
-the policy is 87M parameters with a 590K-parameter adapter, and the wiki is explicit that
-requesting more GPUs does not make an application use them.
+the policy is 87M parameters with a 590K-parameter adapter, and the cluster's
+documentation is explicit that requesting more GPUs does not make an application use them.
 
 Run these in order. Steps 1 and 6 are the ones that fail silently and expensively.
 
-0. **Get on the cluster and survey it.** Access needs an active, PI-sponsored the cluster
-   account (an annual access fee, requested by a PI or Lab Director), MFA enrolment, and the
-   VPN. Then two hops, MFA on the way:
-
-       ssh <campus_username>@<jump-host>      # MFA challenge here
-       ssh <login-host>                          # from the jump host
-
-   The two hostnames are in the cluster's own documentation and are deliberately not
-   recorded in this repository. An `~/.ssh/config` entry with `ProxyJump` collapses
-   the hops to the ssh alias with one MFA prompt per 8 hours, which matters when the
-   next week involves many short sessions; keep that file outside the repo. Open
-   OnDemand would avoid the hops but the wiki still lists it as Coming Soon.
+0. **Get on the cluster and survey it.** Access is an account request plus a two-hop
+   login through a site proxy, with multi-factor authentication on the way; the
+   hostnames and the account mechanics are deliberately not recorded in this
+   repository. An `~/.ssh/config` entry with `ProxyJump` collapses the two hops to one
+   alias and one authentication prompt per 8 hours, which matters when the next week
+   involves many short sessions; keep that file outside the repo.
 
 0a. **Run `bash slurm/preflight_probe.sh | tee preflight_$(date +%F).txt`.** Read-only.
-   The wiki settles the hardware and the storage quotas but publishes **no partition
-   walltime, no `MaxArraySize`, no per-user job cap, no GRES type strings, and two
-   different scratch paths**. Those five answers set `--time`, `--array`, `--gres` and
-   where the repo lives, and every one of them comes from this probe. Do it first; the
-   rest of the list is sized by its output.
+   The cluster's documentation settles the hardware and the storage quotas but
+   publishes **no partition walltime, no `MaxArraySize`, no per-user job cap, no GRES
+   type strings, and two different scratch paths**. Those five answers set `--time`,
+   `--array`, `--gres` and where the repo lives, and every one of them comes from this
+   probe. Do it first; the rest of the list is sized by its output.
 
 1. **Pre-download `safe-gpt` into a shared HF cache from a login node**, then set
    `HF_HOME` and `HF_HUB_OFFLINE=1`. Compute nodes usually have no outbound internet;
@@ -582,13 +577,13 @@ Run these in order. Steps 1 and 6 are the ones that fail silently and expensivel
      1.3 GB and a CUDA build is several times that before the HF cache. Clone the repo
      onto `/scratch/user/$USER` and put `HF_HOME` under it. Scratch is not backed up,
      removes data older than 30 days, and is cleared at quarterly maintenance, so push
-     results to git as they land and copy anything final to `backed-up storage`.
-   - **Miniforge is in the SITE_MODULES nested module collection**, which is the detail that
+     results to git as they land and copy anything final to backed-up storage.
+   - **Miniforge lives inside a nested module collection**, which is the detail that
      makes this look broken when it is not -- `module avail` does not list `miniforge3`
-     until `SITE_MODULES` is loaded. The documented sequence, with conda's own storage moved off
-     the home quota:
+     until the parent collection is loaded first. The documented sequence, with conda's
+     own storage moved off the home quota:
 
-         module load SITE_MODULES
+         module load <parent-collection>
          module load miniforge3
          conda config --append envs_dirs /scratch/user/${USER}/envs
          conda config --append pkgs_dirs /scratch/user/${USER}/pkgs
@@ -596,17 +591,18 @@ Run these in order. Steps 1 and 6 are the ones that fail silently and expensivel
 
      That is a conda env, not a `.venv`, so write `slurm/env.sh` to load the modules and
      activate it; `run_arms.sbatch` sources that in preference to `.venv` and needs no
-     edit. Note `/scratch/user/$USER` is the path the Miniforge and Connecting pages
-     both use, so it is the real one -- "Storage Architecture ()" describes the
-     filesystem as `/mnt/scratch`, and the probe confirms which resolves.
-   - **Outbound access is probably fine but is not documented.** The FAQ asks "Do the
-     nodes have internet access?" and links to a page that does not exist; the Security
-     Model says data egress is restricted to Globus, Open OnDemand and FAC shares; yet
-     the Miniforge guide documents `conda install` and `pip install` as ordinary
-     workflow, which cannot work without reaching conda-forge and PyPI. The probe's
-     step 6a settles it. If the login node cannot reach `huggingface.co`, the HF cache
-     has to be built on the laptop and moved in over Globus, which is slower than it
-     sounds and should be discovered now rather than on Dec 2.
+     edit. Note `/scratch/user/$USER` is the path the cluster's own setup guides use, so
+     it is the real one -- its storage documentation describes the filesystem as
+     `/mnt/scratch`, and the probe confirms which resolves.
+   - **Outbound access is probably fine but is not documented.** The cluster's
+     documentation asks "Do the nodes have internet access?" and links to a page that
+     does not exist; its security model says data egress is restricted to a managed
+     transfer service, the web portal and facility shares; yet its own conda guide
+     documents `conda install` and `pip install` as ordinary workflow, which cannot work
+     without reaching conda-forge and PyPI. The probe's step 6a settles it. If the login
+     node cannot reach `huggingface.co`, the HF cache has to be built on the laptop and
+     moved in over the managed transfer service, which is slower than it sounds and
+     should be discovered now rather than on Dec 2.
    The sbatch now refuses to start if `torch.cuda.is_available()` is false, because a
    CPU-only wheel would silently run all 90 jobs at the measured 126 s/update.
 3. **Smoke `grpo_slice.py` on the GPU**, ~10 updates. Confirm `valid_frac` is ~1.0. If
@@ -634,15 +630,15 @@ Run these in order. Steps 1 and 6 are the ones that fail silently and expensivel
    secretly the same experiment -- which would produce a perfectly clean null result for
    entirely the wrong reason.
 6a. **Reckon with queue time, which is now the schedule risk rather than compute.**
-   The contributing-group page says CPU and small-GPU jobs "typically begin execution within a day,
-   depending on overall cluster demand" -- and that is the *contributing-group* experience, which
-   holds scheduling priority over general access. We are general access, on a 42-GPU
-   partition shared across, in the week before the deadline, with fair share
-   actively deprioritising us as the array consumes. Three consequences:
+   The cluster's documentation says CPU and small-GPU jobs "typically begin execution
+   within a day, depending on overall cluster demand" -- and that describes the users who
+   hold scheduling priority over general access. We are general access, on a 42-GPU
+   partition shared across the whole site, in the week before the deadline, with fair
+   share actively deprioritising us as the array consumes. Three consequences:
    - **Submit early.** The array draining slowly is survivable; starting it on Dec 2 is
      not. This is the argument for finishing pre-flight before the holiday.
-   - **Ask the PI about a contributing-group QoS tag.** If the sponsoring lab owns contributing-group nodes, a QoS
-     tag buys priority *and* a longer walltime (the page's example is 7 days in
+   - **Ask whether a priority QoS is available.** A priority tag buys scheduling
+     position *and* a longer walltime (the documented example is 7 days in
      `large_gpu`). It is one email and the largest single lever on queue time.
    - **G=16 doubles generation cost per update.** The dead-group table makes G=16 look
      free; under queue pressure it is not, and G=8 with the full update budget may be
@@ -708,7 +704,7 @@ Two tracks that do not depend on each other. Run both.
 
 **Track A, training.** Three arms (fixed, curriculum, loosening) x 3 seeds x 10 leads =
 90 runs. Budget from `docs/02`: ~1,250 updates per run at G=8. Parallelise across the
-allocation; the whole set should be hours, not days, once one run works.
+cluster; the whole set should be hours, not days, once one run works.
 
 - Adopt published hyperparameters rather than discovering them: lr 1e-6 to 1e-5, KL
   beta 0.02-0.1, clip epsilon 0.2.
@@ -1753,11 +1749,12 @@ internal structure.
    `chemprop`, `numpy`, `rdkit`, `scipy` float, and the surrogate is already
    non-bit-reproducible to ±0.04 RMSE. A committed `pip freeze` is the cheapest
    thing that would let someone reproduce the surrogate numbers.
-8. **`slurm/` hard-codes this cluster** four ways (scratch path, `module load
-   SITE_MODULES`, typed `--gres`, partition names). A `slurm/README.md` naming the four
-   lines to edit, plus `env.sh.example`, since `env.sh` is gitignored but
-   sourced unconditionally by six scripts under `set -uo pipefail` *without*
-   `-e`, so a failed source proceeds with whatever `python` is on `PATH`.
+8. **`slurm/` hard-codes this cluster** four ways (scratch path, the module
+   collection it loads, typed `--gres`, partition names). A
+   `slurm/README.md` naming the four lines to edit, plus `env.sh.example`,
+   since `env.sh` is gitignored but sourced unconditionally by six scripts
+   under `set -uo pipefail` *without* `-e`, so a failed source proceeds with
+   whatever `python` is on `PATH`.
 
 ### Structure and verification
 

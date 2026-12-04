@@ -5,15 +5,15 @@
 #
 #   sbatch slurm/run_arms.sbatch
 #
-# Partition. the cluster has five: `cpu`, `gpu`, `pod`, `large_gpu` and `community`
-# ("Compute Hardware ()", read 2026-11-26). `gpu` is the right one -- the
-# wiki describes it as "optimized for single-node AI and ML workloads", which is
+# Partition. The cluster has five: `cpu`, `gpu`, `pod`, `large_gpu` and
+# `community` (its hardware table, read 2026-11-26). `gpu` is the right one -- it
+# is documented as "optimized for single-node AI and ML workloads", which is
 # exactly 90 independent single-GPU jobs on an 87M-parameter policy with ~590K
 # trainable parameters. `pod` (64 H200) and `large_gpu` (116 H200 / H200 NVL)
 # are built for distributed training; `pod` also needs an access request plus a
 # consultation in which the workload must be shown to "effectively utilize
-# large-scale GPU resources", which this one cannot, and `large_gpu` is contributing-group
-# customers first with academic backfill. `community` is CPU-only but has a
+# large-scale GPU resources", which this one cannot, and `large_gpu` is reserved
+# for contributing groups first with academic backfill. `community` is CPU-only but has a
 # 14-day walltime on 3,840 cores -- that is where the Vina docking sweep
 # belongs, not here.
 #
@@ -65,9 +65,9 @@
 #SBATCH --error=logs/arm_%A_%a.err
 
 # No throttling, and this is measured rather than assumed. 2026-11-26:
-# `sacctmgr show assoc` returns EMPTY MaxJobs/MaxSubmit/MaxWall for account
-# the scheduler account, and MaxArraySize is 5000 -- so there is no per-user concurrency cap
-# to work around, despite the wiki's Quickstart table claiming 4 jobs per user.
+# `sacctmgr show assoc` returns EMPTY MaxJobs/MaxSubmit/MaxWall for this
+# account, and MaxArraySize is 5000 -- so there is no per-user concurrency cap
+# to work around, despite the cluster's quickstart table claiming 4 jobs/user.
 # Concurrency is bounded only by free nvidia_l40s GPUs, shared with other users.
 
 set -euo pipefail
@@ -81,7 +81,7 @@ export HF_HUB_OFFLINE=1
 export TOKENIZERS_PARALLELISM=false
 
 # How Python gets onto PATH is cluster-specific and does not belong in the array
-# script. On the cluster the documented route is `module load miniforge3` plus a
+# script. On this cluster the documented route is `module load miniforge3` plus a
 # conda env, not a venv. If slurm/env.sh exists it is sourced and is responsible
 # for putting the right `python` first on PATH; otherwise fall back to the local
 # .venv layout. .venv is gitignored, so it does not arrive with the repo.

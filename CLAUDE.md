@@ -7,7 +7,7 @@ A Stanford CS230 final project testing whether a molecular similarity constraint
 held **fixed**.
 
 Target protein: CDK2. Solo project. Milestone due Nov 10 2026, final report Dec 4,
-poster Dec 9. Compute: substantial, through. The project was originally scoped to
+poster Dec 9. Compute: substantial, on a Slurm cluster. The project was originally scoped to
 one AWS g5.2xlarge (single 24GB A10G); that is no longer the binding constraint, so do
 not shrink seed counts, lead counts, arms or oracle coverage to fit it. Docking and
 Boltz-2 still stay out of the reward loop -- that is a latency argument, not a memory
@@ -85,7 +85,7 @@ src/policy/       safe-gpt loading, SAFE decoration, sampling.
 src/reward/       Reward components and composition.
 src/eval/         Docking, Boltz-2, metrics.
 scripts/          Entry points. Thin — logic lives in src/.
-slurm/            Cluster submission scripts (the cluster `gpu` partition).
+slurm/            Cluster submission scripts (the cluster's `gpu` partition).
 results/<run_id>/ Outputs + a copy of the config that produced them.
 docs/             Project context. Read these before planning.
 notebooks/        Exploration only. Nothing load-bearing.

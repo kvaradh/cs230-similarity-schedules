@@ -135,7 +135,7 @@ Three pages of LaTeX with a figure and a table takes longer than it sounds. Star
 
 ## After the milestone
 
-Compute is no longer the binding constraint (access, confirmed 2026-11-10). The
+Compute is no longer the binding constraint (cluster access, confirmed 2026-11-10). The
 plan below is scoped to what the experiment needs, not to one 24 GB A10G. Several
 earlier numbers -- three seeds, ten leads, top-k-only oracle scoring -- were budget
 compromises and are raised here deliberately.

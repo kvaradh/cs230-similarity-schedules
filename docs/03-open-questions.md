@@ -303,12 +303,12 @@ gives no reason to expect it to be the exception on congeneric series. It belong
 Future Work for selectivity or interface-energy analysis, not as an endpoint scorer.
 
 Boltz-2 is **in**, not a stretch, and this is now sourced rather than asserted. See
-`docs/01` change 1 as revised 2026-11-26: "Compute Hardware ()" lists the `gpu`
-partition's 42 GPUs as dual L40 (48 GB), single H100 NVL and dual RTX 6000 Blackwell
-nodes, so the smallest card available meets the NIM container's 48 GB minimum and the
-memory risk in change 3 is closed. The oracle's time cost is immaterial against a cluster
-with no per-user allocation. The primary endpoint therefore remains agreement-conditioned
-rather than falling back to a single scorer.
+`docs/01` change 1 as revised 2026-11-26: the cluster's published hardware table lists
+the `gpu` partition's 42 GPUs as dual L40 (48 GB), single H100 NVL and dual RTX 6000
+Blackwell nodes, so the smallest card available meets the NIM container's 48 GB minimum
+and the memory risk in change 3 is closed. The oracle's time cost is immaterial against
+a cluster with no per-user allocation. The primary endpoint therefore remains
+agreement-conditioned rather than falling back to a single scorer.
 
 **Still open, and the next thing to do in `src/eval/`:** which CDK2 PDB structure, how the
 box is defined around the bound ligand, and the redocking control. `docs/04` Track B is
