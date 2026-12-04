@@ -1125,7 +1125,7 @@ scored, is the one that will mean something.
 
 ### Deferred, on purpose: PoseBusters pose-validity checks
 
-**Decided 2026-11-27 (user: "save the posebuster for later").** Not done, and the
+**Deferred 2026-11-27.** Not done, and the
 omission belongs in the report's limitations rather than being left implicit.
 
 What it is: a geometry checker for docked poses (Buttenschoen et al., 2024) --- bond

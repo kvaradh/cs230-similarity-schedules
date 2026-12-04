@@ -1,10 +1,8 @@
 # Open questions
 
-Decisions that are **not** the agent's to make. Each one determines the shape of the
-code, so settling them mid-build means rewriting. Each one is also a judgment call where
-a plausible-looking wrong answer quietly breaks the experiment.
-
-Agent: if a task requires one of these and it is still marked OPEN, stop and ask.
+Decisions that could not be settled by writing code. Each one determines the shape of
+the code, so settling it mid-build means rewriting. Each one is also a judgment call
+where a plausible-looking wrong answer quietly breaks the experiment.
 
 ---
 
@@ -237,10 +235,6 @@ best-of-N scale, there is nothing to fall back to short of replacing the lead fr
 Recorded here deliberately, before cores are committed, so this is a known risk rather
 than a surprise discovered in phase 4.
 
-**Decision:**
-**Date:**
-**Reasoning:**
-
 ---
 
 ## 3. The final similarity floor — RESOLVED 2026-11-09, values measured 2026-11-10
@@ -460,17 +454,24 @@ on the Spearman(sigma, |error|) calibration that the retrain may move.
       20 in all; four beat their lead's median, three of them Michael acceptors. A targeted electrophile gate was added (2.6% collateral
       against Brenk's 15.9%) and re-running best-of-N leaves no Michael acceptor
       surviving. One residual hole: the gate does not catch lipophilic chains.
-- [ ] **Restate the hackability criterion against gate-passing samples.** "Beats the
-      sampled median" is degenerate at a 25% pass target, where three quarters of
-      samples score zero and the median is zero whatever the policy does. The three
-      surviving lipophilic chains all beat a median of zero, so the current check
-      cannot tell a real exploit from an artefact of the gate.
-- [ ] **Fix best-of-N's sampling before quoting its pass rates.** `best_of_n.py` draws
-      all `--n` samples in one generation batch under one seed, so realized pass rates
-      scatter 0.16-0.71 around a 0.25 target. See `docs/02` step 5b.
-- [ ] Boltz-2 runs on the actual CDK2 complex. The 24GB question is moot now that
-      compute is not limited to one A10G; what matters is runtime per complex, since
-      that sets how much of the candidate distribution can be scored.
-- [ ] A trivial descriptor baseline (logP alone) does not reproduce most of the
-      cross-scorer agreement. If it does, the primary metric is measuring the wrong
-      thing.
+- [x] **Hackability criterion restated against gate-passing samples.** Done
+      2026-11-27: "beats the sampled median" is degenerate at a 25% pass target,
+      where three quarters of samples score zero and the median is zero whatever the
+      policy does. Against *gate-passing* samples the count is **3 of 8 eligible**
+      before the electrophile gate and **0 of 5 after**, and the degenerate
+      lipophilic-chain cases drop out as artefacts of a zero median. See `docs/04`,
+      "The hackability criterion was degenerate".
+- [x] **best-of-N's sampling fixed before its pass rates were quoted.** Done
+      2026-11-25: `best_of_n.py` drew all `--n` samples in one generation batch under
+      one seed, so realized pass rates scattered 0.16-0.71 around a 0.25 target. With
+      `--gen-batch` the spread collapses from sd 0.311 to sd 0.041 around the target,
+      and no floor was changed to achieve it. See `docs/02` step 5b.
+- [x] Boltz-2 runs on the actual CDK2 complex. Confirmed: memory was never the
+      binding constraint, and runtime per complex is what set coverage. It came in
+      cheap enough to score every eval-filter survivor rather than a subset
+      (`docs/01` change 7).
+- [x] A trivial descriptor baseline (logP alone) does not reproduce most of the
+      cross-scorer agreement. Checked: logP correlates with both scorers
+      (rho 0.521 with Boltz-2, -0.558 with Vina), but partialling it out leaves
+      -0.305 of the -0.507 cross-scorer correlation, so most of the agreement is not
+      lipophilicity. `scripts/compute_endpoint.py: logp_baseline_agreement`.

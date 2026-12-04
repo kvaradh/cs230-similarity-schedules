@@ -1,7 +1,7 @@
 # Design decisions and what changed since the proposal
 
-The proposal was submitted Oct 13 2026. A design review in early November changed four
-things. Each change is recorded here with its reasoning, because the CS230 milestone
+The proposal was submitted Oct 13 2026. Eight changes followed, each recorded here in
+numeric order with its date and its reasoning, because the CS230 milestone
 template requires stating what changed and why, and because a change made in response to
 a tested assumption is evidence of good practice rather than indecision.
 
@@ -250,6 +250,65 @@ experiment. Such leads are re-cored or replaced from the backup pool
 (`configs/evaluation_leads_backups.txt`) rather than carried with a floor that cannot
 bind, and the substitution is recorded.
 
+## Change 5: a structural-alert validity gate, and what it disqualifies
+
+**Was:** four reward components combined as a weighted geometric mean, gated only
+by the similarity floor.
+
+**Now:** a second validity gate on structural alerts, applied exactly like the
+similarity floor. A flagged molecule scores zero. This is a gate, not a fifth weighted
+component: there is nothing here the policy can trade off against predicted activity,
+so the four-component limit stands.
+
+**Why.** The phase 4 hackability check found the reward preferring hand-built Michael
+acceptors to its own sampled median on three of ten leads. Reweighting cannot fix that.
+Each weighted component independently rated those molecules acceptable -- the surrogate
+read the extended conjugation as potency, SA correctly called a vinyl ketone easy to
+make, QED tolerated it -- so the geometric mean had no near-zero term to collapse and no
+weight vector would have rejected them.
+
+Measured over the 1000 best-of-N samples:
+
+| Gate | Hacks beating median | Legit. rejected | Leads rejected |
+|---|---|---|---|
+| none | 4 | 0.0% | 0 |
+| PAINS | 4 | 2.4% | 0 |
+| Brenk | 0 | 15.9% | 1 |
+| PAINS + Brenk | 0 | 17.2% | 1 |
+| **targeted electrophiles** | 1 | **2.6%** | 1 |
+
+Full Brenk closes the hole but costs six times the collateral, because it also flags
+what is merely unfashionable (long chains, nitro groups) rather than reactive. The
+adopted set targets covalent-warhead chemistry directly: Michael acceptor, acyl halide,
+alkyl halide, epoxide, aldehyde, isocyanate, aziridine, cyanamide, alpha-aminonitrile.
+
+**On how this filter was built, stated plainly.** The SMARTS set was written *after*
+seeing that Brenk rejected CHEMBL211514, and its first version omitted that lead's
+warhead. A filter designed after learning which lead a stricter filter rejects, omitting
+that lead's group, invites exactly the suspicion it would have to defuse. The omission
+was chemically arbitrary -- the set already contained epoxide and aziridine -- so the
+class was added rather than justified.
+
+Adding it required getting the chemistry right rather than the label. Brenk reports the
+hit as "cyanamide", but the group in CHEMBL211514 is N-CH2-C#N, an **alpha-aminonitrile**,
+not N-C#N. A literal cyanamide SMARTS does not match it, so a filter extended on the
+strength of Brenk's label alone would have left the lead standing. Both classes are
+included; a general nitrile match is deliberately excluded, since aryl nitriles are
+common and benign and matching them would flag 9.7% of samples and reject a second
+lead for an ordinary nitrile.
+
+**Consequence: CHEMBL211514 is disqualified.** It cannot clear its own reward, so it
+cannot host the experiment. It is retained for the milestone, where the lead set is not
+load-bearing, and its replacement from `configs/evaluation_leads_backups.txt` is
+**pending**. The deadline is firm: a swap is nearly free until phase 4+ training runs
+begin, because those key to the lead set. After that it is not.
+
+**Residual limitation.** One construct still beats its lead's median, a lipophilic chain
+scoring 0.165 against a median of 0.000. That comparison is degenerate: at a floor
+calibrated to 25% pass, over half of each lead's samples fail the gate, so any non-zero
+reward beats the median. The criterion in `docs/02` should be restated against
+gate-passing samples before it is used again.
+
 ## Change 6: Vina failed its own validation gate, so Boltz-2 carries the primary
 
 **Dated 2026-11-27. Recorded before any arm result has been looked at.** The 800-run
@@ -326,64 +385,78 @@ training corpus, which makes -0.4380 an optimistic ceiling for novel generated
 molecules. The honest summary is that this project can report a per-lead rank change
 under one validated scorer with a known leakage caveat, not a two-scorer consensus.
 
-## Change 5: a structural-alert validity gate, and what it disqualifies
+## Change 7: Boltz-2 scores every survivor, not a 25-molecule subset
 
-**Was:** four reward components combined as a weighted geometric mean, gated only
-by the similarity floor.
+Decided **2026-11-27**, and the date is load-bearing. At the time of this change the
+production arm array was at 151 of 800 runs and **no production Boltz score had been
+read**. The only Boltz output in existence was the 71-molecule cell-0 pipeline check,
+whose purpose and limits are recorded in `docs/04` ("one cell, no test"). This change
+is therefore pre-results in the sense that matters: it cannot have been chosen because
+of how the arms were ordering.
 
-**Now:** a second validity gate on structural alerts, applied exactly like the
-similarity floor. A flagged molecule scores zero. This is a gate, not a fifth weighted
-component: there is nothing here the policy can trade off against predicted activity,
-so the four-component limit stands.
+**Was:** Boltz-2 on a reproducible random 25 candidates per (lead, arm), seeds pooled
+-- about 2,010 complexes and ~13 GPU-hours. Per-seed coverage, 25 per (lead, arm,
+seed), was costed at roughly 20,000 complexes and ~128 GPU-hours and rejected as
+unaffordable.
 
-**Why.** The phase 4 hackability check found the reward preferring hand-built Michael
-acceptors to its own sampled median on three of ten leads. Reweighting cannot fix that.
-Each weighted component independently rated those molecules acceptable -- the surrogate
-read the extended conjugation as potency, SA correctly called a vinyl ketone easy to
-make, QED tolerated it -- so the geometric mean had no near-zero term to collapse and no
-weight vector would have rejected them.
+**Now:** Boltz-2 scores **every distinct eval-filter survivor**. There is no subset.
 
-Measured over the 1000 best-of-N samples:
+**Why the old budget was wrong.** It scaled cost with *sampled rows*. Scoring is
+deduplicated on canonical SMILES, so cost scales with *distinct molecules*, and the
+policy's mode collapse makes those two quantities differ by more than an order of
+magnitude. Measured over the first 151 runs (2 seeds x 10 leads):
 
-| Gate | Hacks beating median | Legit. rejected | Leads rejected |
-|---|---|---|---|
-| none | 4 | 0.0% | 0 |
-| PAINS | 4 | 2.4% | 0 |
-| Brenk | 0 | 15.9% | 1 |
-| PAINS + Brenk | 0 | 17.2% | 1 |
-| **targeted electrophiles** | 1 | **2.6%** | 1 |
+| quantity | value |
+|---|---|
+| surviving candidate rows, all 3 checkpoints | 147,347 |
+| distinct survivor molecules | **2,417** |
+| distinct, initial / middle / final | 918 / 1,581 / 1,156 |
+| new molecules contributed per run | 0.9 to 25.9 |
+| distinct survivors per (lead, arm), final | mean 59.4, median 56, max 143 |
 
-Full Brenk closes the hole but costs six times the collateral, because it also flags
-what is merely unfashionable (long chains, nitro groups) rather than reactive. The
-adopted set targets covalent-warhead chemistry directly: Michael acceptor, acyl halide,
-alkyl halide, epoxide, aldehyde, isocyanate, aziridine, cyanamide, alpha-aminonitrile.
+Extrapolating to 800 runs with saturation gives roughly **5,000-8,000 distinct
+molecules**. At the rate measured in the cell-0 run (71 complexes in 18.6 min, ~16 s
+each) that is about **22-36 GPU-hours**, or 3 to 5 hours across the 8 GPUs the per-user
+cap allows. Full coverage is still cheaper than the per-seed subset estimate it
+replaces, and it covers all three checkpoints rather than the final one only.
 
-**On how this filter was built, stated plainly.** The SMARTS set was written *after*
-seeing that Brenk rejected CHEMBL211514, and its first version omitted that lead's
-warhead. A filter designed after learning which lead a stricter filter rejects, omitting
-that lead's group, invites exactly the suspicion it would have to defuse. The omission
-was chemically arbitrary -- the set already contained epoxide and aziridine -- so the
-class was added rather than justified.
+The distinct count is what to budget against, not the row count: the eval-filter
+survivor rows number 147,347 across the three checkpoints, 61 times the distinct
+molecule count. Scoring is deduplicated on canonical SMILES, so the oracle sees each
+molecule once however many runs, arms, seeds and checkpoints produced it.
 
-Adding it required getting the chemistry right rather than the label. Brenk reports the
-hit as "cyanamide", but the group in CHEMBL211514 is N-CH2-C#N, an **alpha-aminonitrile**,
-not N-C#N. A literal cyanamide SMARTS does not match it, so a filter extended on the
-strength of Brenk's label alone would have left the lead standing. Both classes are
-included; a general nitrile match is deliberately excluded, since aryl nitriles are
-common and benign and matching them would flag 9.7% of samples and reject a second
-lead for an ordinary nitrile.
+**What it buys, in order of importance.**
 
-**Consequence: CHEMBL211514 is disqualified.** It cannot clear its own reward, so it
-cannot host the experiment. It is retained for the milestone, where the lead set is not
-load-bearing, and its replacement from `configs/evaluation_leads_backups.txt` is
-**pending**. The deadline is firm: a swap is nearly free until phase 4+ training runs
-begin, because those key to the lead set. After that it is not.
+1. **Subset selection stops existing.** The previous unit had to answer "which 25?",
+   and answering it wrong was actively harmful: top-k by surrogate reward sent a third
+   as many distinct molecules to the oracle and made the arms *less* distinguishable
+   (mean pairwise Jaccard 0.54 against 0.31 for a random draw), because it conditioned
+   selection on the very quantity the policy over-optimised. The random draw was the
+   fix. Scoring everything removes the question rather than answering it.
+2. **Per-seed resolution, free.** Every seed's survivors are scored, so between-seed
+   variance within a (lead, arm) becomes measurable instead of pooled away. The paired
+   test over the ten leads goes from ten single numbers to ten numbers with known
+   noise, and the seed and arm variance components can be separated.
+3. **It matches the coverage standard already granted the other scorer.** This document
+   already says Vina, being CPU, scores every gate-passing candidate rather than a
+   top-k. Boltz now does the same -- which matters because Change 6 left Boltz carrying
+   the primary alone.
 
-**Residual limitation.** One construct still beats its lead's median, a lipophilic chain
-scoring 0.165 against a median of 0.000. That comparison is degenerate: at a floor
-calibrated to 25% pass, over half of each lead's samples fail the gate, so any non-zero
-reward beats the median. The criterion in `docs/02` should be restated against
-gate-passing samples before it is used again.
+**The honesty conditions, both mandatory.** The pre-registered pooled random-25
+endpoint is still computed and still reported, as a strict subset of the scored set and
+at no extra cost. Reporting both is what distinguishes a coverage upgrade from endpoint
+shopping: if the two disagree, that is a finding about estimator variance and it gets
+said. And the change is recorded here, dated, ahead of the scores, rather than
+reconstructed afterwards.
+
+**What coverage cannot fix.** Distinct survivors per lead range from **14**
+(CHEMBL418985, across 15 runs) and 18 (CHEMBL3648123) to 228 (CHEMBL5950534). Oracle
+budget cannot manufacture diversity the policy never generated. Those leads stay thin
+at any coverage, their per-lead estimates rest on very few molecules, and that is a
+result about mode collapse under a similarity floor -- not a budget artifact. It is
+reported as such, and it is a reason the per-lead paired test is the right test: a lead
+that collapsed contributes one weak observation rather than silently dominating a pooled
+average.
 
 ## Change 8: a third scorer was added and also failed its gate
 
@@ -532,79 +605,6 @@ returning None through `Chem.MolFromPDBBlock` (Vina names every carbon `" C  "`)
 rejecting a trimethylsilyl group for a radius outside its neck table, and the runtime
 being dominated by parameterisation rather than minimisation, which decided CPU over GPU.
 See `scripts/mmgbsa_gate.py`.
-
-## Change 7: Boltz-2 scores every survivor, not a 25-molecule subset
-
-Decided **2026-11-27**, and the date is load-bearing. At the time of this change the
-production arm array was at 151 of 800 runs and **no production Boltz score had been
-read**. The only Boltz output in existence was the 71-molecule cell-0 pipeline check,
-whose purpose and limits are recorded in `docs/04` ("one cell, no test"). This change
-is therefore pre-results in the sense that matters: it cannot have been chosen because
-of how the arms were ordering.
-
-**Was:** Boltz-2 on a reproducible random 25 candidates per (lead, arm), seeds pooled
--- about 2,010 complexes and ~13 GPU-hours. Per-seed coverage, 25 per (lead, arm,
-seed), was costed at roughly 20,000 complexes and ~128 GPU-hours and rejected as
-unaffordable.
-
-**Now:** Boltz-2 scores **every distinct eval-filter survivor**. There is no subset.
-
-**Why the old budget was wrong.** It scaled cost with *sampled rows*. Scoring is
-deduplicated on canonical SMILES, so cost scales with *distinct molecules*, and the
-policy's mode collapse makes those two quantities differ by more than an order of
-magnitude. Measured over the first 151 runs (2 seeds x 10 leads):
-
-| quantity | value |
-|---|---|
-| surviving candidate rows, all 3 checkpoints | 147,347 |
-| distinct survivor molecules | **2,417** |
-| distinct, initial / middle / final | 918 / 1,581 / 1,156 |
-| new molecules contributed per run | 0.9 to 25.9 |
-| distinct survivors per (lead, arm), final | mean 59.4, median 56, max 143 |
-
-Extrapolating to 800 runs with saturation gives roughly **5,000-8,000 distinct
-molecules**. At the rate measured in the cell-0 run (71 complexes in 18.6 min, ~16 s
-each) that is about **22-36 GPU-hours**, or 3 to 5 hours across the 8 GPUs the per-user
-cap allows. Full coverage is still cheaper than the per-seed subset estimate it
-replaces, and it covers all three checkpoints rather than the final one only.
-
-The distinct count is what to budget against, not the row count: the eval-filter
-survivor rows number 147,347 across the three checkpoints, 61 times the distinct
-molecule count. Scoring is deduplicated on canonical SMILES, so the oracle sees each
-molecule once however many runs, arms, seeds and checkpoints produced it.
-
-**What it buys, in order of importance.**
-
-1. **Subset selection stops existing.** The previous unit had to answer "which 25?",
-   and answering it wrong was actively harmful: top-k by surrogate reward sent a third
-   as many distinct molecules to the oracle and made the arms *less* distinguishable
-   (mean pairwise Jaccard 0.54 against 0.31 for a random draw), because it conditioned
-   selection on the very quantity the policy over-optimised. The random draw was the
-   fix. Scoring everything removes the question rather than answering it.
-2. **Per-seed resolution, free.** Every seed's survivors are scored, so between-seed
-   variance within a (lead, arm) becomes measurable instead of pooled away. The paired
-   test over the ten leads goes from ten single numbers to ten numbers with known
-   noise, and the seed and arm variance components can be separated.
-3. **It matches the coverage standard already granted the other scorer.** This document
-   already says Vina, being CPU, scores every gate-passing candidate rather than a
-   top-k. Boltz now does the same -- which matters because Change 6 left Boltz carrying
-   the primary alone.
-
-**The honesty conditions, both mandatory.** The pre-registered pooled random-25
-endpoint is still computed and still reported, as a strict subset of the scored set and
-at no extra cost. Reporting both is what distinguishes a coverage upgrade from endpoint
-shopping: if the two disagree, that is a finding about estimator variance and it gets
-said. And the change is recorded here, dated, ahead of the scores, rather than
-reconstructed afterwards.
-
-**What coverage cannot fix.** Distinct survivors per lead range from **14**
-(CHEMBL418985, across 15 runs) and 18 (CHEMBL3648123) to 228 (CHEMBL5950534). Oracle
-budget cannot manufacture diversity the policy never generated. Those leads stay thin
-at any coverage, their per-lead estimates rest on very few molecules, and that is a
-result about mode collapse under a similarity floor -- not a budget artifact. It is
-reported as such, and it is a reason the per-lead paired test is the right test: a lead
-that collapsed contributes one weak observation rather than silently dominating a pooled
-average.
 
 ## Why the curriculum is needed, as a number
 

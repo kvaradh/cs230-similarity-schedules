@@ -1,7 +1,13 @@
 #!/usr/bin/env python
 """Derive reward component weights from a best-of-N run (open question 6).
 
-    python scripts/derive_weights.py --bestofn results/bestofn_final2
+    python scripts/derive_weights.py --bestofn results/my_bestofn
+
+This needs the run's per-sample `all_scored.csv`, which is NOT committed for any
+run -- it is hundreds of thousands of rows. So it cannot be run against
+`results/bestofn_final2` from a clone; point it at a best-of-N run you generated
+yourself. The committed result of the derivation that set the live weights is
+`results/weights_final2/weight_shares.json`.
 
 docs/00 section 5 says weights should come from the best-of-N diagnostic rather
 than be guessed, on the reasoning that a component sitting near its ceiling
@@ -45,12 +51,15 @@ REPO = Path(__file__).resolve().parents[1]
 COMPONENTS = ("component_activity", "component_qed", "component_sa")
 EPS = 1e-9
 
-# Candidates reported for comparison. (activity, qed, sa).
+# Candidates reported for comparison. (activity, qed, sa). The committed triple is
+# listed so the table shows what configs/reward.yaml actually holds; the others are
+# earlier candidates, kept for contrast and superseded.
 CANDIDATES = {
+    "(3.25,1,2) committed": (3.25, 1, 2.0),
     "(1,1,1) equal": (1, 1, 1),
-    "(3,1,1) old placeholder": (3, 1, 1),
-    "(2,1,1.75) applied": (2, 1, 1.75),
-    "(2.75,1,1.75)": (2.75, 1, 1.75),
+    "(3,1,1) superseded": (3, 1, 1),
+    "(2,1,1.75) superseded": (2, 1, 1.75),
+    "(2.75,1,1.75) superseded": (2.75, 1, 1.75),
     "(3,1.5,1)": (3, 1.5, 1),
     "(4,1,1)": (4, 1, 1),
     "(5,2,1)": (5, 2, 1),
