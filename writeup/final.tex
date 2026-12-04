@@ -430,11 +430,11 @@ debugging the code under \texttt{src/} and \texttt{scripts/}, literature search,
 technical explanations of unfamiliar tooling (TRL, PEFT, RDKit, AutoDock Vina,
 Boltz-2), and editing the report's prose for clarity, organisation and style.
 
-Everything that code implements is the author's own -- the hypothesis, the experimental
-design and its pre-registration, the target and both model choices, the reward and its
-gates, the floor schedules and the arms that isolate them, the leads and their
-committed cores, the endpoints, the reading of the results and the conclusions drawn
-from them -- and the design record in \texttt{docs/} is dated, so when each decision
+Everything that code implements is the author's own: the hypothesis, the
+experimental design and its pre-registration, the target and both model choices, the
+reward and its gates, the floor schedules and the arms that isolate them, the leads and
+their committed cores, the endpoints, the reading of the results and the conclusions
+drawn from them. The design record in \texttt{docs/} is dated, so when each decision
 was made is on record. No number here was typed by hand either:
 \texttt{scripts/emit\_numbers.py} generates every quoted value from the artifacts on
 disk, each tagged with the run that produced it. The uses above fall within the
@@ -481,8 +481,8 @@ The endpoint was pre-registered on a random $\EndpointTopK$ candidates per
 (lead, arm) with seeds pooled, and is reported here over every surviving candidate instead: $\CoverageDistinct$ distinct molecules from
 $\CoverageSurvivorRows$ survivor rows, the two differing by more than an
 order of magnitude because the policy mode-collapses. Recomputing the primary on the superseded unit gives $\RobustPooledDiff$
-($p=\RobustPooledP$) -- near zero, which is the expected consequence of the unit
-rather than a discrepancy with the primary: it takes $\EndpointTopK$ candidates per
+($p=\RobustPooledP$), near zero. That is the expected consequence of
+the unit rather than a discrepancy with the primary: it takes $\EndpointTopK$ candidates per
 cell, and a lead whose candidates saturate under best-of-$N$ cannot separate the arms
 on it at all, which is why it was superseded. The
 upgrade is reported this way so that it can be checked rather than assumed
