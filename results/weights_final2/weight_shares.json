@@ -1,0 +1,68 @@
+{
+  "bestofn_run": "bestofn_final2",
+  "n_samples": 20000,
+  "n_gate_passing": 5379,
+  "sd_log": {
+    "component_activity": 0.236,
+    "component_qed": 0.4872,
+    "component_sa": 0.1807
+  },
+  "saturated_components": [],
+  "variance_shares": {
+    "(1,1,1) equal": {
+      "component_activity": 0.1709,
+      "component_qed": 0.7288,
+      "component_sa": 0.1002
+    },
+    "(3,1,1) old placeholder": {
+      "component_activity": 0.6498,
+      "component_qed": 0.3078,
+      "component_sa": 0.0423
+    },
+    "(2,1,1.75) applied": {
+      "component_activity": 0.3976,
+      "component_qed": 0.4238,
+      "component_sa": 0.1785
+    },
+    "(2.75,1,1.75)": {
+      "component_activity": 0.5552,
+      "component_qed": 0.313,
+      "component_sa": 0.1318
+    },
+    "(3,1.5,1)": {
+      "component_activity": 0.4693,
+      "component_qed": 0.5002,
+      "component_sa": 0.0306
+    },
+    "(4,1,1)": {
+      "component_activity": 0.7674,
+      "component_qed": 0.2045,
+      "component_sa": 0.0281
+    },
+    "(5,2,1)": {
+      "component_activity": 0.5863,
+      "component_qed": 0.4,
+      "component_sa": 0.0138
+    }
+  },
+  "target_shares": {
+    "component_activity": 0.6,
+    "component_qed": 0.25,
+    "component_sa": 0.15
+  },
+  "solved_weights": {
+    "component_activity": 3.199,
+    "component_qed": 1.0,
+    "component_sa": 2.089
+  },
+  "recommended_weights": {
+    "component_activity": 3.25,
+    "component_qed": 1.0,
+    "component_sa": 2.0
+  },
+  "recommended_achieves": {
+    "component_activity": 0.6151,
+    "component_qed": 0.2483,
+    "component_sa": 0.1366
+  }
+}

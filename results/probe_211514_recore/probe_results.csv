@@ -1,0 +1,2 @@
+lead,core_label,core_smiles,core_hac,side_hac,core_fraction,attachment_points,n_requested,n_returned,n_valid,n_core_retained,n_unique,T_min,T_p25,T_median,T_p75,T_max,T_decoration_median,seconds,ms_per_sample,pass_0.35,pass_0.40,pass_0.45,pass_0.50,pass_0.55
+CHEMBL211514,frac0.70,*CN(c1cc(Nc2ccc(*)cc2)ncn1)c1cc(C)ccc1Cl,23,10,0.697,2,2000,2000,2000,2000,1129,0.1979,0.4405,0.4578,0.475,0.697,0.1154,233.2,116.6,0.9975,0.971,0.66,0.0865,0.0025

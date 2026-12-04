@@ -1,0 +1,18 @@
+{
+  "run_id": "boltz_replicates",
+  "n_molecules": 5,
+  "replicates": 8,
+  "mean_within_molecule_sd_log10": 0.045994878503171154,
+  "kcal_per_mol": 0.06273701427832545,
+  "between_molecule_sd": 0.8941166258020069,
+  "snr": 19.439482283671243,
+  "gate_spearman_observed": -0.43798086715971024,
+  "gate_spearman_noise_sd": 0.009194673296626111,
+  "gate_spearman_ci": [
+    -0.4520594937915256,
+    -0.41620848921960507
+  ],
+  "frac_resamples_negative": 1.0,
+  "topk": 25,
+  "topk_retained": 0.9882000000000001
+}

@@ -1,0 +1,66 @@
+{
+  "shared": {
+    "lead": "CHEMBL5562769",
+    "seed": 9,
+    "core_smiles": "*c1cc(CNC)ccc1-n1cc(-c2nc(NC3CCN(*)CC3)ncc2*)cn1",
+    "floor_by_pass_fraction": {
+      "0.10": 0.5341,
+      "0.25": 0.5111,
+      "0.50": 0.4894,
+      "0.75": 0.4688,
+      "0.90": 0.4455
+    },
+    "eval_pass_fraction": 0.25,
+    "updates": 1250,
+    "group_size": 16,
+    "n_prompts": 256,
+    "max_completion_length": 72,
+    "lr": 1e-05,
+    "beta": 0.04,
+    "temperature": 1.0,
+    "lora_rank": 16,
+    "surrogate_run": "surrogate_notautomer",
+    "reward_config_sha256": "a1c7366d06906915f35624e0c3a7db7e5a85184d5aef0d098a155fe8739b5ccf",
+    "n_prompts_used": 30,
+    "prompts_sha256": "3441e4da00eaed63cb5bb233b97d186b5a6bbfb0d23e8cc2e5635a42cde7d924",
+    "grpo": {
+      "lr_scheduler_type": "constant",
+      "warmup_steps": "0",
+      "warmup_ratio": "0.0",
+      "disable_dropout": "True",
+      "scale_rewards": "group",
+      "loss_type": "dapo",
+      "epsilon": "0.2",
+      "num_iterations": "1",
+      "steps_per_generation": "None",
+      "gradient_accumulation_steps": "1",
+      "max_grad_norm": "1.0",
+      "optim": "adamw_torch_fused",
+      "beta": "0.04",
+      "learning_rate": "1e-05",
+      "temperature": "1.0",
+      "num_generations": "16",
+      "max_completion_length": "72",
+      "seed": "9"
+    },
+    "code": {
+      "git_commit": "e14db4635bea7d9b7f6b40ec59a6c845c449baac",
+      "git_dirty": true,
+      "source_sha256": "7333a4c86ecacd3fe00c4468d7856bb40d89af73143420201e3a308eb0dcb4c4",
+      "n_source_files": 17
+    },
+    "libs": {
+      "torch": "2.15.0",
+      "transformers": "4.57.6",
+      "peft": "0.22.0",
+      "trl": "1.19.0",
+      "datasets": "5.0.1",
+      "accelerate": "1.16.0",
+      "chemprop": "2.3.1",
+      "rdkit": "2026.9.2",
+      "safe-mol": "0.2.1",
+      "numpy": "2.4.6"
+    }
+  },
+  "sha256": "5ff660aa9846f0e192f9a3d597a7b779d4fbf65bea7ebe14c59ba194d07add97"
+}
