@@ -59,7 +59,7 @@ source "$_CONDA_ROOT/etc/profile.d/conda.sh"
 conda activate cs230eval
 
 # THREAD CAP -- not tuning, a hang fix. Measured 2026-11-28: sampling shard 18
-# of 40 livelocked for 2 hours on gcpu2-05, 34 threads at 354% CPU writing
+# of 40 livelocked for 2 hours, 34 threads at 354% CPU writing
 # nothing. gdb put every thread in gomp_team_barrier_wait_end underneath
 # torch.topk (HuggingFace's default top_k=50 sampling warper) -- OpenMP threads
 # busy-waiting at a barrier, not computing. The node has 336 cores and Slurm
