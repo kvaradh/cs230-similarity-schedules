@@ -45,8 +45,8 @@ fixed for the whole run. We ask whether raising that floor on a schedule
 produces better molecules than holding it fixed. We predicted it would: a floor an untrained policy cannot clear wastes the updates
 a rising floor would spend. We fine-tune a SAFE-encoded chemistry language model
 with GRPO to decorate a fixed scaffold, across ten CDK2 leads and ten seeds,
-\TrainRuns{} runs. Reward combines a frozen activity surrogate with drug-likeness
-and synthetic-accessibility terms.
+\TrainRuns{} runs. Reward combines a frozen graph neural network trained to predict
+activity with drug-likeness and synthetic-accessibility terms.
 The trained arms differ in the floor schedule alone: rising and falling in three
 shapes each, against floors fixed at the schedule's destination and at its mean.
 An untrained best-of-$N$ control tests whether training helps. We judge it only with scorers the policy never optimised against; of three ranked against measured
@@ -74,15 +74,15 @@ Generative models impose it as a similarity floor to the lead, which practice se
 once and leaves there.
 
 Leaving it there is not obviously right. A floor set at the value wanted at the end is, at the start, a constraint an untrained
-policy rarely satisfies. GRPO learns by comparing the samples it draws in a group, so
+policy rarely satisfies. Group Relative Policy Optimization (GRPO) learns by comparing the samples it
+draws in a group, so
 a group whose every sample fails the floor gives it nothing to compare, and that
-update is wasted. A tight floor therefore spends updates on nothing, while one that
-begins loose and tightens spends them and still arrives at the same place. Whether that helps the \emph{molecules} is the question this project asks.
+update is wasted.  Whether that helps the \emph{molecules} is the question this project asks.
 
 The input to our algorithm is a lead-derived core: the scaffold held fixed
 with attachment points marked, written as a SAFE string \citep{noutahi2024safe}, in
 which changing one side chain is a local token edit. We use a GPT-2-style chemistry language model,
-LoRA-adapted and fine-tuned with GRPO \citep{shao2024deepseekmath}, to output a
+LoRA-adapted \citep{hu2022lora} and fine-tuned with GRPO \citep{shao2024deepseekmath}, to output a
 decorated molecule. Reward is a frozen surrogate's predicted
 CDK2 activity, combined with drug-likeness and synthetic accessibility and gated on
 Tanimoto similarity to the lead. Only the similarity gate changes between arms.
@@ -95,12 +95,16 @@ scaffold, which a similarity floor does not prevent.
 \section{Related work}
 
 \paragraph{Where the constraint lives.}
-The REINVENT line is widely used in generative lead optimization, and the closest prior work is
+The REINVENT line \citep{blaschke2020reinvent} is widely used in generative lead
+optimization, and the closest prior work is
 its Tanimoto \emph{curriculum} \citep{guo2022curriculum}: a two-stage design that trains
 similarity as an objective before releasing the model to the production objective. Its
 weakness is that similarity is a \emph{term}, so a run can buy reward by giving it up. We keep
 similarity as a hard gate inside one GRPO objective and move the gate, which makes it
 non-negotiable at every step and the schedule the only difference between arms.
+Concurrent work attacks the same sparse-reward problem by changing the optimizer
+rather than the constraint \citep{repo2026}; here the optimizer is held fixed and the
+constraint is what moves.
 
 GuacaMol \citep{brown2019guacamol} separately established that graph genetic
 algorithms match or beat most generative models on goal-directed benchmarks, Graph-GA
@@ -154,7 +158,8 @@ rather than unfamiliar chemistry.
 \label{sec:method}
 
 \paragraph{The two models.}
-The \emph{surrogate} is a five-member Chemprop D-MPNN ensemble, members differing only
+The \emph{surrogate} is a five-member Chemprop directed message-passing neural
+network (D-MPNN) ensemble, members differing only
 by seed, trained once on curated CDK2 IC50 data and then frozen. It is the reward model
 and never generates, and it ranks held-out analogs at Spearman
 $\SurrogateNearEnsembleSpearman$ (Appendix~\ref{sec:surrcal}). It is learned because
@@ -182,9 +187,8 @@ a strong component mask.
 The weights are $(\WeightActivity, \WeightQed, \WeightSa)$ and were \emph{derived, not
 chosen}: each component's contribution to reward variance was measured over
 $\WeightsGatePassing$ gate-passing molecules and the weights set to hit a 60/25/15 split,
-which they achieve at $\ShareActivity/\ShareQED/\ShareSA$\,\%. They are a fixed point rather than a circle: the derivation runs on samples drawn
-under the weights it recommends and returns them unchanged, which weights picked by
-hand would not do.
+which they achieve at $\ShareActivity/\ShareQED/\ShareSA$\,\%. They are a fixed point: the derivation, run on samples drawn under the
+weights it recommends, returns them unchanged.
 The uncertainty penalty is a flat deduction above a measured ensemble-disagreement
 threshold (Appendix~\ref{sec:surrcal}).
 
@@ -202,8 +206,8 @@ fraction runs opposite to tightness: $p=0.25$ admits a quarter of samples, so a
 Two fixed floors and six moving ones make eight trained configurations
 (Table~\ref{tab:arms}), run over $\BestofnLeads$ leads and 10 seeds for $\TrainRuns$
 runs and differing in the floor schedule alone, which \texttt{verify\_arms.py} checks
-mechanically (Appendix~\ref{sec:fingerprint}). best-of-$N$ is untrained and outside
-the array.
+mechanically (Appendix~\ref{sec:fingerprint}). best-of-$N$ draws $\BestofnNPerLead$ samples per lead, is untrained, and
+sits outside the array.
 
 \paragraph{Training.}
 LoRA rank $\TrainLoraRank$ on the attention projections, $\TrainUpdates$ updates at group size $\TrainGroupSize$, constant learning
@@ -249,9 +253,7 @@ starting from the lead and mutants of it. Budget matching is the whole claim and
 the two conventions disagree, so we match on \emph{distinct} molecules, the more generous reading for the baseline,
 under which it still \emph{proposes}
 $\GraphGaProposalRatioMin{}$--$\GraphGaProposalRatioMax{}\times$ GRPO's budget.
-Every run found gate-passing molecules, and
-\GraphGaStoppedConverged{} of \GraphGaRuns{} stopped on convergence, not on a limit of
-ours (Appendix~\ref{sec:gacontrast}).
+
 
 \paragraph{Endpoint.}
 The surrogate cannot judge the result, since the policy spent the run optimizing
@@ -285,10 +287,9 @@ tighter binding. Vina reaches $\VinaGateSpearman$ ($p=\VinaGateP$): the wrong si
 activity, and controlling for size widens the gap rather than explaining Boltz-2's
 signal away (Appendix~\ref{sec:oracledetail}).
 
-Pose prediction works and affinity ranking does not, which is a documented
-property of docking scoring functions rather than a defect here
-\citep{warren2006critical}. It is the risk the project pre-registered, and why the
-primary endpoint had already been moved off raw docking deltas.
+That docking ranks poses well and affinities badly is documented, not a
+defect here \citep{warren2006critical}. The project pre-registered the risk and had already moved the primary off raw
+docking deltas.
 
 Boltz-2 therefore carries the primary claim, and the study rests on that one
 oracle, which is the single largest reduction in the strength of the claim: a third scorer, MM-GBSA (a physics-based binding-energy estimate), failed the same gate too (Appendix~\ref{sec:posesel}). The Vina arm is still reported, but the
@@ -312,8 +313,8 @@ shared evaluation floor rises across the three checkpoints, from
 $\CoverageInitialPassRate\%$ at initialisation through $\CoverageMiddlePassRate\%$
 to $\CoverageFinalPassRate\%$ at the final adapter. Training moves the quantity it is constrained on.
 
-Under Boltz-2, the curriculum
-arm differs from the fixed arm by $\EndpointPrimaryDiff$
+Under Boltz-2, \texttt{curriculum-linear} differs from
+\texttt{fixed@p0.25} by $\EndpointPrimaryDiff$
 (95\% bootstrap CI $[\EndpointPrimaryCiLo, \EndpointPrimaryCiHi]$,
 Wilcoxon signed-rank $p=\EndpointPrimaryP$), favouring the curriculum on
 $\EndpointPrimaryLeadsFavouring$ of $\EndpointPrimaryNLeads$ leads.
@@ -337,9 +338,8 @@ result: a policy that over-optimised the surrogate, and a core that no decoratio
 $\ArmCurriculumLinearBoltzRankChange$ for the curriculum,
 $\ArmFixedTightBoltzRankChange$ for the matched fixed arm). The arms are
 nominally lower, by about the margin the primary could not separate from zero,
-so training is shown neither to help nor to hurt. The sign is not marginal, and it is
-shared: every arm including the untrained one is negative, so no arm's decorations
-out-rank the lead they were derived from. A shared sign points to the second reading,
+so training is shown neither to help nor to hurt. Every arm including the untrained one is negative, so no arm's decorations
+out-rank their lead. A shared sign points to the second reading,
 since best-of-$N$ trained on nothing, and is consistent with these leads, end points
 of published medicinal-chemistry campaigns, not being improved by decorating their
 cores. The first reading is closed independently in Appendix~\ref{sec:overopt},
@@ -350,8 +350,10 @@ non-improvements.
 \paragraph{Which mechanism, if any.}
 Table~\ref{tab:arms}'s designed contrasts separate \emph{movement} from
 \emph{direction} at matched mean constraint, and under Boltz-2 neither reaches
-significance: movement $\ContrastMovementBoltzDiff$ ($p=\ContrastMovementBoltzP$),
-direction $\ContrastDirectionBoltzDiff$ ($p=\ContrastDirectionBoltzP$). The effect
+significance: movement, against \texttt{fixed@p0.50},
+$\ContrastMovementBoltzDiff$ ($p=\ContrastMovementBoltzP$), and direction, against
+\texttt{loosening}, $\ContrastDirectionBoltzDiff$ ($p=\ContrastDirectionBoltzP$),
+positive favouring the curriculum. The effect
 on the \emph{optimisation} is a separate question and is large. Dead groups, in which every sample scores alike so that advantage and gradient are
 zero, are $\DeadCurVsLooseRatio\times$ rarer under a tightening floor than a loosening one at
 matched mean ($p=\DeadCurVsLooseP$, $\DeadCurVsLooseLeadsFavouring$ of
@@ -435,9 +437,9 @@ experimental design and its pre-registration, the target and both model choices,
 reward and its gates, the floor schedules and the arms that isolate them, the leads and
 their committed cores, the endpoints, the reading of the results and the conclusions
 drawn from them. The design record in \texttt{docs/} is dated, so when each decision
-was made is on record. No number here was typed by hand either:
-\texttt{scripts/emit\_numbers.py} generates every quoted value from the artifacts on
-disk, each tagged with the run that produced it. The uses above fall within the
+was made is on record. Every result quoted here from the \TrainRuns{} training runs and the
+oracle passes is generated by \texttt{scripts/emit\_numbers.py} from the artifacts on
+disk, each tagged with the run that produced it, rather than transcribed. The uses above fall within the
 course's permitted categories of coding, debugging, research and writing assistance.
 
 \clearpage
