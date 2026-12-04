@@ -97,7 +97,16 @@ to prevent.
 | `probe_wiring` | a 60-sample wiring check of the probe itself | **nothing** --- too few samples to measure anything |
 | `mmgbsa_unrestrained_p2.5`, `mmgbsa_restrained_p2.5`, `mmgbsa_multipose_p2.5`, `mmgbsa_si`, `mmgbsa_rmsd_check` | the variants tried before concluding MM-GBSA could not be gated | **the dead end itself**, not a result; `docs/01` change 8 |
 | `mmgbsa_smoke`, `mmgbsa_multi_smoke`, `mmgbsa_decomp_smoke` | plumbing checks for the above | **nothing** |
-| `endpoint_plumbing`, `endpoint_slice`, `endpoint_cell0`, `endpoint_chain2` | endpoint-pipeline checks run before enough data existed to compute an endpoint | **nothing** --- each holds only an error message such as `"only 1 paired leads"`. Kept only because the pipeline refusing to compute on insufficient data is itself the behaviour you would want to verify |
+
+**Removed 2026-12-04.** Four more directories --- `endpoint_plumbing`,
+`endpoint_slice`, `endpoint_cell0` and `endpoint_chain2` --- used to sit here.
+Each held a single `endpoint.json` containing no measurement at all, only an
+error such as `"only 1 paired leads"` or `"missing arm: curriculum-linear"`:
+endpoint-pipeline checks run before enough data existed to compute an endpoint.
+Nothing in the repository referenced them and no reported number depends on
+them, so they are deleted rather than indexed. They remain in git history if
+the fact that the pipeline refuses to compute on insufficient data is ever
+worth demonstrating.
 
 ### One inconsistency a reader will hit
 
