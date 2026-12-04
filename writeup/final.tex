@@ -42,25 +42,25 @@
 Lead optimization asks a generative model to improve a molecule while staying
 near it, and the standard constraint is a Tanimoto floor to the starting lead,
 fixed for the whole run. We ask whether raising that floor on a schedule
-produces better molecules than holding it fixed. We predicted it would, because
-a floor an untrained policy cannot yet clear wastes the training updates a
-rising floor would spend. We fine-tune a SAFE-encoded chemistry language model
-with GRPO, rewarded by a frozen activity surrogate under drug-likeness and
-synthetic-accessibility terms, across ten CDK2 leads and ten seeds, \TrainRuns{} runs.
+produces better molecules than holding it fixed. We predicted it would: a floor an untrained policy cannot clear wastes the updates
+a rising floor would spend. We fine-tune a SAFE-encoded chemistry language model
+with GRPO to decorate a fixed scaffold, across ten CDK2 leads and ten seeds,
+\TrainRuns{} runs. Reward combines a frozen activity surrogate with drug-likeness
+and synthetic-accessibility terms.
 The trained arms differ in the floor schedule alone: rising and falling in three
 shapes each, against floors fixed at the schedule's destination and at its mean.
 An untrained best-of-$N$ control says whether training helps at all. We judge the result only with
-scorers the policy never optimised against; of three put through the same
-validation gate, only Boltz-2 passed. The schedule moves the optimisation and not the molecules. Groups in which every
+scorers the policy never optimised against; of three ranked against measured
+activity, only Boltz-2 passed. The schedule moves the optimisation and not the molecules. Groups in which every
 sample scores alike, wasting the update, are $\DeadCurVsTightRatio\times$ rarer
 than under the tightest fixed floor ($p=\DeadCurVsTightP$, all ten leads).
 Against a floor fixed at the schedule's own mean they are no rarer
-($p=\DeadCurVsMatchedP$). The pre-registered endpoint, per-lead mean percentile-rank change under Boltz-2, favours the curriculum by only
+($p=\DeadCurVsMatchedP$), so the gain belongs to the lower average floor and not
+to scheduling. The pre-registered endpoint, per-lead mean percentile-rank change under Boltz-2, favours the curriculum by only
 $\EndpointPrimaryDiff$, with a 95\% interval spanning zero
 ($p=\EndpointPrimaryP$). Seed noise is $\PowerBoltzSeedShare\%$ of that test's
 variance, so this bounds the effect rather than excluding it. No arm's decorations out-rank the lead they
-were derived from. An off-the-shelf genetic
-algorithm (Graph-GA) on the same reward beats every arm while abandoning the
+were derived from. A genetic algorithm (Graph-GA) on the same reward beats every arm while abandoning the
 scaffold the floor was meant to protect: a Tanimoto floor does not enforce
 scaffold retention.
 \end{abstract}
