@@ -425,42 +425,20 @@ assistance described below. There are no collaborators and no outside advice to
 acknowledge.
 
 \section{AI Disclosure}
-\paragraph{Tools.} Anthropic Claude, used over the course of the project, mainly
-through Claude Code, for the tasks below.
-
-\paragraph{How it was used.} Coding and debugging, which is where nearly all of the use
-sits. Each component was specified first, as \S\ref{sec:method} and the dated design
-record describe it; the use was writing and debugging the code that implements that
-specification, not deciding what it should be: the curation pipeline, the surrogate
-training harness, the GRPO loop, the reward functions, the docking and Boltz-2
-evaluation chain, and \texttt{scripts/emit\_numbers.py}, which generates every number
-quoted in this report from the artifacts on disk. It was also used for literature search, for
+Anthropic Claude, used through Claude Code as this project's coding tool: writing and
+debugging the code under \texttt{src/} and \texttt{scripts/}, literature search,
 technical explanations of unfamiliar tooling (TRL, PEFT, RDKit, AutoDock Vina,
-Boltz-2), and for editing and revising the
-report's prose for clarity, organisation and style, including reading drafts back to
-flag inconsistencies between sections.
+Boltz-2), and editing the report's prose for clarity, organisation and style.
 
-\paragraph{Original work.} The hypothesis, the experimental design and its
-pre-registration, the target and both model choices, the reward's four components and
-the decision to combine them as a weighted geometric mean behind two hard gates, the
-floor schedules and the set of arms that isolates them, the evaluation leads and their
-committed cores, the choice and revision of endpoints, the reading of the null primary,
-and the conclusions drawn from the baseline contrast are the author's own. The design record in \texttt{docs/} is dated, and it distinguishes three
-cases rather than collapsing them into one: the endpoint revision was written down
-before any arm had run, Vina's gate before any arm result had been looked at, and
-MM-GBSA's gate only after the primary had been computed and read, that last one with the gate fixed
-in advance and the outcome reported whichever way it fell.
-
-\paragraph{Checking.} No number in this report was typed by hand:
+Everything that code implements is the author's own -- the hypothesis, the experimental
+design and its pre-registration, the target and both model choices, the reward and its
+gates, the floor schedules and the arms that isolate them, the leads and their
+committed cores, the endpoints, the reading of the results and the conclusions drawn
+from them -- and the design record in \texttt{docs/} is dated, so when each decision
+was made is on record. No number here was typed by hand either:
 \texttt{scripts/emit\_numbers.py} generates every quoted value from the artifacts on
-disk, each tagged with the run that produced it, so no reported figure originates with
-a tool rather than with a measurement.
-
-\paragraph{Compliance.} The uses above fall within the course's permitted categories:
-coding and debugging, literature and research assistance, technical assistance, and
-writing assistance. The tools assisted the writing rather than generating the report
-in its entirety, and the core analysis, the interpretation of the results and the
-conclusions drawn from them are the author's own.
+disk, each tagged with the run that produced it. The uses above fall within the
+course's permitted categories of coding, debugging, research and writing assistance.
 
 \section*{References}
 \renewcommand{\bibsection}{}
