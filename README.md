@@ -13,6 +13,19 @@ paired Wilcoxon **p = 0.131**, favouring the schedule on 6 of 10 leads. That is 
 directional null, and 45.8% of the paired test's variance is seed noise rather than
 signal.
 
+**The absolute result, which that difference hides: no arm out-ranked its own starting
+lead.** Under Boltz-2 every arm's molecules rank *below* the lead they were derived from
+— mean rank change **-0.3340** for `curriculum-linear`, **-0.3473** for `fixed@p0.25` and
+**-0.3209** for best-of-N (`results/endpoint_primary/rank_change.csv`). Graph-GA is
+negative too, at **-0.2536**, but that figure comes from the separate pool that includes
+its molecules (`results/graphga_contrast/contrast.json`), where every arm's percentile
+shifts and `curriculum-linear` reads -0.3798; the two pools are not interchangeable, and
+`results/README.md` explains why. The +0.0133 above is a difference between two
+negatives. Part of that shared sign is structural — Boltz-2 places the leads at median
+percentile 0.9612 and at the ceiling on 3 of 10, leaving little room to score above them
+— but best-of-N trained on nothing and is negative too, so training is shown neither to
+help nor to hurt. The schedule moves the optimization and not the molecules.
+
 Two things did reach significance, and both are findings about the method rather than
 about the schedule:
 
@@ -346,6 +359,10 @@ paired across the ten evaluation leads (`results/endpoint_primary/endpoint.json`
 The interval's lower edge sits one ten-thousandth below zero. That is a null, and
 calling it "trending" would be reporting the same number twice.
 
+Both sides of that difference are negative: `curriculum-linear` at -0.3340 against
+`fixed@p0.25` at -0.3473. The endpoint asks which arm loses less ground to its lead, not
+which one gains.
+
 **Why ten leads, and why not more.** 45.8% of the paired test's variance is seed noise
 rather than lead-to-lead signal (per-lead SD 0.0233 over ten seeds each). At the observed
 effect size (Cohen's d_z = 0.571), **24 leads** would be needed for 80% power. More leads
@@ -504,6 +521,7 @@ src/eval/         Docking, Boltz-2, metrics.
 src/baseline/     Graph-GA, the external non-RL control.
 scripts/          Entry points.
 slurm/            Cluster submission scripts and the unattended drivers.
+tests/            Unit tests for the pure functions (stdlib unittest).
 results/<run_id>/ Outputs, each with a copy of the config that produced it.
                   See results/README.md for which generation may be quoted.
 results/arms/     The 800 training runs as two JSON Lines tables rather than
@@ -560,6 +578,14 @@ python scripts/verify_arms.py --expect-seeds 10
 #   -> 100/100 cells are controlled comparisons
 #      and the floor column visibly moves: curriculum 0.4576 -> 0.5132,
 #      fixed flat, loosening 0.5132 -> 0.4576
+
+# Unit-test the pure functions the contribution rests on. Stdlib unittest, so
+# no extra dependency; 25 tests, about a millisecond. These assert properties,
+# not just values -- that `fixed` never moves, that `loosening` is the exact
+# mirror of `curriculum`, and that both arms finish at the same floor, which is
+# what makes the headline contrast a comparison of paths rather than heights.
+python -m unittest discover -s tests
+#   -> Ran 25 tests ... OK
 
 # Regenerate every number in the report from the committed artifacts.
 python scripts/emit_numbers.py        # -> writeup/numbers.tex
