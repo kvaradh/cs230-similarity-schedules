@@ -179,9 +179,8 @@ R = \Big(\textstyle\prod_k x_k^{w_k}\Big)^{1/\sum_k w_k}
 with $x_k$ the uncertainty-penalized predicted activity, QED
 \citep{bickerton2012qed} and inverted synthetic accessibility \citep{ertl2009sa}. $T\in[0,1]$ is ECFP4 Tanimoto, a fingerprint overlap with the starting lead
 $\ell$, and $\tau$ the floor. The alert set is a targeted reactive-electrophile
-SMARTS list rather than the broad Brenk \citep{brenk2008lessons} and PAINS
-\citep{baell2010pains} catalogs, which reject a far larger share of legitimate
-samples; the descriptors are RDKit's \citep{rdkit}. The mean
+SMARTS list, not the broad Brenk \citep{brenk2008lessons} or PAINS
+\citep{baell2010pains} catalogs; the descriptors are RDKit's \citep{rdkit}. The mean
 is geometric
 so that any component near zero collapses the score, which an arithmetic mean would let
 a strong component mask.
@@ -321,24 +320,26 @@ Wilcoxon signed-rank $p=\EndpointPrimaryP$), favoring the curriculum on
 $\EndpointPrimaryLeadsFavouring$ of $\EndpointPrimaryNLeads$ leads.
 
 
-The interval spans zero, so this study does not separate the arms: the sign is the one predicted, the magnitude is
-indistinguishable from no effect, and it is reported as a null. The unit of the test is
-the lead, and $\PowerBoltzSeedShare\%$ of its variance is seed noise, so leads are not the only binding constraint: with the seed term at its
-limit the same effect would reach $p=\PowerBoltzSeedLimitP$ on the paired $t$, and about $\PowerBoltzLeadsForEighty$ leads
-would be needed for 80\% power at the observed $d_z=\PowerBoltzCohenDz$. More leads are blocked: every remaining candidate sits in the
-surrogate's training split, so each one means retraining it (\S\ref{sec:dataset}).
+The interval spans zero: the sign is the one predicted, the magnitude is
+indistinguishable from no effect, and it is reported as a null. The test's unit is
+the lead, and $\PowerBoltzSeedShare\%$ of its variance is seed noise, so leads are not
+the only binding constraint: at the seed term's limit the same effect would reach
+$p=\PowerBoltzSeedLimitP$ on the paired $t$, and about $\PowerBoltzLeadsForEighty$ leads
+would be needed for 80\% power at $d_z=\PowerBoltzCohenDz$. More leads are blocked: every
+remaining candidate sits in the surrogate's training split, so each means retraining it
+(\S\ref{sec:dataset}).
 
 \paragraph{Does training help at all?}
-The frozen policy under best-of-$N$ is scored on the same molecules by the same
-oracle, which separates two readings of a negative result: a policy that
-over-optimized the surrogate, or a core no decoration improves. Best-of-$N$ and the trained arms land in one narrow band under Boltz-2
+Best-of-$N$ scores the frozen policy on the same molecules with the same oracle,
+which separates two readings of a negative result: a policy that over-optimized the
+surrogate, or a core no decoration improves. Best-of-$N$ and the trained arms land in one narrow band under Boltz-2
 ($\ArmBestOfNBoltzRankChange$ for best-of-$N$,
 $\ArmCurriculumLinearBoltzRankChange$ for the curriculum,
 $\ArmFixedTightBoltzRankChange$ for the matched fixed arm). The arms are
-nominally lower, by about the margin the primary could not separate from zero,
-so training is shown neither to help nor to hurt. Every arm including the untrained one is negative, so no arm's
-decorations out-rank their lead, and a shared sign points to the second reading since
-best-of-$N$ trained on nothing. That sign is also partly structural: Boltz-2 puts the
+nominally lower, by about the margin the primary could not separate from zero, so
+training neither helps nor hurts detectably. Every arm including the untrained one is
+negative, so no decorations out-rank their lead, and the shared sign points to the
+second reading, since best-of-$N$ trained on nothing. That sign is also partly structural: Boltz-2 puts the
 lead at median percentile $\LeadPrBoltzMedian$ and at the ceiling on
 $\LeadPrBoltzAtCeiling$ of ten, a placement Appendix~\ref{sec:oracledetail} cannot
 separate from recall. The first reading is closed independently in Appendix~\ref{sec:overopt},
