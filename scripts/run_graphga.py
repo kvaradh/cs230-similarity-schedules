@@ -43,7 +43,6 @@ produced the run.
 from __future__ import annotations
 
 import argparse
-import glob
 import json
 import shutil
 import sys
@@ -58,6 +57,7 @@ import pandas as pd  # noqa: E402
 import yaml  # noqa: E402
 
 from src.baseline import graph_ga  # noqa: E402
+from src.results_store import arm_summaries  # noqa: E402
 from src.reward import compose  # noqa: E402
 from src.surrogate import dmpnn  # noqa: E402
 
@@ -71,11 +71,7 @@ def eval_floor_for(lead: str) -> float:
     a little, and every cross-arm comparison would then be at two thresholds.
     """
     vals: list[float] = []
-    for f in sorted(glob.glob(str(REPO / "results/arm_*/summary.json"))):
-        try:
-            s = json.loads(Path(f).read_text())
-        except json.JSONDecodeError:
-            continue
+    for s in arm_summaries(REPO)[0]:
         if s.get("lead") == lead and s.get("evaluation_filter_floor") is not None:
             vals.append(float(s["evaluation_filter_floor"]))
     if not vals:

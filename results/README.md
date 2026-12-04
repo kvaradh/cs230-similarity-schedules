@@ -148,9 +148,41 @@ for d in $(git ls-files results/ | awk -F/ 'NF>2{print $2}' | sort -u); do
 done
 ```
 
-Four families are skipped by that check because one table row covers each of them:
-`arm_*` (the 800 training runs), `graphga_s*_CHEMBL*` (the 100 baseline runs),
-`rg_prot_*` and `rg_neut_*` (the 20-run docking grid).
+Two families are skipped by that check because one table row covers each:
+`rg_prot_*` and `rg_neut_*`, the 20-run docking grid. The `arm_*` and
+`graphga_s*_CHEMBL*` patterns are still skipped because `run_arm.py` and
+`run_graphga.py` write such directories locally, but none is committed any
+more -- see below.
+
+## The 800 arm runs and the 100 baseline runs are two tables, not 1,700 files
+
+`run_arm.py` writes one directory per run, which is the right output format and
+the wrong commit format: 800 runs x `summary.json` + `fingerprint.json` is 1,600
+committed files holding 2.3 MB, and 100 more for the baseline. The file tree
+became unreadable in exchange for nothing a table does not hold.
+
+The committed form is three JSON Lines files:
+
+| file | rows | what each row is |
+|---|---|---|
+| [`arms/summaries.jsonl`](arms/summaries.jsonl) | 800 | one run's `summary.json`, verbatim |
+| [`arms/fingerprints.jsonl`](arms/fingerprints.jsonl) | 800 | `{run_id, sha256, shared}` from one run's `fingerprint.json` |
+| [`graphga/summaries.jsonl`](graphga/summaries.jsonl) | 100 | one Graph-GA run's `summary.json`, verbatim |
+
+**Nothing is aggregated, rounded or renamed on the way in** -- each line is the
+object its run wrote, sorted by `run_id` so the files are stable. That is what
+makes the fold safe to do after the numbers were reported, and it is checkable
+rather than asserted:
+
+```bash
+python scripts/consolidate_runs.py --check   # against the per-run directories
+python scripts/verify_arms.py --expect-seeds 10
+```
+
+`src/results_store.py` reads either form, preferring the table and falling back
+to `results/arm_*/`, so a reader who runs `run_arm.py` themselves gets
+directories that still work with `verify_arms.py`. The per-run directories are
+gitignored, not deleted.
 
 ## What invalidated the earlier generations
 
@@ -199,7 +231,8 @@ cluster, so a figure that depends on them is rerun rather than read back.
 
 ## What `fingerprint.json`'s `git_commit` is, and is not
 
-Every one of the 800 `results/arm_*/fingerprint.json` files records
+Every one of the 800 fingerprint records in `results/arms/fingerprints.jsonl`
+carries
 
 ```
 code.git_commit   e14db4635bea7d9b7f6b40ec59a6c845c449baac

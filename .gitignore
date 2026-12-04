@@ -29,6 +29,10 @@ results/*/*
 # placeholders. Together they are a few megabytes against a repo of about four,
 # which is the cheapest possible price for making the numbers checkable.
 !results/*/summary.json
+# The 800-run array and the 100 baseline runs, folded into one table each --
+# see the arm_*/ note below for why they are not committed per-run.
+!results/arms/*.jsonl
+!results/graphga/*.jsonl
 !results/*/endpoint.json
 !results/*/rank_change.csv
 !results/*/contrast.json
@@ -102,22 +106,20 @@ writeup/*.log
 # own adapters, so the config copies and the adapters stay out -- ~1,800
 # duplicate configs carry no information, and the adapters are large.
 #
-# But `summary.json` and `fingerprint.json` DO come in. summary.json holds the
-# per-run diagnostics the training-efficiency results are computed from: the
-# dead-group rate, the gate pass rate, and the floor's first and last value.
-# fingerprint.json is what makes `scripts/verify_arms.py` work from a clone --
-# it reads both, and reporting "100/100 cells are controlled comparisons" to a
-# reader with no GPU and no data is the single most useful thing this repository
-# can offer. Together they are ~6 MB for 800 runs.
+# summary.json and fingerprint.json carry what a reader needs -- the per-run
+# diagnostics the training-efficiency results are computed from, and the hashes
+# that let `scripts/verify_arms.py` report "100/100 cells are controlled
+# comparisons" from a clone with no GPU and no data. But two files x 800 runs is
+# 1,600 committed files, which makes the repository's file tree unreadable for
+# 2.3 MB that two tables hold just as well.
 #
-# Excluding the directory outright would also defeat the negation, because git
-# does not descend into an excluded directory -- hence `results/arm_*/*` rather
-# than `results/arm_*/`.
-results/arm_*/*
-results/graphga_s*_CHEMBL*/*
-!results/arm_*/summary.json
-!results/arm_*/fingerprint.json
-!results/graphga_s*_CHEMBL*/summary.json
+# So the per-run directories are ignored entirely and the committed form is
+# `results/arms/*.jsonl` and `results/graphga/summaries.jsonl`, built and
+# checked by `scripts/consolidate_runs.py` (nothing aggregated: each line is
+# the object its run wrote). `src/results_store.py` reads either, so a reader
+# who runs run_arm.py themselves still gets directories that work.
+results/arm_*/
+results/graphga_s*_CHEMBL*/
 
 # Hardware and timing probes, and intermediates superseded inside the
 # `_notautomer`/`final2` chain. The committed artifacts are named in results/README.md

@@ -36,6 +36,10 @@ import yaml
 from scipy import stats
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+from src.results_store import (arm_fingerprints, arm_summaries,  # noqa: E402
+                               graphga_summaries)
 
 
 # tex_name strips every non-letter, so "fixed@p0.25" and "fixed@p0.5" both
@@ -590,11 +594,10 @@ def main() -> int:
     # optimize) and the report has to state them whether or not the baseline
     # ends up scored. The budget numbers in particular are the whole claim to
     # a fair comparison, so they are macros, not prose.
-    ga = sorted((REPO / "results").glob("graphga_s*_CHEMBL*/summary.json"))
-    if ga:
+    rows, ga_src = graphga_summaries(REPO)
+    if rows:
         import statistics as st
-        rows = [json.loads(f.read_text()) for f in ga]
-        src = f"{len(rows)} runs, results/graphga_s*_CHEMBL*/summary.json"
+        src = f"{len(rows)} runs, {ga_src}"
         N.add("graph ga runs", len(rows), src, "{:d}")
         N.add("graph ga leads", len({r["lead"] for r in rows}), src, "{:d}")
         N.add("graph ga seeds", len({r["seed"] for r in rows}), src, "{:d}")
@@ -925,20 +928,19 @@ def main() -> int:
     # between-arm contrasts of it below are not, and the report labels them
     # descriptive. They are emitted so the report cites them from the
     # artifacts rather than by hand, exactly like every other number.
-    arms = sorted(REPO.glob(args.arms_glob.replace("results/", "results/")))
+    arms, arms_src = arm_summaries(REPO)
     if arms:
         import collections
         import statistics as sst
         per = collections.defaultdict(lambda: collections.defaultdict(dict))
         agg = collections.defaultdict(lambda: collections.defaultdict(list))
-        for f in arms:
-            j = json.loads(f.read_text())
+        for j in arms:
             a, lead = j["arm_label"], j["lead"]
             for k in ("dead_group_frac", "gate_pass_frac_mean",
                       "floor_first", "floor_last"):
                 agg[a][k].append(j[k])
                 per[a].setdefault(lead, {}).setdefault(k, []).append(j[k])
-        asrc = args.arms_glob
+        asrc = arms_src
         for a, d in sorted(agg.items()):
             tag = f"arm {arm_tex(a)}"
             N.add(f"{tag} dead group frac", sst.mean(d["dead_group_frac"]),
@@ -956,11 +958,10 @@ def main() -> int:
         # emitted only where all 800 runs agree -- a value that differed
         # between runs is not a property of the experiment and is dropped
         # with a printed warning instead of being averaged into a fiction.
-        fps = [f.parent / "fingerprint.json" for f in arms]
-        shared = [json.loads(q.read_text())["shared"]
-                  for q in fps if q.exists()]
+        fp_rows, fp_src = arm_fingerprints(REPO)
+        shared = [r["shared"] for r in fp_rows]
         if shared:
-            fsrc = f"{len(shared)} x results/arm_*/fingerprint.json"
+            fsrc = f"{len(shared)} x {fp_src}"
             flat = []
             for sh in shared:
                 row = {k: v for k, v in sh.items()
@@ -1017,8 +1018,7 @@ def main() -> int:
         # Wall cost, so the Methods section can state it without naming where
         # it ran. device_name is emitted only if every run used one model.
         secs, devs = [], set()
-        for f in arms:
-            j = json.loads(f.read_text())
+        for j in arms:
             secs.append(j.get("wall_seconds") or 0.0)
             devs.add(j.get("device_name"))
         if secs:

@@ -44,12 +44,15 @@ from __future__ import annotations
 
 import argparse
 import json
-import glob
+import sys
 from pathlib import Path
 
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+from src.results_store import arm_summaries  # noqa: E402
 
 # the schema sample_candidates.py writes, which score_candidates.py and
 # compute_endpoint.py both read
@@ -64,11 +67,7 @@ NEEDED = ["run_id", "arm_label", "checkpoint", "lead", "seed", "smiles",
 def eval_floors() -> dict[str, float]:
     """Each lead's evaluation filter floor, read from the arm runs."""
     out: dict[str, list[float]] = {}
-    for f in sorted(glob.glob(str(REPO / "results/arm_*/summary.json"))):
-        try:
-            s = json.loads(Path(f).read_text())
-        except json.JSONDecodeError:
-            continue
+    for s in arm_summaries(REPO)[0]:
         lead, fl = s.get("lead"), s.get("evaluation_filter_floor")
         if lead is None or fl is None:
             continue

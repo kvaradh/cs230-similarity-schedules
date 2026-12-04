@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 """Refuse a set of arm runs whose only difference is not the schedule.
 
-    python scripts/verify_arms.py results/arm_*
+    python scripts/verify_arms.py                  # the committed 800 runs
+    python scripts/verify_arms.py results/arm_*    # run directories you made
 
 docs/04: "Everything except the floor schedule identical across arms. Same
 seeds, same budget, same reward, same leads. Assert this in code, do not trust
@@ -24,11 +25,18 @@ from collections import defaultdict
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+from src.results_store import arm_fingerprints, arm_summaries  # noqa: E402
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("runs", nargs="+", type=Path)
+    # Optional: with no arguments this reads the committed store
+    # (results/arms/*.jsonl), which is the whole 800-run array and is what the
+    # README's documented invocation uses. Pass directories to check runs you
+    # produced yourself -- run_arm.py still writes one directory per run.
+    ap.add_argument("runs", nargs="*", type=Path)
     ap.add_argument("--expect-arms",
                     default="fixed@p0.25,fixed@p0.5,"
                             "curriculum-linear,curriculum-cosine,curriculum-step,"
@@ -44,17 +52,39 @@ def main() -> int:
 
     cells: dict[tuple, dict] = defaultdict(dict)
     missing, problems = [], []
-    for r in args.runs:
-        f, s = r / "fingerprint.json", r / "summary.json"
-        if not f.exists() or not s.exists():
-            missing.append(str(r)); continue
-        fp, sm = json.loads(f.read_text()), json.loads(s.read_text())
+
+    # (fingerprint, summary) pairs, however they were supplied.
+    pairs: list[tuple[dict, dict, str]] = []
+    if args.runs:
+        for r in args.runs:
+            f, s = r / "fingerprint.json", r / "summary.json"
+            if not f.exists() or not s.exists():
+                missing.append(str(r)); continue
+            pairs.append((json.loads(f.read_text()),
+                          json.loads(s.read_text()), r.name))
+        source = f"{len(args.runs)} run directories"
+    else:
+        sums, ssrc = arm_summaries(REPO)
+        fps, fsrc = arm_fingerprints(REPO)
+        by_run = {r["run_id"]: r for r in fps}
+        for sm in sums:
+            fp = by_run.get(sm["run_id"])
+            if fp is None:
+                missing.append(sm["run_id"]); continue
+            pairs.append(({"sha256": fp["sha256"], "shared": fp["shared"]},
+                          sm, sm["run_id"]))
+        source = f"{ssrc} + {fsrc}"
+        if not pairs:
+            print(f"no runs found: neither {ssrc} nor a run directory argument")
+            return 1
+
+    for fp, sm, name in pairs:
         # arm_label, not arm: the design carries two fixed arms (the tight
         # baseline and the mean-matched p=0.50 control) and three shapes for
         # each moving arm, so `arm` is no longer a unique key within a cell.
         label = sm.get("arm_label") or sm["arm"]
         cells[(sm["lead"], sm["seed"])][label] = {
-            "run": r.name, "sha": fp["sha256"], "shared": fp["shared"],
+            "run": name, "sha": fp["sha256"], "shared": fp["shared"],
             "floor_first": sm.get("floor_first"), "floor_last": sm.get("floor_last"),
             "eval_floor": sm.get("evaluation_filter_floor"),
             "device": sm.get("device_name"),
@@ -64,7 +94,8 @@ def main() -> int:
         problems.append(f"{len(missing)} run(s) missing fingerprint/summary: "
                         + ", ".join(missing[:5]))
 
-    print(f"checked {len(args.runs)} runs across {len(cells)} (lead, seed) cells\n")
+    print(f"checked {len(pairs)} runs across {len(cells)} (lead, seed) cells"
+          f"\n  source: {source}\n")
     ok_cells = 0
     for (lead, seed), arms in sorted(cells.items()):
         shas = {a: v["sha"] for a, v in arms.items()}
