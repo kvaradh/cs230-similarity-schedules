@@ -66,9 +66,10 @@ Tanimoto floor does not enforce scaffold retention.
 \end{abstract}
 
 \section{Introduction}
-Every edit that improves a lead carries it away from the molecule that was worth
-improving. That trade-off is the constraint, and it is what separates lead
-optimization, where most medicinal-chemistry effort goes, from de novo generation.
+Every edit that improves a lead also carries it away from the molecule that was
+worth improving. That trade-off is the constraint, and it is what separates lead
+optimization, which starts from a molecule that already works, from de novo
+generation.
 Generative models impose it as a similarity floor to the lead, which practice sets
 once and leaves there.
 
@@ -76,8 +77,7 @@ Leaving it there is not obviously right. A floor set at the value wanted at the 
 policy rarely satisfies. GRPO learns by comparing the samples it draws in a group, so
 a group whose every sample fails the floor gives it nothing to compare, and that
 update is wasted. A tight floor therefore spends updates on nothing, while one that
-begins loose and tightens spends them and still arrives at the same place. Whether
-that helps the \emph{molecules} is the unasked question this project asks.
+begins loose and tightens spends them and still arrives at the same place. Whether that helps the \emph{molecules} is the question this project asks.
 
 The input to our algorithm is a lead-derived core: the scaffold held fixed
 with attachment points marked, written as a SAFE string \citep{noutahi2024safe}, in
@@ -85,12 +85,12 @@ which changing one side chain is a local token edit. We use a GPT-2-style chemis
 LoRA-adapted and fine-tuned with GRPO \citep{shao2024deepseekmath}, to output a
 decorated molecule. Reward is a frozen surrogate's predicted
 CDK2 activity, combined with drug-likeness and synthetic accessibility and gated on
-Tanimoto similarity to the lead. Only the gate moves, and only in one arm.
+Tanimoto similarity to the lead. Only the similarity gate changes between arms.
 
 Across \TrainRuns{} runs, the schedule does what it was designed to do and does not
-reach the molecules; and an off-the-shelf genetic algorithm on the same reward beats
-every arm by abandoning the scaffold at matched similarity, which bounds what a Tanimoto
-floor can be asked to mean.
+reach the molecules. An off-the-shelf genetic algorithm on the same reward beats every
+arm by reaching the same Tanimoto to the lead with a different scaffold, which a
+similarity floor does nothing to prevent.
 
 \section{Related work}
 
