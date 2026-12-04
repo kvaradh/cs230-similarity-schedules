@@ -197,9 +197,9 @@ pass-fraction space and mapped through each lead's measured floor, so the constr
 stays equally tight \emph{in probability} across leads throughout a run.
 
 \paragraph{Arms.}
-Eight trained configurations -- two fixed floors and six moving
-(Table~\ref{tab:arms}) -- over $\BestofnLeads$ leads and 10 seeds, $\TrainRuns$ runs,
-differing in the floor schedule alone, which \texttt{verify\_arms.py} checks
+Two fixed floors and six moving ones make eight trained configurations
+(Table~\ref{tab:arms}), run over $\BestofnLeads$ leads and 10 seeds for $\TrainRuns$
+runs and differing in the floor schedule alone, which \texttt{verify\_arms.py} checks
 mechanically (Appendix~\ref{sec:fingerprint}). best-of-$N$ is untrained and outside
 the array.
 
@@ -217,8 +217,8 @@ array and the hardware it ran on are in Appendix~\ref{sec:fingerprint}.
 \begin{table}[t]
 \centering
 \caption{The arms. \texttt{curriculum} and \texttt{loosening} each stand for three
-shapes -- linear, cosine and step -- so these rows are the eight trained
-configurations and the untrained control.
+shapes (linear, cosine and step), so these rows are the eight trained configurations
+and the untrained control.
 \texttt{fixed@p0.50} is mean-matched to both moving arms: a curriculum traversing $p=0.75\to0.25$ trains at an average pass fraction of
 0.50, so comparing it only against \texttt{fixed@p0.25} would confound \emph{movement}
 with a looser \emph{average} constraint.}
@@ -256,8 +256,8 @@ The surrogate cannot judge the result, since the policy spent the run optimizing
 against it, so judgment comes from scorers held out of training entirely. The primary
 endpoint is the per-lead \textbf{mean rank change relative to the starting lead},
 computed separately per scorer and paired across leads with bootstrap intervals; the
-agreement-conditioned fraction -- the share ranked above the lead by \emph{both}
-scorers -- is confirmatory. Both were pre-registered before any arm
+agreement-conditioned fraction (the share ranked above the lead by \emph{both}
+scorers) is confirmatory. Both were pre-registered before any arm
 was trained. Two details are not cosmetic: ranks are pooled per (lead, scorer) and
 converted to percentiles on a 0-to-1 scale, so every arm is measured on one ruler and leads with different
 candidate counts are commensurable; and the per-lead mean is over \emph{distinct
