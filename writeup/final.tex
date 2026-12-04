@@ -155,7 +155,8 @@ among close analogs instead.
 \paragraph{Two models, one direction of information flow.}
 The \emph{surrogate} is a five-member Chemprop D-MPNN ensemble, members differing only
 by seed, trained once on curated CDK2 IC50 data and then frozen. It is the reward model
-and never generates. The \emph{policy} is \texttt{datamol-io/safe-gpt} \citep{safegpt},
+and never generates, and it ranks held-out analogs at Spearman
+$\SurrogateNearEnsembleSpearman$ (Appendix~\ref{sec:surrcal}). The \emph{policy} is \texttt{datamol-io/safe-gpt} \citep{safegpt},
 87M parameters, LoRA rank 16, fine-tuned with GRPO \citep{shao2024deepseekmath}. The policy generates,
 the surrogate scores, the policy updates; the surrogate is never updated by anything the
 policy does.
@@ -601,6 +602,14 @@ indicated fix. No physics-based
 scorer carries an affinity claim here.
 
 \section{Surrogate calibration}
+\label{sec:surrcal}
+
+\paragraph{How well it predicts.}
+The frozen ensemble reaches RMSE $\SurrogateTestEnsembleRMSE$ and Spearman
+$\SurrogateTestEnsembleSpearman$ on the scaffold-disjoint test split, and RMSE
+$\SurrogateNearEnsembleRMSE$ with Spearman $\SurrogateNearEnsembleSpearman$ on the
+near-lead analogs -- the regime the reward actually operates in, where ranking matters
+more than absolute error. Every number below is relative to these.
 
 \paragraph{The surrogate is not reproducible to better than $0.05$ RMSE.}
 Identical configuration and seeds move test RMSE by up to $0.04$ and can flip the sign of
@@ -727,8 +736,11 @@ Tautomer canonicalisation was in the pipeline and was \emph{removed}: it relocat
 CDK2 inhibitors onto a different parent, which changes the molecule the surrogate is
 asked about. Every artifact quoted in this report post-dates that removal.
 
-ChEMBL is distributed under CC BY-SA 3.0, and the release is inferred from the fetch
-date (\DataFetched), since the dump itself records none.
+The dump is target \DataTarget, fetched \DataFetched, and holds \DataRawRecords{} raw
+activity records, which curation reduces to the \SplitTotal{} molecules the surrogate
+sees. ChEMBL is distributed under CC BY-SA 3.0. The release is \DataChemblRelease{}
+(\DataChemblReleaseDate), inferred from the fetch date, since the dump itself records
+none.
 
 IC50 and $K_i$ are never pooled because IC50 depends on assay conditions --
 substrate concentration, enzyme concentration, incubation time -- where $K_i$ is
