@@ -27,6 +27,17 @@ Two things the milestone did not have to satisfy:
   whether to make it public or share with graders.
 - **The appendix does not count toward the page limit.** Full hyperparameter tables,
   per-lead results and extra figures go there, which takes pressure off the 5 pages.
+  Confirmed against the course project page on 2026-12-04: "at most 5 pages long,
+  excluding references, contributions, and the appendix". **But the same page adds
+  that TAs may not read the appendices, so all important information must be in the
+  main report.** So the appendix is free space for protocol, tables and provenance,
+  and no body claim may depend on it to be understood or believed. Checked on
+  2026-12-04: all eleven appendix pointers in `final.tex` state the number or the
+  conclusion inline and send only the protocol onward.
+- **The code goes to Gradescope as well as GitHub.** The course page requires both a
+  link in the report and a code submission on Gradescope, which was not recorded here
+  before. The Gradescope copy is what graders actually open, so a private repo does
+  not block the grade -- it only makes the link in the report dead for other readers.
 
 ## What the grade actually needs
 
