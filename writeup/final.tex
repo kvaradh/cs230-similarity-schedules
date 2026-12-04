@@ -94,7 +94,7 @@ scaffold, which a similarity floor does not prevent.
 
 \section{Related work}
 
-\paragraph{Prior approaches, and where the constraint lives.}
+\paragraph{Where the constraint lives.}
 The REINVENT line is widely used in generative lead optimization, and the closest prior work is
 its Tanimoto \emph{curriculum} \citep{guo2022curriculum}: a two-stage design that trains
 similarity as an objective before releasing the model to the production objective. Its
@@ -153,7 +153,7 @@ rather than unfamiliar chemistry.
 \section{Methods}
 \label{sec:method}
 
-\paragraph{Two models, one direction of information flow.}
+\paragraph{The two models.}
 The \emph{surrogate} is a five-member Chemprop D-MPNN ensemble, members differing only
 by seed, trained once on curated CDK2 IC50 data and then frozen. It is the reward model
 and never generates, and it ranks held-out analogs at Spearman
@@ -188,7 +188,7 @@ hand would not do.
 The uncertainty penalty is a flat deduction above a measured ensemble-disagreement
 threshold (Appendix~\ref{sec:surrcal}).
 
-\paragraph{The floor is a shared quantile, not a shared number.}
+\paragraph{The floor.}
 The Tanimoto that admits a given fraction of a lead's samples differs by lead, so one
 numeric floor would impose a different tightness on each. The floor is therefore a
 fixed quantile of the \emph{frozen} policy's per-lead similarity distribution: the
@@ -203,7 +203,7 @@ differing in the floor schedule alone, which \texttt{verify\_arms.py} checks
 mechanically (Appendix~\ref{sec:fingerprint}). best-of-$N$ is untrained and outside
 the array.
 
-\paragraph{Training setup and what was explored.}
+\paragraph{Training.}
 LoRA rank $\TrainLoraRank$ on the attention projections, $\TrainUpdates$ updates at group size $\TrainGroupSize$, constant learning
 rate $\TrainLr$, KL $\beta=\TrainKlBeta$, clip $\epsilon=\TrainClipEpsilon$,
 group-relative reward scaling, completions capped at
@@ -237,7 +237,7 @@ best-of-$N$ (untrained) & fixed, $0.25$         & whether training helps at all 
 \end{tabular}
 \end{table}
 
-\paragraph{A non-RL baseline.}
+\paragraph{The baseline.}
 These arms isolate the \emph{schedule} and say nothing about whether any of it beats
 a genetic algorithm. Graph-GA \citep{jensen2019} is the external control: the graph
 crossover and seven-operator mutation set GuacaMol \citep{brown2019guacamol} uses as
