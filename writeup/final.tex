@@ -43,10 +43,10 @@ Lead optimization asks a generative model to improve a molecule while staying
 near it, and the standard constraint is a Tanimoto floor to the starting lead,
 fixed for the whole run. We ask whether raising that floor on a schedule
 produces better molecules than holding it fixed. We predicted it would, because a floor an untrained policy cannot yet clear wastes the
-training updates a rising floor would spend. We fine-tune a SAFE-encoded chemistry language model with GRPO over ten
-CDK2 leads, ten seeds and \TrainRuns{} runs, varying only the floor schedule (rising, fixed, fixed at the schedule's own mean,
-falling, and an untrained best-of-$N$ control), and judge the result only with scorers
-the policy never optimised against. The schedule reaches the mechanism and not the molecules.
+training updates a rising floor would spend. We fine-tune a SAFE-encoded chemistry language model with GRPO across ten CDK2 leads,
+ten seeds and \TrainRuns{} runs. The arms differ in the floor schedule alone: rising,
+fixed, fixed at the schedule's own mean, falling, and an untrained best-of-$N$
+control. We judge the result only with scorers the policy never optimised against. The schedule reaches the mechanism and not the molecules.
 Dead groups are $\DeadCurVsTightRatio\times$ rarer than under a tight fixed
 floor, on all ten leads; but the pre-registered endpoint, per-lead mean rank change under Boltz-2, favours the
 curriculum by $\EndpointPrimaryDiff$ with a
@@ -124,9 +124,8 @@ seconds per complex. We gate both identically and report that only one passed.
 Activities for CDK2 (\DataTarget) come from ChEMBL \citep{mendez2019chembl}, release
 \DataChemblRelease{} (\DataChemblReleaseDate), fetched \DataFetched:
 \DataRawRecords{} raw activity records, under CC BY-SA 3.0; the release is inferred from
-the fetch date, since the dump records none. IC50 and $K_i$ are \textbf{never pooled}, because they are different measurements, and the modelled
-endpoint is
-\DataPrimaryEndpoint{} alone, from this one source. Curation standardises, strips salts,
+the fetch date, since the dump records none. IC50 and $K_i$ are \textbf{never pooled}: they are different measurements. The
+modelled endpoint is \DataPrimaryEndpoint{} alone, from this one source. Curation standardises, strips salts,
 neutralises and deduplicates on InChIKey with median aggregation, once, in
 \texttt{src/data/}; activities become pActivity $=-\log_{10}$(molar). Tautomer
 canonicalisation was \emph{removed} after it relocated real CDK2 inhibitors onto a
@@ -183,10 +182,10 @@ tight \emph{in probability} across leads throughout a run.
 
 \paragraph{Arms.}
 Eight configurations over $\BestofnLeads$ leads and 10 seeds, $\TrainRuns$ runs,
-differing from one another in the floor schedule alone. \texttt{verify\_arms.py} checks that mechanically, with a fingerprint over the configuration, the git SHA, a
-hash of eighteen source files, library versions and the GPU model, and reports how
-many
-(lead, seed) cells are valid controlled comparisons.
+differing from one another in the floor schedule alone. \texttt{verify\_arms.py} checks that mechanically. Its fingerprint covers the
+configuration, the git SHA, a hash of eighteen source files, library versions and the
+GPU model, and it reports how many (lead, seed) cells are valid controlled
+comparisons.
 
 \paragraph{Training setup and what was explored.}
 LoRA rank $\TrainLoraRank$ on the attention projections (0.59M trainable
@@ -375,8 +374,8 @@ $\GraphGaContrastCoreKeptGa/\GraphGaContrastCoreCells$ cells for the baseline an
 $\GraphGaContrastCoreKeptArm/\GraphGaContrastCoreCells$ for every arm, retention being
 structural because the policy decorates fixed attachment points. Part of the gap is a
 search-space gap rather than an optimiser gap, and the sharper reading is about our own
-instrument (\S\ref{sec:floorproxy}). The scorers disagree about the baseline, with Boltz-2 putting it ahead and Vina
-reversing the ordering confidently, which we read as further evidence against Vina (Appendix~\ref{sec:gacontrast}). The primary is unaffected: in the
+instrument (\S\ref{sec:floorproxy}). The scorers disagree about the baseline: Boltz-2 puts it ahead, and Vina confidently
+reverses the ordering. We read that as further evidence against Vina (Appendix~\ref{sec:gacontrast}). The primary is unaffected: in the
 enlarged pool $\EndpointPrimaryDiff$ becomes $\PoolWithBaselinePrimaryBoltz$
 ($p=\PoolWithBaselinePrimaryBoltzP$), same sign and lead count.
 
@@ -402,17 +401,15 @@ the leads being better are not separable here.
 \label{sec:floorproxy}
 The floor is this study's entire instrument and stands in for ``stay near the
 lead''; \S\ref{sec:baseline} shows the substitution is loose, since at matched
-similarity the baseline abandoned the committed core anyway. Our arms are unaffected, since their action space makes retention structural, but a
-schedule on Tanimoto
-schedules a fingerprint overlap, and an unconstrained generator would need a constraint
-naming the scaffold. It is also one target, with floors needing recalibration
+similarity the baseline abandoned the committed core anyway. Our arms are unaffected, since their action space makes retention structural. But a
+schedule on Tanimoto schedules a fingerprint overlap, and an unconstrained generator
+would need a constraint naming the scaffold. It is also one target, with floors needing recalibration
 elsewhere.
 
-\paragraph{Future work.} More leads, the binding constraint on power, which needs a target whose qualifying
-leads are not all in the surrogate's training split; a
-constraint naming the scaffold rather than a fingerprint overlap; and a
-second validated oracle, since two of three failed the
-same gate. Code is available at
+\paragraph{Future work.} More leads are the binding constraint on power, and that needs a target whose
+qualifying leads do not all sit in the surrogate's training split. Two further directions follow from the results: a constraint that names the scaffold
+rather than a fingerprint overlap, and a second validated oracle, since two of three
+failed the same gate. Code is available at
 \url{https://github.com/kvaradh/cs230-similarity-schedules}.
 
 \section{Contributions}
