@@ -47,6 +47,7 @@ sys.path.insert(0, str(REPO))
 
 from rdkit import Chem, RDLogger  # noqa: E402
 
+from src.policy.decompose import core_query  # noqa: E402
 from src.policy.schedules import floor_for_pass_fraction  # noqa: E402
 from src.reward import compose  # noqa: E402
 from src.surrogate import dmpnn  # noqa: E402
@@ -63,13 +64,6 @@ HACK_GROUPS = {
     "polyhalo_aryl": "c1c(Cl)c(Cl)c(Cl)c(Cl)c1Cl",
     "michael_acceptor": "C=CC(=O)C=C",
 }
-
-
-def core_query(core_smiles: str):
-    m = Chem.MolFromSmiles(core_smiles)
-    p = Chem.AdjustQueryParameters.NoAdjustments()
-    p.makeDummiesQueries = True
-    return Chem.AdjustQueryProperties(m, p)
 
 
 def build_hacks(core_smiles: str, query) -> dict[str, str]:

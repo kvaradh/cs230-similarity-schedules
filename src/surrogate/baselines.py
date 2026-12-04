@@ -24,16 +24,14 @@ def ecfp4(smiles: list[str], n_bits: int = 2048, radius: int = 2) -> np.ndarray:
         mol = Chem.MolFromSmiles(smi)
         if mol is None:
             raise ValueError(f"unparseable SMILES reached the surrogate: {smi!r}")
-        out[i] = np.frombuffer(
-            gen.GetFingerprintAsNumPy(mol).astype(np.uint8).tobytes(), dtype=np.uint8
-        )
+        out[i] = gen.GetFingerprintAsNumPy(mol).astype(np.uint8)
     return out
 
 
 def fit_ridge(X, y, seed: int, alpha: float = 1.0):
-    m = Ridge(alpha=alpha, random_state=seed) if "random_state" in Ridge().get_params() \
-        else Ridge(alpha=alpha)
-    return m.fit(X, y)
+    # random_state is inert under Ridge's default solver; passed so that changing the
+    # solver later cannot silently un-seed this baseline.
+    return Ridge(alpha=alpha, random_state=seed).fit(X, y)
 
 
 def fit_random_forest(X, y, seed: int, n_estimators: int = 500, n_jobs: int = -1):

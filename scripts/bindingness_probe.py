@@ -54,16 +54,10 @@ from rdkit import Chem, DataStructs, RDLogger  # noqa: E402
 from rdkit.Chem import rdFingerprintGenerator  # noqa: E402
 
 from src.policy import decompose  # noqa: E402
+from src.policy.decompose import core_query  # noqa: E402
 
 RDLogger.DisableLog("rdApp.*")
 FLOORS = (0.35, 0.40, 0.45, 0.50, 0.55)
-
-
-def core_query(core_smiles: str):
-    m = Chem.MolFromSmiles(core_smiles)
-    p = Chem.AdjustQueryParameters.NoAdjustments()
-    p.makeDummiesQueries = True
-    return Chem.AdjustQueryProperties(m, p)
 
 
 def decoration_fp(mol, query, gen):

@@ -50,6 +50,7 @@ sys.path.insert(0, str(REPO))
 from datasets import Dataset  # noqa: E402
 from rdkit import Chem, RDLogger  # noqa: E402
 
+from src.policy.decompose import core_query  # noqa: E402
 from src.policy.grpo import load_policy  # noqa: E402
 from src.policy.schedules import (  # noqa: E402
     ARMS, SHAPES, floor_at, floor_for_pass_fraction)
@@ -57,13 +58,6 @@ from src.reward import compose  # noqa: E402
 from src.surrogate import dmpnn  # noqa: E402
 
 RDLogger.DisableLog("rdApp.*")
-
-
-def core_query(core_smiles: str):
-    m = Chem.MolFromSmiles(core_smiles)
-    p = Chem.AdjustQueryParameters.NoAdjustments()
-    p.makeDummiesQueries = True
-    return Chem.AdjustQueryProperties(m, p)
 
 
 def code_identity() -> dict:

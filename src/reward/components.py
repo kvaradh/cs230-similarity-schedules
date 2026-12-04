@@ -148,7 +148,8 @@ _CACHE: dict = {}
 
 
 def structural_alerts(mols: list[Chem.Mol], catalogs: tuple[str, ...]):
-    """Flag molecules matching PAINS and/or Brenk structural alerts.
+    """Flag molecules matching the targeted reactive SMARTS and/or the PAINS and
+    Brenk catalogs, per `alert_catalogs` in the config (committed: reactive only).
 
     This is a VALIDITY GATE, not a fifth reward component: it returns a boolean
     per molecule, to be applied the way the similarity floor is applied.

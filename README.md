@@ -43,11 +43,11 @@ comparison was fair. Three things here are checkable rather than asserted:
   executed**, for a measured reason: five of the ten leads already saturate a top-k
   counter at 25/25 in best-of-N, so such a counter cannot separate the arms on half the
   leads. The wording it moved to was already in `docs/01` as a pre-registered secondary.
-- **The arms are provably identical apart from the schedule.**
+- **The arms are verified identical apart from the schedule.**
   `scripts/verify_arms.py --expect-seeds 10` reports **100/100 cells are
   controlled comparisons**, mechanically, from committed fingerprints — not by
   configuration discipline and good intentions.
-- **Both judges were put through the same gate, and one failed.** Boltz-2 passed
+- **All three candidate judges were put through the same gate, and two failed.** Boltz-2 passed
   (ρ = −0.4380, p = 0.0047 on 40 held-out molecules of known activity); **AutoDock Vina
   failed** (+0.0702, p = 0.667 — the wrong sign). Vina was kept for pose generation and
   demoted as a judge, and the endpoint that depended on it is reported as compromised
@@ -84,9 +84,10 @@ the scheduled and fixed arms finish at the same floor, so the comparison is betw
 training paths, not endpoints.
 
 Two mechanisms are claimed. Early freedom lets the policy learn what the reward responds
-to before being confined. And because GRPO (Group Relative Policy Optimization) computes advantages within a sampled group, a
-loose early floor keeps samples inside the gate and preserves reward variance, where a
-tight floor can zero out an entire group and starve the update of signal.
+to before being confined. And because Group Relative Policy Optimization computes
+advantages within a sampled group, a loose early floor keeps samples inside the gate and
+preserves reward variance, where a tight floor can zero out an entire group and starve
+the update of signal.
 
 ## How the question got tested
 
@@ -202,8 +203,9 @@ that settled it.
     molecules of *known* activity cannot be trusted on molecules of unknown activity, so
     all three candidate judges were run against the same 40 held-out molecules.
     **Boltz-2 passed** (ρ = −0.4380, p = 0.0047). **Vina failed** (+0.0702, p = 0.667 —
-    the wrong sign) and was demoted to pose generation. **MM-GBSA also failed** and is a
-    documented dead end. The endpoint that depended on Vina is reported as *compromised*
+    the wrong sign) and was demoted to pose generation. **MM-GBSA also failed**, across
+    four protocol variants (ρ = −0.0156 to −0.1023, none approaching significance), and
+    is a documented dead end. The endpoint that depended on Vina is reported as *compromised*
     rather than quietly dropped. [`docs/01`, changes 3, 6 and 8](docs/01-design-decisions.md),
     [`results/boltz_gate40`](results/boltz_gate40),
     [`results/vina_gate_p2.5`](results/vina_gate_p2.5)
@@ -262,12 +264,13 @@ scorers held out of training entirely.
 pre-registered gate — rank 40 held-out molecules of known activity, require a negative
 Spearman, since more negative means tighter binding. Boltz-2 passed at ρ = −0.4380
 (p = 0.0047). **AutoDock Vina failed**: ρ = +0.0702 (p = 0.667) in the tight box and
-+0.1221 (p = 0.453) in the wide one — the wrong sign, nowhere near significance, and it
-survives to the partial correlation. What Vina does track is *size*: ρ(heavy atoms, Vina
-score) = −0.4079 (p = 0.0090). So Boltz-2 carries the primary claim alone, and Vina is
-kept for pose generation and as a size-confound detector rather than as an independent
-judge. The agreement-conditioned endpoint is therefore reported as compromised, not as
-corroboration (`docs/01-design-decisions.md`, change 6).
++0.1221 (p = 0.453) in the wide one — the wrong sign, nowhere near significance, and the
+wrong sign survives when heavy-atom count is partialled out. What Vina does track is
+*size*: ρ(heavy atoms, Vina score) = −0.4079 (p = 0.0090). So Boltz-2 carries the
+primary claim alone, and Vina is kept for pose generation and as a size-confound
+detector rather than as an independent judge. The agreement-conditioned endpoint is
+therefore reported as compromised, not as corroboration
+(`docs/01-design-decisions.md`, change 6).
 
 The primary endpoint is **per-lead mean rank change** relative to the starting lead,
 computed separately per scorer, with paired tests across leads and bootstrap confidence
@@ -307,8 +310,8 @@ operators unmodified -- a hand-rolled GA that underperforms is indistinguishable
 evidence that GRPO wins. It optimizes the same reward at the same per-lead floor. Budget
 matching is the whole claim there and the two conventions disagree: GRPO pays for every
 sampled completion whether or not it has produced that molecule before, while `mol_ga`
-caches and pays only for distinct molecules. We match on the distinct count, the more
-generous reading for the baseline, and report both -- over its 100 runs Graph-GA spends a
+caches and pays only for distinct molecules. The match is on the distinct count, the more
+generous reading for the baseline, and both are reported -- over its 100 runs Graph-GA spends a
 median 19,678 distinct evaluations of 20,000 while *proposing* a median 62,065, i.e.
 2.2-6.2x GRPO's budget. It is at least as well resourced under either convention.
 
@@ -559,12 +562,12 @@ python scripts/verify_arms.py --expect-seeds 10
 #      fixed flat, loosening 0.5132 -> 0.4576
 
 # Regenerate every number in the report from the committed artifacts.
-python scripts/emit_numbers.py        # -> writeup/numbers.tex, 437 macros
+python scripts/emit_numbers.py        # -> writeup/numbers.tex
 python scripts/emit_tables.py         # -> writeup/tables_refloor.tex
 ```
 
 Both commands are checked against a fresh clone: `emit_numbers.py` reproduces the
-committed `writeup/numbers.tex` **byte for byte**, all 437 macros, no placeholders. Each
+committed `writeup/numbers.tex` **byte for byte**, with no placeholders. Each
 macro carries the artifact it came from in a comment beside it, so "which run produced
 this number" is answerable by grep. No number in the report is typed by hand — that
 discipline exists because an earlier draft quoted a surrogate RMSE that three upstream
@@ -603,7 +606,7 @@ silent, which is the part that matters.
 ### Tier 2 — one GPU, about a day
 
 ```bash
-# Reward model. Yours will NOT be identical to ours -- see the limitation below.
+# Reward model. It will NOT be identical to the frozen one -- see the limitation below.
 python scripts/train_surrogate.py --run-id my_surrogate
 
 python scripts/bindingness_probe.py --leads configs/evaluation_leads.txt
@@ -689,9 +692,10 @@ information) are not committed.
   which are real checks, but they are not unit tests.
 - **`check_frozen.py` reports that frozen inputs have changed, and that is expected.**
   It hashes the files that feed each run's fingerprint, so that a change to the reward or
-  the data pipeline mid-array cannot go unnoticed. Eight of those files have since been
-  edited — comments, docstrings and one argument default — after the array had finished.
-  The hash is over whole files and cannot tell a comment from a computation, so it
+  the data pipeline mid-array cannot go unnoticed. Several of those files have since been
+  edited — comments, docstrings, one argument default, and replacing four duplicated
+  copies of one function with an import — all after the array had finished. The hash is
+  over whole files and cannot tell a comment from a computation, so it
   reports them. The manifest is deliberately **not** re-recorded: it is the record of
   what the 800 runs actually ran against, and resetting it to match the current tree
   would destroy exactly the provenance it exists to provide. `results/arms/summaries.jsonl`
