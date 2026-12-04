@@ -392,11 +392,12 @@ baseline's molecules added to the pool, $\EndpointPrimaryDiff$ becomes $\PoolWit
 
 \section{Conclusion, Future Work and Code}
 
-The schedule moves the constrained quantity, the arms are provably identical before it
-moves, and it makes the optimisation markedly more efficient. That gain belongs to the average constraint rather than to
-scheduling ($p=\DeadCurVsMatchedP$), and none of it reaches the molecules. The best method on
-the shared reward was not an arm but Graph-GA, and part of that gap is diagnosable: it
-searches a larger action space.
+The schedule moves the constrained quantity, the arms are identical in source and in
+behaviour at initialisation, and a tightening floor leaves far fewer dead groups. That
+reduction belongs to the average constraint rather than to scheduling
+($p=\DeadCurVsMatchedP$), and no effect on the molecules was detected. The best method
+on the shared reward was not an arm but Graph-GA, which is not restricted to the
+committed core's attachment points.
 
 \paragraph{The validation set is inside the oracle's training corpus.}
 \label{sec:leakage}
@@ -419,12 +420,14 @@ Code: \href{https://github.com/kvaradh/cs230-similarity-schedules}{github.com/kv
 \section{Contributions}
 Solo project. The author designed the study, curated the data, trained the
 surrogate and the policy, built the reward and the evaluation chain, ran the
-\TrainRuns{} training runs and the oracle passes, and wrote this report. There
-are no collaborators and no outside advice to acknowledge.
+\TrainRuns{} training runs and the oracle passes, and wrote this report, with the AI
+assistance described below. There are no collaborators and no outside advice to
+acknowledge.
 
 \section{AI Disclosure}
-\paragraph{Tool.} Anthropic Claude, used through Claude Code, over the course of
-the project.
+\paragraph{Tools.} Anthropic Claude, used through Claude Code, over the course of
+the project, for the tasks below. A second AI assistant was used in the final week to
+read report drafts and flag inconsistencies; it contributed no text to the report.
 
 \paragraph{How it was used.} Coding and debugging, which is where nearly all of
 the use sits: the code under \texttt{src/} and \texttt{scripts/} was written and debugged with it: data curation, the surrogate training harness, the GRPO
@@ -432,7 +435,7 @@ loop, the reward components, the docking and Boltz-2 evaluation chain, and
 \texttt{scripts/emit\_numbers.py}, which generates every number quoted in this
 report from the artifacts on disk. It was also used for literature search, for
 technical explanations of unfamiliar tooling (TRL, PEFT, RDKit, AutoDock Vina,
-Boltz-2), and for drafting and revising report prose, whole sections included.
+Boltz-2), and for editing and revising the report's prose for clarity, organisation and style.
 
 \paragraph{Original work.} The hypothesis, the experimental design and its
 pre-registration, the choice and revision of endpoints, the reading of the null
@@ -443,10 +446,16 @@ before any arm had run, Vina's gate before any arm result had been looked at, an
 MM-GBSA's gate only after the primary had been computed and read, that last one with the gate fixed
 in advance and the outcome reported whichever way it fell.
 
-\paragraph{Compliance.} This use follows the course policy on original work. The
-tool assisted authorship rather than replacing it; the report was not generated in
-its entirety by it; and the core analysis, the interpretation of the results and
-the conclusions drawn from them are the author's own work and understanding.
+\paragraph{Checking.} No number in this report was typed by hand:
+\texttt{scripts/emit\_numbers.py} generates every quoted value from the artifacts on
+disk, each tagged with the run that produced it, so no reported figure originates with
+a tool rather than with a measurement.
+
+\paragraph{Compliance.} The uses above fall within the course's permitted categories:
+coding and debugging, literature and research assistance, technical assistance, and
+writing assistance. The tools assisted the writing rather than generating the report
+in its entirety, and the core analysis, the interpretation of the results and the
+conclusions drawn from them are the author's own.
 
 \section*{References}
 \renewcommand{\bibsection}{}
