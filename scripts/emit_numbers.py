@@ -995,6 +995,14 @@ def main() -> int:
                     N.add(name, (int(float(raw)) if fmt == "{:d}"
                                  else float(raw)), fsrc, fmt)
             N.add("train runs", len(shared), fsrc, "{:d}")
+            # Methods argues the reward has to be cheap, and the reason is how
+            # often it is called. Derive that from the same fingerprints
+            # instead of leaving a reader to multiply two macros together.
+            u = {r["updates"] for r in flat if "updates" in r}
+            g = {r["group_size"] for r in flat if "group_size" in r}
+            if len(u) == 1 and len(g) == 1:
+                N.add("train reward calls",
+                      int(u.pop()) * int(g.pop()), fsrc, "{:,d}")
             # The appendix states how many source modules the fingerprint
             # hashes. Read it off the runs rather than counting by hand: it
             # was typed as eighteen where all 800 runs record seventeen.

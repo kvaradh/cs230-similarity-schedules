@@ -156,7 +156,9 @@ among close analogs instead.
 The \emph{surrogate} is a five-member Chemprop D-MPNN ensemble, members differing only
 by seed, trained once on curated CDK2 IC50 data and then frozen. It is the reward model
 and never generates, and it ranks held-out analogs at Spearman
-$\SurrogateNearEnsembleSpearman$ (Appendix~\ref{sec:surrcal}). The \emph{policy} is \texttt{datamol-io/safe-gpt} \citep{safegpt},
+$\SurrogateNearEnsembleSpearman$ (Appendix~\ref{sec:surrcal}). It is learned because
+the loop calls it $\TrainRewardCalls$ times a run, while the held-out scorers predict
+a structure per complex and so judge offline. The \emph{policy} is \texttt{datamol-io/safe-gpt} \citep{safegpt},
 87M parameters, LoRA rank 16, fine-tuned with GRPO \citep{shao2024deepseekmath}. The policy generates,
 the surrogate scores, the policy updates; the surrogate is never updated by anything the
 policy does.
@@ -610,6 +612,18 @@ $\SurrogateTestEnsembleSpearman$ on the scaffold-disjoint test split, and RMSE
 $\SurrogateNearEnsembleRMSE$ with Spearman $\SurrogateNearEnsembleSpearman$ on the
 near-lead analogs -- the regime the reward actually operates in, where ranking matters
 more than absolute error. Every number below is relative to these.
+
+\paragraph{Why this model and not a simpler one.}
+Against ECFP4 baselines on the same splits, a random forest is the better model on
+unfamiliar chemistry -- RMSE $\SurrogateTestForestRMSE$ and Spearman
+$\SurrogateTestForestSpearman$ on the scaffold-disjoint split, against
+$\SurrogateTestEnsembleRMSE$ and $\SurrogateTestEnsembleSpearman$ for the ensemble --
+and the worse one where the reward actually operates: on near-lead analogs it ranks at
+$\SurrogateNearForestSpearman$ against the ensemble's
+$\SurrogateNearEnsembleSpearman$, with ridge at $\SurrogateNearRidgeSpearman$. The
+choice rests on near-lead ranking, which is what the reward consumes, and not on the
+scaffold-disjoint split, where a fingerprint baseline wins. The ensemble also beats a
+single D-MPNN in that regime ($\SurrogateNearSingleSpearman$).
 
 \paragraph{The surrogate is not reproducible to better than $0.05$ RMSE.}
 Identical configuration and seeds move test RMSE by up to $0.04$ and can flip the sign of
