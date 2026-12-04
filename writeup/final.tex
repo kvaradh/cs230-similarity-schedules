@@ -136,18 +136,20 @@ to fit a reward model and a crystal structure to redock against as a control
 (\S\ref{sec:oracles}). That literature is also the cost: CDK2 is heavily represented in
 public data, so a learned held-out scorer may be recognising these molecules rather
 than judging them (\S\ref{sec:leakage}). IC50 and $K_i$ are \textbf{never
-pooled}: \DataPrimaryEndpoint{} alone is modelled, from ChEMBL only.
+pooled}, since IC50 depends on assay conditions where $K_i$ is closer to a
+thermodynamic constant:
+\DataPrimaryEndpoint{} alone is modelled, from ChEMBL only.
 
 \paragraph{Three jobs.}
 (i) The surrogate trains on a Bemis--Murcko \DataSplitMethod{} split
 \citep{bemis1996properties}, never random, giving
 \SplitTrain/\SplitVal/\SplitTest{} molecules, which tests generalisation to scaffolds
 it has not seen. (ii) The \DataLeads{} evaluation leads are the molecules the
-policy starts from; each lead is excluded from surrogate training while the rest of its
-scaffold family stays in, since a real campaign has SAR around its lead. (iii) Those
-leads and \DataNearLeadPerLead{} near-lead analogs of each make up the
-\DataHoldoutTotal{} molecules both held-out scorers are gated on, which tests ranking
-among close analogs instead.
+policy starts from; each is held out of surrogate training on top of that split, while
+the rest of its scaffold family stays in, since a real campaign has
+structure--activity data around its lead. (iii) Those leads and \DataNearLeadPerLead{} near-lead analogs of each make up the
+\DataHoldoutTotal{} molecules every held-out scorer is gated on
+(\S\ref{sec:oracles}), which tests ranking among close analogs instead.
 
 \section{Methods}
 \label{sec:method}
@@ -270,7 +272,7 @@ molecules}, not draws, because the policy mode-collapses
 \label{sec:oracles}
 
 A scorer that cannot rank molecules whose activity is \emph{known} cannot rank
-molecules whose activity is not, so both held-out scorers went through the same
+molecules whose activity is not, so Boltz-2 and Vina went through the same
 pre-registered gate on the \DataHoldoutTotal{} molecules of \S\ref{sec:dataset}. They did not behave the
 same way, which is this report's main methodological contribution. Two controls come
 first, both in Appendix~\ref{sec:oracledetail}: redocking the crystal ligand from
@@ -595,7 +597,7 @@ above.
 \section{The third scorer, and the decision not to pursue one}
 
 \paragraph{No validated second opinion, and the decision not to pursue one.}
-Two scorers went through the same gate and both failed; MM-GBSA reaches
+Vina and MM-GBSA both failed that gate; MM-GBSA reaches
 $\rho=\MmgbsaRestrainedSpearman$ ($p=\MmgbsaRestrainedP$, $n=\MmgbsaGateN$). We
 stopped on reproducibility rather than on the $p$-value: at identical settings and
 input, $\Delta G$ differs by up to $\MmgbsaReproDgMax$~kcal/mol, more than the effect
