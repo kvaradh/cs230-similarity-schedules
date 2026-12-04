@@ -53,8 +53,9 @@ change under Boltz-2, favours the curriculum by only $\EndpointPrimaryDiff$, wit
 a 95\% interval spanning zero ($p=\EndpointPrimaryP$). Both mechanism contrasts
 are null, and no arm's decorations out-rank the lead they were derived from. Of
 three held-out scorers put through the same gate, one passed. An off-the-shelf
-genetic algorithm on the same reward beats every arm, while abandoning the
-scaffold the floor was meant to protect.
+genetic algorithm (Graph-GA) on the same reward beats every arm while abandoning
+the scaffold the floor was meant to protect: a Tanimoto floor does not enforce
+scaffold retention.
 \end{abstract}
 
 \section{Introduction}
@@ -384,9 +385,9 @@ enlarged pool $\EndpointPrimaryDiff$ becomes $\PoolWithBaselinePrimaryBoltz$
 The schedule moves the constrained quantity, the arms are provably identical before it
 moves, and it makes the optimisation markedly more efficient, but that gain belongs to the average constraint a schedule implies rather than to scheduling
 ($p=\DeadCurVsMatchedP$), and none of it reaches the molecules. The highest-performing
-method on the shared reward was not an arm but Graph-GA, for a diagnosable reason: it
-searches a larger action space, because a Tanimoto floor does not enforce scaffold
-retention.
+method on the shared reward was not an arm but Graph-GA, and part of that gap is
+diagnosable: it searches a larger action space, because a Tanimoto floor does not
+enforce scaffold retention.
 
 \paragraph{The validation set is inside the oracle's training corpus.}
 All 40 validation molecules have measured activity, so they are in ChEMBL, so they are
