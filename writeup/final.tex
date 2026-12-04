@@ -151,11 +151,9 @@ more generous reading for the baseline --- so across
 $\GraphGaLeads{}\times\GraphGaSeeds{}$ runs it spends a median
 \GraphGaUniqueMedian{} distinct evaluations while \emph{proposing}
 $\GraphGaProposalRatioMin{}$--$\GraphGaProposalRatioMax{}\times$ GRPO's budget.
-It is not a strawman: every run found gate-passing molecules (median best
-reward \GraphGaBestRewardMedian{}) and \GraphGaStoppedConverged{} of
-\GraphGaRuns{} stopped by demonstrating their population could no longer spend
-the budget rather than on a limit we imposed
-(Appendix~\ref{sec:gacontrast}).
+It is not a strawman: every run found gate-passing molecules, and
+\GraphGaStoppedConverged{} of \GraphGaRuns{} stopped on convergence rather than
+on a limit we imposed (Appendix~\ref{sec:gacontrast}).
 
 \paragraph{Endpoint.}
 The surrogate cannot judge the result, since the policy spent the run optimizing against
@@ -164,7 +162,7 @@ the per-lead \textbf{mean rank change relative to the starting lead}, computed s
 per scorer, paired across leads with bootstrap intervals; the agreement-conditioned
 fraction is confirmatory. Both were pre-registered before any arm was trained.
 
-Two details of the primary are not cosmetic and are reported as chosen. Ranks are pooled
+Two details of the primary are not cosmetic. Ranks are pooled
 per (lead, scorer) so that every arm is measured on one ruler, and converted to
 percentiles so that leads with different candidate counts are commensurable. And the
 per-lead mean is taken over \emph{distinct molecules} rather than over draws, because the
@@ -178,13 +176,13 @@ A scorer that cannot rank molecules whose activity is \emph{known} cannot rank m
 whose activity is not. Both held-out scorers were therefore put through the same
 pre-registered gate, on the same 40 molecules held out of surrogate training
 ($\BestofnLeads$ evaluation leads and 30 near-lead analogs, pActivity spanning
-$4.23$--$9.48$). This section is the main methodological contribution of the final
-report, because the two scorers did not behave the same way.
+$\BoltzGatePActivityMin$--$\BoltzGatePActivityMax$). The two scorers did not behave the
+same way, which is this report's main methodological contribution.
 
 \paragraph{The docking setup reproduces a crystal pose.}
 PDB 1OIR was selected by scanning all 539 CDK2 structures at $2.5$\,\AA{} or better: its
 ligand HDY is InChIKey-identical to evaluation lead CHEMBL102926, the only lead with a
-structure, which is what makes a redocking control possible at all. Redocking from
+structure, which is what makes a redocking control possible. Redocking from
 scratch --- not from the bound pose --- recovers it to a median \textbf{core RMSD of
 $\RedockCoreMedian$\,\AA} over $\RedockSeeds$ seeds on the $\RedockCoreAtoms$ core atoms.
 The whole-molecule figure is tail-dominated: HDY's solvent-exposed
@@ -193,12 +191,13 @@ has no protein atom within $5$\,\AA.
 
 Two setup choices dominated, and both fail silently. Vina treats \texttt{-{}-seed 0} as
 \emph{choose a seed at random}, so a run pinned to 0 does not reproduce. And box size
-matters more than anything else tried: at $2.5$\,\AA{} padding per side the median core
-RMSD is $\RedockCoreMedian$\,\AA, while at $5.0$\,\AA{} it is $2.22$\,\AA{} --- the
-larger box lets Vina find an off-site pocket that \emph{outscores} the true pose, at
-$-8.77$ against $-8.19$\,kcal/mol. The best-of-20 core RMSD is $\approx0.24$\,\AA{} in
-every configuration tested, so the correct pose is always generated and the wide box
-merely mis-ranks it. A docking score therefore cannot validate a docking setup, because
+matters most: at $2.5$\,\AA{} padding per side the median core
+RMSD is $\RedockCoreMedian$\,\AA, while at $5.0$\,\AA{} it is
+$\RedockWideCoreMedian$\,\AA{} --- the larger box lets Vina find an off-site pocket
+that \emph{outscores} the true pose, at $\RedockWideTopScore$ against
+$\RedockTightTopScore$\,kcal/mol. The best of 20 poses recovers the core to within
+$\RedockCoreBestWorst$\,\AA{} in every configuration tested, so the correct pose is
+always generated and the wide box only mis-ranks it. A docking score therefore cannot validate a docking setup, because
 the misconfigured setup scores better; only a pose-level control separates them. Ligand
 charge state, the initial hypothesis for the near-miss, turned out not to matter.
 
@@ -206,21 +205,25 @@ charge state, the initial hypothesis for the near-miss, turned out not to matter
 On the identical 40 molecules, Boltz-2 \citep{passaro2025boltz2} reaches Spearman $\BoltzGateSpearman$
 ($p=\BoltzGateP$), where negative is correct since more negative predictions mean tighter
 binding. Vina reaches $\VinaGateSpearman$ ($p=\VinaGateP$) --- the wrong sign and far
-from significance --- and $\VinaGatePartial$ after controlling for molecular size. What
-Vina does track is size: $\rho(\text{heavy atoms},\text{Vina})=-0.41$ ($p=0.009$) in a
-series where heavy-atom count does not predict activity at all ($-0.066$, $p=0.69$).
+from significance. Controlling for molecular size widens the gap: Vina
+collapses to $\VinaGatePartial$ while Boltz-2 \emph{strengthens} to
+$\BoltzGatePartial$, so size suppresses Boltz-2's signal rather than supplying it.
+What Vina tracks is size: $\rho(\text{heavy
+atoms},\text{Vina})=\VinaGateSizeConfound$ ($p=\VinaGateSizeConfoundP$) where
+heavy-atom count does not predict activity at all ($\VinaGateSizeVsActivity$,
+$p=\VinaGateSizeVsActivityP$).
 
-This is not a broken setup; the same configuration reproduces the crystal pose to
-$\RedockCoreMedian$\,\AA. Pose prediction works and affinity ranking does not, which is a
+This is not a broken setup: the same configuration reproduces the crystal pose.
+Pose prediction works and affinity ranking does not, which is a
 documented property of docking scoring functions rather than a defect here --- and it is
 the risk this project pre-registered, citing \citet{warren2006critical} on 10 programs and 37
 scoring functions over close analogs. The primary endpoint had already been moved off raw
 docking deltas for that reason.
 
 \paragraph{Consequences, stated rather than buried.}
-Boltz-2 carries the primary claim. The Vina arm of the primary is still reported, since
-suppressing a pre-registered endpoint for coming out uninformative would be worse than
-reporting it uninformative, but no conclusion rests on it. The confirmatory
+Boltz-2 carries the primary claim. The Vina arm of the primary is still reported ---
+suppressing a pre-registered endpoint for coming out uninformative would be worse ---
+but no conclusion rests on it. The confirmatory
 agreement endpoint is reported \emph{as compromised}: agreement between a working scorer
 and an uninformative one adds noise and a size bias rather than specificity. The study
 therefore rests on one validated oracle, which is the single largest reduction in the
@@ -231,13 +234,15 @@ Because the gate ran unseeded, and because run-to-run variation in Boltz-2 affin
 been reported at the order of the differences being ranked here, replicate noise was
 measured directly: 5 molecules spanning the activity range, 8 seeds each. The mean
 within-molecule standard deviation is $\BoltzNoiseSd$ log$_{10}$ units, i.e.
-$\BoltzNoiseKcal$\,kcal/mol, against a between-molecule spread of $0.894$ --- a
-signal-to-noise of $\BoltzNoiseSnr$. Propagated into the gate by resampling, $\BoltzGateSpearman$
-becomes $-0.4354\pm0.0092$ with 100\,\% of resamples still significant, and
-$\BoltzTopkRetained$ of top-25 membership is retained between replicates. This measures
-\emph{seed} variance with the protein and cached MSA held fixed, which is the variance
-relevant to ``is one replicate per candidate enough'' --- it is not a measurement of
-sensitivity to a different MSA or conformer.
+$\BoltzNoiseKcal$\,kcal/mol, against a between-molecule spread of
+$\BoltzNoiseBetweenSd$ --- a signal-to-noise of $\BoltzNoiseSnr$. Propagated into the
+gate by resampling, $\BoltzGateSpearman$ has a resampling SD of
+$\BoltzGateResampleSd$ (95\,\% CI $[\BoltzGateResampleCiLo,
+\BoltzGateResampleCiHi]$), $\BoltzGateResampleFracNegative$\,\% of resamples keep its
+sign, and $\BoltzTopkRetained$ of top-25 membership is retained between replicates. This
+measures \emph{seed} variance with the protein and cached MSA held fixed --- the
+variance relevant to ``is one replicate enough'', not sensitivity to a different MSA or
+conformer.
 
 \section{Results}
 
@@ -252,8 +257,8 @@ sensitivity to a different MSA or conformer.
 \subsection{The constraint moves the constrained quantity}
 \label{sec:moves}
 
-Before asking whether the schedule matters, it is worth establishing that the
-floor does anything at all. The fraction of sampled decorations clearing the
+Before asking whether the schedule matters: does the floor do anything at
+all? The fraction of sampled decorations clearing the
 shared evaluation floor rises monotonically across the three checkpoints, from
 $\CoverageInitialPassRate\%$ at initialisation through
 $\CoverageMiddlePassRate\%$ to $\CoverageFinalPassRate\%$ at the final
@@ -287,10 +292,10 @@ seed noise rather than lead-to-lead heterogeneity --- so the binding
 constraint is not the lead count alone. Driving the seed term to zero would
 bring the same effect to $p=\PowerBoltzSeedLimitP$, and
 $\PowerBoltzLeadsForEighty$ leads would be needed for 80\% power at the
-observed $d_z=\PowerBoltzCohenDz$. Neither is reachable here: more seeds are
-cheap but asymptote just below significance, and more leads are blocked,
-because every molecule meeting the lead criteria sits in the surrogate's
-training split by construction of the scaffold split (\S\ref{sec:method}).
+observed $d_z=\PowerBoltzCohenDz$. Neither is reachable: more seeds asymptote just below
+significance, and more leads are blocked because every molecule meeting the
+lead criteria sits in the surrogate's training split by construction
+(\S\ref{sec:method}).
 
 \paragraph{Does training help at all?}
 The frozen policy under best-of-$N$ --- the arm that trains nothing --- is
@@ -320,9 +325,8 @@ $\ArmCurriculumLinearBoltzRankChangeInitial \rightarrow
 \ArmCurriculumLinearBoltzRankChangeMiddle \rightarrow
 \ArmCurriculumLinearBoltzRankChange$, and the arm difference grows over the
 same checkpoints ($\TrajInitialDiff$, $\TrajMiddleDiff$, $\TrajFinalDiff$).
-No over-optimisation is detectable. That is the one outcome which would have
-invalidated every comparison above, so it is reported before them in
-importance even though it is not the pre-registered endpoint.
+No over-optimisation is detectable, which is the one outcome that would
+have invalidated every comparison above.
 
 
 
@@ -340,20 +344,21 @@ $\DeadCurVsLooseLeadsFavouring$ of $\DeadCurVsLooseNLeads$ leads) and
 $\DeadCurVsTightRatio\times$ rarer than under the tight fixed floor
 ($p=\DeadCurVsTightP$, all ten). Against the mean-matched fixed floor the
 difference vanishes ($p=\DeadCurVsMatchedP$), so the gain is attributable to
-the average constraint a schedule implies rather than to scheduling. These
-are training diagnostics, not pre-registered endpoints, and are reported as
-descriptive. Taken together: the intervention acts on the mechanism it
+the average constraint a schedule implies rather than to scheduling. The
+dead-group trace was a pre-registered secondary; these between-arm contrasts
+of it were not, and are descriptive. Taken together: the intervention acts on the mechanism it
 targets, and the effect does not reach the molecules.
 
 \subsection{Mode collapse}
 \label{sec:collapse}
 
 The policy collapses, unevenly across leads, and this bounds what any oracle
-budget can resolve. Distinct surviving molecules per lead range from 14 to
-228 under best-of-$N$ alone. The two thinnest leads are thin under the frozen
+budget can resolve. Distinct surviving molecules per lead range from
+$\CollapseBestofnUniqueMin$ to $\CollapseBestofnUniqueMax$ under best-of-$N$
+alone. The two thinnest leads are thin under the frozen
 policy as well, so their cores are intrinsically low-diversity at their
-floors rather than having been collapsed by training --- a distinction the
-best-of-$N$ arm is what makes available.
+floors rather than having been collapsed by training --- a distinction only
+the best-of-$N$ arm makes available.
 
 At matched mean constraint a tightening floor collapses the policy harder than
 a loosening one: $\CollapseUniqueCurVsLooseDiff$ distinct survivors per lead
@@ -372,10 +377,8 @@ arm. Best reward reached per (lead, seed) cell is
 $\GraphGaContrastBestRewardGa$ against $\GraphGaContrastBestRewardArm$ for
 \GraphGaContrastReferenceArm{} --- a paired per-lead difference of
 $\GraphGaContrastRewardDiff$ ($p=\GraphGaContrastRewardP$), with no arm winning
-on a single one of the $\GraphGaContrastNLeads$ leads, and the weakest instance
-across arms at $\GraphGaContrastRewardDiffWeakest$
-($p=\GraphGaContrastRewardPMax$), and subsampling the baseline to the arms'
-distinct-molecule count leaves it unchanged
+on a single one of the $\GraphGaContrastNLeads$ leads, and subsampling the
+baseline to the arms' distinct-molecule count leaves it unchanged
 (Appendix~\ref{sec:gacontrast}).
 
 The two methods are not, however, solving the same problem. At \emph{matched}
@@ -386,12 +389,10 @@ baseline and $\GraphGaContrastCoreKeptArm/\GraphGaContrastCoreCells$ for every
 arm, where retention is structural because the policy decorates fixed
 attachment points. Part of the gap is therefore a search-space gap rather than
 an optimiser gap --- and the sharper reading is about our own instrument
-(\S\ref{sec:floorproxy}). The two scorers then disagree about the baseline:
-Boltz-2 puts it ahead but not significantly
-($\GraphGaContrastBoltzDiff$, $p=\GraphGaContrastBoltzP$) while Vina reverses
-the ordering with high confidence ($\GraphGaContrastVinaDiff$,
-$p=\GraphGaContrastVinaP$), which we read as further evidence against Vina
-rather than for the arms (Appendix~\ref{sec:gacontrast}).
+(\S\ref{sec:floorproxy}). The two scorers then disagree about the baseline ---
+Boltz-2 puts it ahead, Vina reverses the ordering with high confidence --- which
+we read as further evidence against Vina rather than for the arms
+(Appendix~\ref{sec:gacontrast}).
 The primary endpoint is unaffected: scored in the enlarged pool the
 arms-only $\EndpointPrimaryDiff$ becomes $\PoolWithBaselinePrimaryBoltz$
 ($p=\PoolWithBaselinePrimaryBoltzP$), same sign and same lead count.
@@ -443,7 +444,6 @@ generator it would need a constraint naming the scaffold. And this is one
 target --- CDK2 only, with per-lead floors that would need recalibrating
 elsewhere.
 
-\section*{References}
 \bibliographystyle{plainnat}
 \bibliography{references}
 
@@ -552,10 +552,11 @@ $\GraphGaContrastBoltzLeads/\GraphGaContrastNLeads$ leads); under Vina the
 arms out-rank it by $\GraphGaContrastVinaDiff$
 ($p=\GraphGaContrastVinaP$, $\GraphGaContrastVinaLeads/\GraphGaContrastNLeads$).
 Over the $\OracleAgreementN$ scored molecules the two \emph{anti}-correlate at
-Spearman $\OracleSpearmanVinaBoltz$, and the mechanism is visible: each is
-largely a $\log P$ proxy of opposite sign ($\OracleSpearmanLogpVina$ for Vina,
-$\OracleSpearmanLogpBoltz$ for Boltz-2), with $\OraclePartialSpearman$
-remaining once $\log P$ is partialled out. Vina failed its validation gate
+Spearman $\OracleSpearmanVinaBoltz$, and $\log P$ partly explains it: the
+two track it with opposite sign ($\OracleSpearmanLogpVina$ for Vina,
+$\OracleSpearmanLogpBoltz$ for Boltz-2). It is only partly, though ---
+$\OraclePartialSpearman$ of the anti-correlation survives $\log P$ being
+partialled out, so most of the disagreement is not lipophilicity. Vina failed its validation gate
 (\S\ref{sec:oracles}), so we take Boltz-2's ordering.
 
 \paragraph{Why the baseline has its own endpoint run.}

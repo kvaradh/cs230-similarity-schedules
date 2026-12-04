@@ -50,6 +50,8 @@
 \newcommand{\BoltzGateSpearman}{-0.4380}% boltz_gate40/boltz_gate.json
 \newcommand{\BoltzGateP}{0.0047}% boltz_gate40/boltz_gate.json
 \newcommand{\BoltzGateN}{40}% boltz_gate40/boltz_gate.json
+\newcommand{\BoltzGatePActivityMin}{4.23}% boltz_gate40/boltz_gate.json
+\newcommand{\BoltzGatePActivityMax}{9.48}% boltz_gate40/boltz_gate.json
 \newcommand{\BoltzGatePartial}{-0.5367}% boltz_gate40/boltz_gate.json
 \newcommand{\BoltzGateSizeConfound}{-0.4802}% boltz_gate40/boltz_gate.json
 \newcommand{\BoltzGatePbinarySpearman}{0.3644}% boltz_gate40/boltz_gate.json
@@ -59,16 +61,29 @@
 \newcommand{\VinaGateN}{40}% vina_gate_p2.5/vina_gate.json
 \newcommand{\VinaGatePartial}{0.0475}% vina_gate_p2.5/vina_gate.json
 \newcommand{\VinaGateBoxVolume}{2857}% vina_gate_p2.5/vina_gate.json
+\newcommand{\VinaGateSizeConfound}{-0.4079}% vina_gate_p2.5/vina_gate.csv
+\newcommand{\VinaGateSizeConfoundP}{0.0090}% vina_gate_p2.5/vina_gate.csv
+\newcommand{\VinaGateSizeVsActivity}{-0.0661}% vina_gate_p2.5/vina_gate.csv
+\newcommand{\VinaGateSizeVsActivityP}{0.6855}% vina_gate_p2.5/vina_gate.csv
 \newcommand{\RedockCoreMedian}{0.2397}% rg_prot_p2.5_s* (5 seeds)
 \newcommand{\RedockCoreMin}{0.20}% rg_prot_p2.5_s* (5 seeds)
 \newcommand{\RedockCoreMax}{1.28}% rg_prot_p2.5_s* (5 seeds)
 \newcommand{\RedockWholeMedian}{1.7269}% rg_prot_p2.5_s* (5 seeds)
 \newcommand{\RedockSeeds}{5}% rg_prot_p2.5_s* (5 seeds)
+\newcommand{\RedockWideCoreMedian}{2.22}% rg_prot_p5.0_s* (5 seeds)
+\newcommand{\RedockWideTopScore}{-8.77}% rg_prot_p5.0_s* (5 seeds)
+\newcommand{\RedockTightTopScore}{-8.19}% rg_prot_p2.5_s* (5 seeds)
+\newcommand{\RedockCoreBestWorst}{0.35}% rg_*_s* (20 cells)
 \newcommand{\RedockCoreAtoms}{24}% rg_prot_p2.5_s* (5 seeds)
 \newcommand{\BoltzNoiseSd}{0.0460}% boltz_replicates/replicates.json
 \newcommand{\BoltzNoiseKcal}{0.06}% boltz_replicates/replicates.json
 \newcommand{\BoltzNoiseSnr}{19.44}% boltz_replicates/replicates.json
 \newcommand{\BoltzTopkRetained}{0.9882}% boltz_replicates/replicates.json
+\newcommand{\BoltzNoiseBetweenSd}{0.8941}% boltz_replicates/replicates.json
+\newcommand{\BoltzGateResampleSd}{0.0092}% boltz_replicates/replicates.json
+\newcommand{\BoltzGateResampleCiLo}{-0.4521}% boltz_replicates/replicates.json
+\newcommand{\BoltzGateResampleCiHi}{-0.4162}% boltz_replicates/replicates.json
+\newcommand{\BoltzGateResampleFracNegative}{100}% boltz_replicates/replicates.json
 \newcommand{\EndpointPrimaryDiff}{0.0133}% endpoint_primary/endpoint.json
 \newcommand{\EndpointPrimaryCiLo}{-0.0001}% endpoint_primary/endpoint.json
 \newcommand{\EndpointPrimaryCiHi}{0.0269}% endpoint_primary/endpoint.json
@@ -247,6 +262,8 @@
 \newcommand{\LeadPrVinaMean}{0.4494}% endpoint_primary/rank_change.csv
 \newcommand{\LeadPrVinaMedian}{0.3933}% endpoint_primary/rank_change.csv
 \newcommand{\LeadPrVinaAtCeiling}{0}% endpoint_primary/rank_change.csv
+\newcommand{\CollapseBestofnUniqueMin}{23}% endpoint_primary/rank_change.csv
+\newcommand{\CollapseBestofnUniqueMax}{451}% endpoint_primary/rank_change.csv
 \newcommand{\PoolSizePerLead}{3519}% endpoint_primary/rank_change.csv
 \newcommand{\ArmBestOfNBoltzRankChangeInitial}{-0.3283}% endpoint_ck_initial/rank_change.csv
 \newcommand{\ArmCurriculumCosineBoltzRankChangeInitial}{-0.3813}% endpoint_ck_initial/rank_change.csv
