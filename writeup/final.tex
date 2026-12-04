@@ -125,24 +125,31 @@ accuracy at a thousandth of the cost. We gate both identically and report that o
 
 \section{Dataset}
 \label{sec:dataset}
-Activities for CDK2 (\DataTarget) come from ChEMBL \citep{mendez2019chembl}, release
-\DataChemblRelease{} (\DataChemblReleaseDate), fetched \DataFetched:
-\DataRawRecords{} raw activity records, under CC BY-SA 3.0; the release is inferred from
-the fetch date, since the dump records none. IC50 and $K_i$ are \textbf{never pooled}: they are different measurements. The
-modelled endpoint is \DataPrimaryEndpoint{} alone, from this one source. Curation standardises, strips salts,
-neutralises and deduplicates on InChIKey with median aggregation, once, in
-\texttt{src/data/}; activities become pActivity $=-\log_{10}$(molar). Tautomer
-canonicalisation was \emph{removed} after it relocated real CDK2 inhibitors onto a
-different parent.
 
-The split is Bemis--Murcko \DataSplitMethod{} \citep{bemis1996properties}, never random,
-at \DataSplitFracTrain/\DataSplitFracVal/\DataSplitFracTest{}, giving \SplitTrain/\SplitVal/\SplitTest{} molecules. Two further sets carry the evaluation: the
-\DataLeads{} evaluation leads, excluded from surrogate training \emph{individually}
-rather than by scaffold family, and \DataNearLeadPerLead{} near-lead analogs per lead
-(\DataNearLeadTotal{} in all, pActivity $\BoltzGatePActivityMin$--$\BoltzGatePActivityMax$). The
-scaffold-disjoint split measures unfamiliar chemistry; the near-lead set measures the
-regime the reward operates in. Those \DataHoldoutTotal{} molecules are also exactly the set the held-out
-scorers are gated on (\S\ref{sec:oracles}).
+\paragraph{What it is, and what the target costs us.}
+One row is one compound with one measured potency against cyclin-dependent kinase 2
+(CDK2, ChEMBL \DataTarget{}), chosen for its literature: enough single-endpoint
+measurement to fit a reward model, and a crystal structure for the pose control. Its
+prominence in that literature is also what limits the result
+(\S\ref{sec:leakage}).
+ChEMBL \citep{mendez2019chembl} release \DataChemblRelease{} (\DataChemblReleaseDate),
+fetched \DataFetched{} under CC BY-SA 3.0, gives \DataRawRecords{} raw records, which
+curation reduces to \SplitTotal{} molecules
+(Appendix~\ref{sec:curation}), with activity as pActivity $=-\log_{10}$(molar), so
+larger is more potent. IC50 and $K_i$ are \textbf{never pooled}, since IC50 depends on
+assay conditions where $K_i$ is closer to a thermodynamic constant;
+\DataPrimaryEndpoint{} alone is modelled, from this one source.
+
+\paragraph{The three jobs it does.}
+The surrogate trains on a Bemis--Murcko \DataSplitMethod{} split
+\citep{bemis1996properties}, never random, at
+\DataSplitFracTrain/\DataSplitFracVal/\DataSplitFracTest{}, giving
+\SplitTrain/\SplitVal/\SplitTest{} molecules; that split measures unfamiliar chemistry. The
+\DataLeads{} evaluation leads are the molecules the policy starts from, held out
+\emph{individually} rather than by scaffold family. With \DataNearLeadPerLead{}
+near-lead analogs each they make up the \DataHoldoutTotal{} molecules the held-out
+scorers are gated on (\S\ref{sec:oracles}), and that set measures the regime the reward
+actually operates in.
 
 \section{Methods}
 \label{sec:method}
@@ -395,23 +402,23 @@ it searches a larger action space, because a Tanimoto floor does not enforce
 scaffold retention.
 
 \paragraph{The validation set is inside the oracle's training corpus.}
+\label{sec:leakage}
 All \DataHoldoutTotal{} validation molecules have measured activity, so they are in
 ChEMBL and so in Boltz-2's training data: $\BoltzGateSpearman$ is an optimistic
 ceiling for novel molecules, and nothing bounds how far it degrades off-distribution.
-Where the oracle places the known leads agrees (Appendix~\ref{sec:oracledetail}).
+
 
 \paragraph{A Tanimoto floor is a loose proxy for the scaffold.}
 \label{sec:floorproxy}
 The floor is this study's entire instrument, standing in for ``stay near the
 lead'', and \S\ref{sec:baseline} shows the substitution is loose: at matched
-similarity the baseline abandoned the committed core anyway. Our arms are
-unaffected, their action space making retention structural, but a schedule on
-Tanimoto schedules a fingerprint overlap, and an unconstrained generator would need
-a constraint naming the scaffold. Floors also need recalibration on another target.
+similarity the baseline abandoned the committed core anyway. Our arms retain the core
+structurally, through their action space, but the floor itself does not guarantee it:
+an unconstrained generator would need a constraint naming the scaffold.
 
-\paragraph{Future work.} More leads are the binding constraint on power, and
-that needs a target whose qualifying leads do not all sit in the surrogate's
-training split. The other need is a second validated oracle.
+\paragraph{Future work.} Power needs more leads, and that needs a target whose
+qualifying leads do not all sit in the surrogate's training split; the other need is a
+second validated oracle.
 Code: \href{https://github.com/kvaradh/cs230-similarity-schedules}{github.com/kvaradh/cs230-similarity-schedules}.
 
 \section{Contributions}
@@ -711,5 +718,20 @@ off the corrected run was quoted in an earlier draft of this appendix and is
 withdrawn: re-running the identical protocol moved it by more than its own
 magnitude, which is the reproducibility problem described in
 \S\ref{sec:oracles} rather than a result.
+
+\section{Curation, in full}
+\label{sec:curation}
+
+Standardisation, desalting and neutralisation run once, in \texttt{src/data/}, and
+molecules are deduplicated on InChIKey with median aggregation of activities, so a
+compound measured more than once enters as one row. Molecules are never standardised
+ad hoc downstream; the Tanimoto gate and both oracles all act on this one parent.
+
+Tautomer canonicalisation was in the pipeline and was \emph{removed}: it relocated real
+CDK2 inhibitors onto a different parent, which changes the molecule the surrogate is
+asked about. Every artifact quoted in this report post-dates that removal.
+
+The ChEMBL release is inferred from the fetch date (\DataFetched), since the dump
+itself records none.
 
 \end{document}
