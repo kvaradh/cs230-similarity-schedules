@@ -126,11 +126,27 @@ retention**, and part of the gap is search space rather than optimizer. See
 `scripts/graphga_contrast.py` and `results/graphga_contrast/`.
 
 What remains before the Dec 4 report is **writing, not computing**: Kavin's review pass
-on `writeup/final.tex`, whose three open judgement calls are how hard to push the
-Boltz-2 leakage limitation, how to present a null primary, and whether the abstract
-should keep leading with the schedule and the null or lead instead with the Graph-GA
-contrast and the Tanimoto-floor finding (deferred 2026-11-29 -- the abstract currently
-leads with the schedule).
+on `writeup/final.tex`, whose two remaining open judgement calls are how hard to push
+the Boltz-2 leakage limitation and how to present a null primary.
+
+**The abstract framing is now settled (2026-12-03): the abstract leads with the
+schedule and the null**, which is where it already led, so nothing changes in the file.
+The alternative considered and rejected was leading with the Graph-GA contrast and the
+Tanimoto-floor finding. Kavin's reason: the schedule is the question the project asked,
+and leading with the baseline contrast would make the paper an account of someone
+else's optimizer. The Graph-GA result keeps its weight where it belongs -- in Results
+and in the limitation it imposes on the claim -- rather than becoming the headline. Do
+not reopen this; the deferral recorded on 2026-11-29 is closed.
+
+The report also has requirements that arrived late, on 2026-12-03, from the official
+CS230 template (`neurips_2026.sty` is byte-identical to ours and the preamble already
+matches, so only structure is at issue). Five required sections were missing: **Related
+work**, **Dataset**, **Conclusion, Future Work and Code** (which must carry the GitHub
+link), **Contributions** and **AI Disclosure**. The last two do not count against the
+five pages; the first three do, in a body that already ended on page 5. Contributions is
+a single-author statement -- Kavin worked solo, with no collaborators and no advisors
+(confirmed 2026-12-03). Nothing identifying the compute provider goes in the writeup,
+for the same reason it stays out of the rest of this repository.
 
 The primary endpoint is **settled but was revised**: as of 2026-11-27, *before any arm
 run*, it is **per-lead mean rank change** -- the exact wording already pre-registered in
