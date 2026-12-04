@@ -5,6 +5,68 @@ optimized drug leads than the same constraint held **fixed**?
 
 Stanford CS230 (Deep Learning) final project, Fall 2026. Target: CDK2.
 
+**Short answer: no, not measurably — and the control that says so is more interesting
+than the schedule.** 800 GRPO runs (8 configurations x 10 seeds x 10 held-out leads).
+The scheduled floor beats the fixed floor on the pre-registered primary endpoint by
+**+0.0133** per-lead mean rank change under Boltz-2, 95% CI **[-0.0001, +0.0269]**,
+paired Wilcoxon **p = 0.131**, favouring the schedule on 6 of 10 leads. That is a
+directional null, and 45.8% of the paired test's variance is seed noise rather than
+signal.
+
+Two things did reach significance, and both are findings about the method rather than
+about the schedule:
+
+- **The schedule's proposed mechanism is real.** Dead GRPO groups — where every sample
+  fails the gate, so every within-group advantage is zero and the update is wasted — are
+  **8.57x rarer** than under a tight fixed floor (p = 0.0020, 10 of 10 leads). But
+  against a *matched* looser fixed floor it is a wash, so the gradient signal a schedule
+  buys is signal that simply choosing a looser constant floor also buys.
+- **A Tanimoto floor does not enforce scaffold retention.** Graph-GA optimizes the
+  identical reward and beats every RL arm on it (**-0.1772**, p = 0.0020, 0 of 10 leads)
+  — while its best molecules abandon the committed core in **92 of 100** cells where the
+  RL arms retain it in **100 of 100**, at *matched* similarity to the lead. The
+  constraint the whole design rests on was doing less work than assumed.
+
+Full numbers, caveats and the power analysis are in [Results](#results). Every figure
+above is generated from a committed artifact, never typed by hand — see
+[Reproducing](#reproducing).
+
+### Why the null is worth believing
+
+A null is only informative if the experiment could have detected an effect and the
+comparison was fair. Three things here are checkable rather than asserted:
+
+- **The endpoint was pre-registered, and revised before any arm ran.** The primary moved
+  to per-lead mean rank change on **2026-11-27, before a single training run had
+  executed**, for a measured reason: five of the ten leads already saturate a top-k
+  counter at 25/25 in best-of-N, so such a counter cannot separate the arms on half the
+  leads. The wording it moved to was already in `docs/01` as a pre-registered secondary.
+- **The arms are provably identical apart from the schedule.**
+  `scripts/verify_arms.py results/arm_* --expect-seeds 10` reports **100/100 cells are
+  controlled comparisons**, mechanically, from committed fingerprints — not by
+  configuration discipline and good intentions.
+- **Both judges were put through the same gate, and one failed.** Boltz-2 passed
+  (ρ = −0.4380, p = 0.0047 on 40 held-out molecules of known activity); **AutoDock Vina
+  failed** (+0.0702, p = 0.667 — the wrong sign). Vina was kept for pose generation and
+  demoted as a judge, and the endpoint that depended on it is reported as compromised
+  rather than quietly dropped.
+
+The experiment also carries a **negative control by design**: a `loosening` arm whose
+floor *falls* over training, which tests whether tightening matters or merely movement.
+
+### On losing to a genetic algorithm
+
+That Graph-GA wins is consistent with the literature rather than an embarrassment, and
+the comparison was run deliberately. [Tripp & Hernández-Lobato
+(2023)](https://arxiv.org/abs/2310.09267) propose a **"GA criterion"**: a new molecular
+generation method should demonstrate a clear advantage over a genetic algorithm to be
+taken seriously. This project ran that test against itself, using **their own `mol_ga`
+implementation with the operators unmodified** — a hand-rolled GA that underperforms is
+indistinguishable from evidence that GRPO wins — and reports that it did not clear the
+bar. [Gao et al. (2022)](https://arxiv.org/abs/2206.12411) found the same thing at scale:
+across 25 algorithms and 23 tasks under a fixed oracle budget, Graph-GA was among the top
+performers, ahead of much newer methods.
+
 ---
 
 ## The question
@@ -117,8 +179,70 @@ many (lead, seed) cells are controlled comparisons.
 
 ## Results
 
-_The 800-run arm array is executing; the held-out scorers are built and both have been
-validated._ What has been measured:
+All 800 runs completed: 8 configurations x 10 seeds x 10 leads, 10.4 min/run, **139.1
+GPU-hours**. `scripts/verify_arms.py` confirms **100 of 100** (lead, seed) cells are
+controlled comparisons — identical config, git SHA, a hash over eighteen source files,
+library versions and GPU model, differing only in the floor schedule. That check runs
+from a clone in seconds and is the cheapest way to confirm the experiment was actually
+controlled.
+
+### The primary endpoint
+
+Per-lead mean rank change under Boltz-2, `curriculum-linear` against `fixed@p0.25`,
+paired across the ten evaluation leads (`results/endpoint_primary/endpoint.json`):
+
+| | value |
+|---|---|
+| mean difference | **+0.0133** |
+| bootstrap 95% CI | [-0.0001, +0.0269] |
+| paired Wilcoxon | p = 0.131 |
+| leads favouring the schedule | 6 of 10 |
+
+The interval's lower edge sits one ten-thousandth below zero. That is a null, and
+calling it "trending" would be reporting the same number twice.
+
+**Why ten leads, and why not more.** 45.8% of the paired test's variance is seed noise
+rather than lead-to-lead signal (per-lead SD 0.0233 over ten seeds each). At the observed
+effect size (Cohen's d_z = 0.571), **24 leads** would be needed for 80% power. More leads
+are not merely expensive, they are *blocked*: every remaining molecule meeting the lead
+criteria already sits in the surrogate's training split, so adding one would void the
+held-out guarantee the whole evaluation depends on.
+
+### The mechanism, which did reach significance
+
+A GRPO group is *dead* when every sample in it scores zero — so every within-group
+advantage is zero and the update carries no gradient. Measured over all 800 runs
+(`results/arm_*/summary.json`):
+
+| arm | dead-group rate |
+|---|---|
+| `curriculum-linear` | 0.32% |
+| `fixed@p0.25` (tight) | 2.74% |
+| `fixed@p0.5` (matched) | 0.22% |
+| `loosening-linear` | 1.26% |
+
+Against the tight fixed floor the schedule is **8.57x better, p = 0.0020, on 10 of 10
+leads**. Against the *matched* floor it is a wash (0.69x, p = 0.57). The honest reading
+is the second one: the mechanism is real, and it is not unique to scheduling — a looser
+constant floor buys the same gradient signal. This contrast was a pre-registered
+secondary; the between-arm comparisons of it were not, and are descriptive.
+
+### The baseline control, which bounds the claim
+
+This is the sharpest result in the project. Graph-GA (Jensen 2019, via `mol_ga`)
+optimizes the identical reward at the identical per-lead floor, and beats every RL arm on
+it: **-0.1772, p = 0.0020, 0 of 10 leads** favouring the arms. It still wins when
+subsampled to the arms' distinct-molecule count (-0.1696, 200 replicates), so it is not a
+budget artifact — and under either budget convention it is at least as well resourced.
+
+But its best molecules **abandon the committed core in 92 of 100 (lead, seed) cells**,
+where the RL arms retain it in **100 of 100** — at *matched* mean Tanimoto to the lead
+(0.517 against 0.522). So a molecule can clear a Tanimoto floor while discarding the
+scaffold that floor exists to protect, and part of the Graph-GA margin is a larger search
+space rather than a better optimizer. A similarity floor is not a scaffold constraint.
+`scripts/graphga_contrast.py`, `results/graphga_contrast/summary.md`.
+
+### What was measured on the way
 
 - **Dataset.** 4,902 raw ChEMBL records to 2,043 unique IC50 compounds, scaffold-disjoint
   1,594 / 204 / 205, plus 30 near-lead analogs and 10 evaluation leads held out
@@ -213,13 +337,13 @@ validated._ What has been measured:
   Core retention was 80% on unscreened prompts, which turned out to be deterministic in
   the SAFE encoding -- 9 of 12 encodings retain the core on every sample and 3 on none --
   so `scripts/screen_prompts.py` screens them on the frozen policy first.
-- **Why the schedule should matter, as a number.** At the measured gate pass rates a
-  group is dead -- every reward zero, every within-group advantage zero, no gradient --
-  for **10.9% of updates at G=8** on average, and 16.8% for the hardest lead
-  (measured on `bestofn_final`, a generation-2 run — pending recompute against
-  `bestofn_final2`, which will widen the spread; see `results/README.md`). Group size
-  is the cheapest lever on it: 32.5% at G=4, 1.3% at G=16. A fixed tight floor pays that
-  tax for the whole run; a schedule that starts loose does not.
+- **Why the schedule should matter, predicted in advance.** Before the arms ran, the
+  dead-group rate was predicted from the measured gate pass rates as `(1-p)^G`: **10.9%
+  of updates at G=8** on average and 16.8% for the hardest lead, with group size the
+  cheapest lever on it (32.5% at G=4, 1.3% at G=16) — which is why the array ran at
+  G=16. The arms then measured 0.22-2.74% depending on the floor, so the prediction held
+  in shape and the mechanism is real; the surprise was that a matched *constant* floor
+  captures it too. See [the mechanism result](#the-mechanism-which-did-reach-significance).
 
 ## Repository layout
 
@@ -239,49 +363,175 @@ results/<run_id>/ Outputs, each with a copy of the config that produced it.
                   See results/README.md for which generation may be quoted.
 docs/             Project context and design reasoning.
 writeup/          Report sources. numbers.tex is generated, never hand-typed.
-notebooks/        Exploration only. Nothing load-bearing.
 ```
+
+`src/eval/` holds the oracle plumbing — receptor preparation, pose conversion,
+protonation, reusable Vina, Boltz-2 — but the endpoint statistics themselves live in
+`scripts/compute_endpoint.py`, not in a `src/eval/metrics.py`.
 
 ## Reproducing
 
+Honest summary first: **the headline numbers can be checked from a clone, but the run
+that produced them cannot be repeated without a cluster, and the frozen reward model's
+weights no longer exist.** Both limits are stated precisely below rather than left for
+you to discover. What a clone does give you is every result artifact the reported numbers
+are computed from, so each one is traceable to a file.
+
+### Tier 0 — from a clone, in minutes, no GPU and no data
+
 ```bash
 pip install -r requirements.txt          # or: uv pip install -r requirements.txt
+# requirements.lock pins all 121 transitive packages if you want the exact
+# analysis environment. requirements.txt is the readable one and says why each
+# version is pinned -- `safe` depends on transformers internals, so
+# transformers/peft/trl are load-bearing rather than decorative.
 
-# data, leads, cores
-python scripts/prepare_data.py
-python scripts/select_leads.py                                   # lead shortlist
-python scripts/bindingness_probe.py --leads configs/evaluation_leads.txt
-python scripts/choose_cores.py results/probe_phase3 results/probe_phase3b \
-    results/probe_211514_recore results/probe_refloor results/probe_84347
+# Confirm the experiment was actually controlled. Reads the committed per-run
+# fingerprints: config, git SHA, a hash over eighteen source files, library
+# versions and GPU model -- everything that must match between arms, with the
+# floor schedule deliberately excluded.
+python scripts/verify_arms.py results/arm_* --expect-seeds 10
+#   -> 100/100 cells are controlled comparisons
+#      and the floor column visibly moves: curriculum 0.4576 -> 0.5132,
+#      fixed flat, loosening 0.5132 -> 0.4576
 
-# frozen reward model
-python scripts/train_surrogate.py --run-id surrogate_notautomer
-
-# the no-training arm
-python scripts/best_of_n.py --n 2000 --gen-batch 500 \
-    --surrogate-run surrogate_notautomer --run-id bestofn_final2
-
-# reward weights, derived from that run's component distributions. Weights are a
-# FIXED POINT: derived from a best-of-N that already ran at (3.25, 1, 2.0), the
-# derivation re-recommends (3.25, 1, 2.0). Re-derive whenever the surrogate changes.
-python scripts/derive_weights.py --bestofn results/bestofn_final2
-
-# GRPO: screen prompts once on the frozen policy, then run the arms.
-# configs/prompts.yaml is COMMITTED, so this step is only needed if you change
-# the cores or the policy -- run_arm.py refuses to start without it, and core
-# retention is deterministic in the SAFE encoding rather than random.
-python scripts/screen_prompts.py
-python scripts/grpo_slice.py --lead CHEMBL84347 --updates 30   # vertical slice
-python scripts/run_arm.py --arm curriculum --lead CHEMBL84347 --seed 0
-python scripts/verify_arms.py results/arm_*                    # arms differ only in schedule
+# Regenerate every number in the report from the committed artifacts.
+python scripts/emit_numbers.py        # -> writeup/numbers.tex, 432 macros
+python scripts/emit_tables.py         # -> writeup/tables_refloor.tex
 ```
 
-`choose_cores.py` must be given exactly the probe runs listed in
-`configs/cores.yaml` `_provenance.runs`, or the committed per-lead floors can shift.
-`best_of_n.py` needs `--gen-batch` below `--n` so the draw spans several seeds.
+Each macro in `writeup/numbers.tex` carries the artifact it came from in a comment beside
+it, so "which run produced this number" is answerable by grep. No number in the report is
+typed by hand — that discipline exists because an earlier draft quoted a surrogate RMSE
+that three upstream changes had silently replaced.
 
-Every run writes to `results/<run_id>/` together with a copy of its config. Seeds are
-config fields and are fixed.
+The reward's central design premise is also checkable in one line, with no data:
+
+```python
+from src.reward.compose import weighted_geometric_mean
+weighted_geometric_mean({"activity": [0.9, 0.9], "qed": [0.9, 0.9], "sa": [0.0, 0.5]},
+                        {"activity": 3.25, "qed": 1.0, "sa": 2.0})
+# -> array([0.        , 0.74568483])
+```
+
+A single zero component zeroes the reward; the second molecule, identical but for a
+non-zero SA score, is unaffected. That is the whole argument for a geometric rather than
+arithmetic mean, and it is why `scripts/derive_weights.py` measures spread only over
+molecules with all components positive — one molecule sitting near zero once tripled the
+apparent activity spread and inverted the derived weights.
+
+### Tier 1 — laptop plus network, hours
+
+```bash
+python scripts/prepare_data.py       # re-fetches ChEMBL; verify against
+                                     # results/data_notautomer/summary.md
+python scripts/select_leads.py
+python scripts/redock_control.py     # docking setup validation, needs vina + meeko
+```
+
+`prepare_data.py` pins the source: `data/raw/CHEMBL301_provenance.json` records
+`ChEMBL_37` and a sha256, and the fetch **hard-fails on checksum mismatch**. But it reads
+the live API with no release pin, so once ChEMBL 38 ships a re-fetch returns a different
+dump and every downstream number shifts. The checksum makes that *detectable* rather than
+silent, which is the part that matters.
+
+### Tier 2 — one GPU, about a day
+
+```bash
+# Reward model. Yours will NOT be identical to ours -- see the limitation below.
+python scripts/train_surrogate.py --run-id my_surrogate
+
+python scripts/bindingness_probe.py --leads configs/evaluation_leads.txt
+# one process per lead: the probe leaks ~6.8 GB across configurations
+
+python scripts/best_of_n.py --n 2000 --gen-batch 500 \
+    --surrogate-run my_surrogate --run-id my_bestofn
+python scripts/derive_weights.py --bestofn results/my_bestofn
+
+python scripts/screen_prompts.py                     # -> configs/prompts.yaml (committed)
+python scripts/grpo_slice.py --lead CHEMBL84347 --updates 30 \
+    --surrogate-run my_surrogate                     # vertical slice
+python scripts/run_arm.py --arm curriculum --lead CHEMBL84347 --seed 0 \
+    --surrogate-run my_surrogate --group-size 16 --updates 1250
+```
+
+**The mechanism result is spot-checkable at this tier.** One run takes ~10 minutes and
+writes its own `dead_group_frac`; run a curriculum arm and a `fixed@p0.25` arm on the
+same lead and the gap is visible without the full array.
+
+`--group-size 16` and `--updates 1250` are what the 800 runs used; the script's defaults
+are smaller. `--surrogate-run` must name the surrogate you actually trained — pointing it
+at a different generation is the one mistake here that produces a plausible-looking run
+that is not comparable to anything.
+
+### Tier 3 — needs a cluster. Cannot be rerun; the artifacts are committed instead
+
+The 800 training runs are **139.1 GPU-hours**; Boltz-2 scoring is another **41–58
+GPU-hours**; Vina scoring is a 200-task CPU sweep at ~47 s/molecule. See
+[`slurm/README.md`](slurm/README.md) for what to change for your own cluster.
+
+```bash
+sbatch slurm/run_arms.sbatch                      # 800 runs
+sbatch slurm/run_graphga.sbatch                   # 100 baseline runs
+sbatch slurm/sample_candidates.sbatch              # adapters -> candidates
+sbatch slurm/score_vina.sbatch                     # offline oracle 1
+sbatch slurm/score_boltz.sbatch                    # offline oracle 2
+sbatch slurm/finish_endpoint.sbatch                # the pre-registered endpoints
+sbatch slurm/contrasts.sbatch                      # the mechanism contrasts
+```
+
+Rather than ask you to take the outputs on trust, the artifacts those produce **are
+committed** — `results/*/endpoint.json`, `rank_change.csv`, `contrast.json`, both oracle
+gates, and `summary.json` plus `fingerprint.json` for all 800 runs. About 8 MB. The
+adapters (large) and the per-run config copies (~1,800 duplicates, no information) are
+not.
+
+### Known limitations, stated rather than left to be found
+
+- **The frozen surrogate's weights no longer exist.** `results/surrogate_notautomer/`
+  carries its config, split, test metrics and calibration, but not
+  `members/member_{0..4}.pt` — those lived on cluster scratch, which was released on
+  2026-11-29. So the exact reward function used by all 800 runs cannot be reloaded, and
+  no new molecule can be scored against it. Retraining from the committed config lands
+  **within about ±0.04 test RMSE and no closer**: the surrogate is not bit-reproducible,
+  identical seeds move RMSE by up to that much, and the sign of the near-lead calibration
+  statistic can flip. Numbers already reported are unaffected; re-deriving them from
+  scratch is not possible.
+- **Boltz-2's validation is an optimistic ceiling.** It passed its gate at Spearman
+  −0.4380 (p = 0.0047) on 40 held-out molecules — but all 40 are measured compounds,
+  hence in ChEMBL, hence in Boltz-2's own training corpus. For novel generated molecules
+  −0.44 is a best case, not an estimate.
+- **Vina failed its gate and is not an independent judge.** +0.0702 (p = 0.667) — wrong
+  sign, nowhere near significance. It is retained for pose generation and as a
+  size-confound detector (it tracks heavy-atom count at ρ = −0.4079, p = 0.0090). The
+  agreement-conditioned endpoint is therefore reported as compromised, not as
+  corroboration.
+- **`scripts/mmgbsa_gate.py` needs a separate conda environment.** It imports `openmm`,
+  `pdbfixer`, `openff-toolkit` and `openmmforcefields`, which come from conda-forge and
+  not PyPI, so they are deliberately absent from `requirements.txt`. MM-GBSA also failed
+  its validation gate, so this is a documented dead end rather than a path to a reported
+  number.
+- **`results/boltz_msa/` has no build script.** `src/eval/boltz.py` hard-fails without it
+  and tells you to build it on a login node. The input (`src/eval/assets/cdk2_1oir.yaml`)
+  is committed; the six-line wrapper is not yet written.
+- **No test suite.** There is no `tests/` and no CI. Correctness rests on
+  `verify_arms.py`, `check_frozen.py`, the redocking control, and the two oracle gates —
+  which are real checks, but they are not unit tests.
+- **`check_frozen.py` reports that frozen inputs have changed, and that is expected.**
+  It hashes the files that feed each run's fingerprint, so that a change to the reward or
+  the data pipeline mid-array cannot go unnoticed. Eight of those files have since been
+  edited — comments, docstrings and one argument default — after the array had finished.
+  The hash is over whole files and cannot tell a comment from a computation, so it
+  reports them. The manifest is deliberately **not** re-recorded: it is the record of
+  what the 800 runs actually ran against, and resetting it to match the current tree
+  would destroy exactly the provenance it exists to provide. `results/arm_*/summary.json`
+  carries each run's own `fingerprint_sha256`, which is the authoritative per-run record.
+
+`choose_cores.py` must be given exactly the probe runs listed in `configs/cores.yaml`
+`_provenance.runs`, or the committed per-lead floors can shift. `best_of_n.py` needs
+`--gen-batch` below `--n` so the draw spans several seeds. Every run writes to
+`results/<run_id>/` together with a copy of its config; seeds are config fields and are
+fixed.
 
 ## Design documentation
 
