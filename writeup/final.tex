@@ -194,7 +194,9 @@ numeric floor would impose a different tightness on each. The floor is therefore
 fixed quantile of the \emph{frozen} policy's per-lead similarity distribution: the
 quantile is shared, the numeric value is not. Schedules are interpolated in
 pass-fraction space and mapped through each lead's measured floor, so the constraint
-stays equally tight \emph{in probability} across leads throughout a run.
+stays equally tight \emph{in probability} across leads throughout a run. Pass
+fraction runs opposite to tightness: $p=0.25$ admits a quarter of a lead's samples,
+so a \emph{rising} floor is a falling $p$.
 
 \paragraph{Arms.}
 Two fixed floors and six moving ones make eight trained configurations
@@ -316,19 +318,20 @@ is constrained on, and a long way.
 
 Under Boltz-2, the curriculum
 arm differs from the fixed arm by $\EndpointPrimaryDiff$
-(95\% CI $[\EndpointPrimaryCiLo, \EndpointPrimaryCiHi]$, Wilcoxon
-$p=\EndpointPrimaryP$), favouring the curriculum on
+(95\% bootstrap CI $[\EndpointPrimaryCiLo, \EndpointPrimaryCiHi]$,
+Wilcoxon signed-rank $p=\EndpointPrimaryP$), favouring the curriculum on
 $\EndpointPrimaryLeadsFavouring$ of $\EndpointPrimaryNLeads$ leads.
-Per-arm means for every arm and both scorers are in the appendix.
+
 
 The interval spans zero, so this study does not separate the arms: the point
 estimate carries the sign the hypothesis predicts and a magnitude indistinguishable
 from no effect, and it is reported as a null, not a trend. The unit of the test is
 the lead, and $\PowerBoltzSeedShare\%$ of its variance is seed noise, so the lead count is not the only binding constraint: driving the seed term to zero
-reaches only $p=\PowerBoltzSeedLimitP$, while $\PowerBoltzLeadsForEighty$ leads would be
+reaches only $p=\PowerBoltzSeedLimitP$, while about $\PowerBoltzLeadsForEighty$ leads would be
 needed for 80\% power at the observed $d_z=\PowerBoltzCohenDz$. More leads are
-blocked: every molecule meeting the lead criteria sits in the surrogate's training
-split by construction (\S\ref{sec:dataset}).
+blocked: every remaining molecule meeting the lead criteria sits in the surrogate's
+training split, so each one added means retraining the surrogate to hold it out
+(\S\ref{sec:dataset}).
 
 \paragraph{Does training help at all?}
 The frozen policy under best-of-$N$ is scored on the same molecules by the same
@@ -339,15 +342,16 @@ which improves on its lead. Best-of-$N$ and the trained arms land in one narrow 
 $\ArmCurriculumLinearBoltzRankChange$ for the curriculum,
 $\ArmFixedTightBoltzRankChange$ for the matched fixed arm). The arms are
 nominally lower, by about the margin the primary could not separate from zero,
-so training is shown neither to help nor to hurt. The sign is not marginal:
-every arm including best-of-$N$ is negative, so no arm's decorations out-rank
-the lead they were derived from. Either GRPO against this
-surrogate degraded oracle-judged quality, or these leads, end points of published medicinal-chemistry campaigns, are not
-improved by decorating their cores at all. Either way the arm comparison above is
-a comparison among non-improvements. It is not, however, over-optimisation: the
-held-out oracle's rank change \emph{rises} with surrogate reward across the three
-checkpoints (Appendix~\ref{sec:overopt}), which is the one outcome that would have
-invalidated every comparison here.
+so training is shown neither to help nor to hurt. The sign is not marginal, and it is
+shared: every arm including the untrained one is negative, so no arm's decorations
+out-rank the lead they were derived from. That shared sign is the second reading
+rather than the first, since best-of-$N$ trained on nothing: these leads are end
+points of published medicinal-chemistry campaigns, and decorating their cores does
+not improve on them. The arm comparison above is a comparison among
+non-improvements. Over-optimisation is separately ruled out, which closes one way
+the comparisons could have been invalid: the held-out oracle's rank change
+\emph{rises} with surrogate reward across the three checkpoints
+(Appendix~\ref{sec:overopt}).
 
 \paragraph{Which mechanism, if any.}
 Table~\ref{tab:arms}'s designed contrasts separate \emph{movement} from
@@ -388,8 +392,8 @@ puts the baseline ahead by $\GraphGaContrastBoltzDiff$ but at
 $p=\GraphGaContrastBoltzP$, favouring the arm on $\GraphGaContrastBoltzLeads$ of
 $\GraphGaContrastNLeads$ leads, so it separates the two no better than the
 primary separates the arms; Vina reverses the ordering significantly, and Vina
-failed its gate (Appendix~\ref{sec:gacontrast}). The primary is unaffected: in the
-enlarged pool $\EndpointPrimaryDiff$ becomes $\PoolWithBaselinePrimaryBoltz$
+failed its gate (Appendix~\ref{sec:gacontrast}). The primary is unaffected: with the
+baseline's molecules added to the pool, $\EndpointPrimaryDiff$ becomes $\PoolWithBaselinePrimaryBoltz$
 ($p=\PoolWithBaselinePrimaryBoltzP$), same sign and lead count.
 
 \section{Conclusion, Future Work and Code}
@@ -397,9 +401,8 @@ enlarged pool $\EndpointPrimaryDiff$ becomes $\PoolWithBaselinePrimaryBoltz$
 The schedule moves the constrained quantity, the arms are provably identical before it
 moves, and it makes the optimisation markedly more efficient. That gain belongs to the average constraint rather than to
 scheduling ($p=\DeadCurVsMatchedP$), and none of it reaches the molecules. The best method on
-the shared reward was not an arm but Graph-GA, and part of that gap is diagnosable:
-it searches a larger action space, because a Tanimoto floor does not enforce
-scaffold retention.
+the shared reward was not an arm but Graph-GA, and part of that gap is diagnosable: it
+searches a larger action space.
 
 \paragraph{The validation set is inside the oracle's training corpus.}
 \label{sec:leakage}
@@ -411,9 +414,8 @@ ceiling for novel molecules, and nothing bounds how far it degrades off-distribu
 \paragraph{A Tanimoto floor is a loose proxy for the scaffold.}
 \label{sec:floorproxy}
 The floor is this study's entire instrument, standing in for ``stay near the
-lead'', and \S\ref{sec:baseline} shows the substitution is loose. Our arms retain
-the core through their action space, not through the floor, so an unconstrained
-generator would need a constraint naming the scaffold.
+lead'', and \S\ref{sec:baseline} shows the substitution is loose: an
+unconstrained generator would need a constraint naming the scaffold.
 
 \paragraph{Future work.} Power needs more leads, and that needs a target whose
 qualifying leads do not all sit in the surrogate's training split; the other need is a
@@ -601,8 +603,7 @@ rank change over the same checkpoints measures what it bought. It rises with it
 ($\ArmCurriculumLinearBoltzRankChangeInitial \rightarrow
 \ArmCurriculumLinearBoltzRankChangeMiddle \rightarrow
 \ArmCurriculumLinearBoltzRankChange$ for the curriculum arm): no over-optimisation is
-detectable, which is the one outcome that would have invalidated every comparison
-above.
+detectable, which closes one way the comparisons above could have been invalid.
 
 \section{The third scorer, and the decision not to pursue one}
 
