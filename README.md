@@ -429,7 +429,7 @@ space rather than a better optimizer. A similarity floor is not a scaffold const
   molecules whose activity is known cannot rank molecules whose activity is not, so both
   held-out scorers were tested on the same 40 molecules held out of surrogate training
   (10 evaluation leads + 30 near-lead analogs, pActivity spanning 4.23-9.48). **Boltz-2
-  passes**: Spearman -0.4380 (p=0.0047). The subset split is *not* informative -- leads
+  passes** (`scripts/boltz_gate.py`): Spearman -0.4380 (p=0.0047). The subset split is *not* informative -- leads
   -0.2857 (p=0.42) against near-leads -0.4692 (p=0.0089) differ by z=0.50, p=0.62, so
   the two are indistinguishable and no claim is made that Boltz is better where it is
   used. One honest caveat: all 40 are measured compounds, hence in ChEMBL, hence in
