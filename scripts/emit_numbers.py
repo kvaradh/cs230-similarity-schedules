@@ -991,6 +991,16 @@ def main() -> int:
                     N.add(name, (int(float(raw)) if fmt == "{:d}"
                                  else float(raw)), fsrc, fmt)
             N.add("train runs", len(shared), fsrc, "{:d}")
+            # The appendix states how many source modules the fingerprint
+            # hashes. Read it off the runs rather than counting by hand: it
+            # was typed as eighteen where all 800 runs record seventeen.
+            counts = {sh.get("code", {}).get("n_source_files")
+                      for sh in shared}
+            if len(counts) == 1 and None not in counts:
+                N.add("fingerprint source files", counts.pop(), fsrc, "{:d}")
+            else:
+                print(f"  [varies] code.n_source_files takes {len(counts)} "
+                      "values across runs; macro omitted")
 
         # Wall cost, so the Methods section can state it without naming where
         # it ran. device_name is emitted only if every run used one model.

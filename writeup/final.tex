@@ -543,9 +543,11 @@ replicate enough'' rather than sensitivity to a different MSA or conformer.
 \label{sec:fingerprint}
 
 \texttt{verify\_arms.py} checks mechanically that the arms differ in the floor
-schedule alone. Its fingerprint covers the configuration, the git SHA, a hash of
-eighteen source files, library versions and the GPU model, and it reports how many
-(lead, seed) cells are valid controlled comparisons.
+schedule alone. Its fingerprint covers the configuration, the git commit, a hash
+of \FingerprintSourceFiles{} source files, library versions and the GPU model, and
+it reports how many (lead, seed) cells are valid controlled comparisons. Code
+identity rests on that content hash and not on the commit: every run records an
+uncommitted working copy, so the commit alone does not identify the code that ran.
 
 At the initial checkpoint all eight arms report identical rank change and
 identical unique-molecule counts. This is the expected result and it is
