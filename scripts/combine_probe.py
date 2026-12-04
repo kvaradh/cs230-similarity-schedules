@@ -13,6 +13,17 @@ usable at any core.
 everything: a pass fraction strictly inside [0.10, 0.90]. Outside that band the
 floor either never binds (all three arms coincide) or nothing clears it (every
 reward is zero and GRPO has no signal).
+
+Reads: probe_results.csv from each run directory given as an argument. Writes,
+into --out (results/phase3_combined/ by default): per_core.csv (one row per
+(lead, core) configuration), per_lead.csv (the usable floor range per lead,
+with the no-usable-floor flag) and summary.md.
+
+Configurations are deduped on `core_smiles`, NOT on `core_label`. A core
+re-probed in a later run gets a fresh label for the same physical core, and
+label-based dedup counted five cores twice and reported 27 configurations where
+there are 22 (CLAUDE.md). Do not reintroduce it, here or in the three other
+scripts that were fixed alongside this one.
 """
 from __future__ import annotations
 

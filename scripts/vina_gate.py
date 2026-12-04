@@ -3,10 +3,25 @@
 
     python scripts/vina_gate.py --padding 5.0 --run-id vina_gate_p5
 
-Boltz-2 has faced this gate (Spearman -0.438, p=0.0047, n=40). Vina has not,
-and it is the scorer that covers EVERY candidate while Boltz covers only the
-top-k -- so the primary endpoint leans on Vina more heavily than on Boltz. An
-unvalidated Vina setup would put the whole evaluation on one validated leg.
+Boltz-2 faced this gate first and passed it (Spearman -0.438, p=0.0047, n=40).
+This script put Vina through the same one, so that a second scorer could carry
+weight rather than being asserted to.
+
+**Vina failed.** rho +0.0702, p 0.667, n 40 -- not merely weak but the wrong
+sign, and the partial correlation controlling for size is +0.047 (p 0.77). So
+this script's value is not that it validated Vina; it is that it is the reason
+the project does not rest on Vina. The primary endpoint is computed under
+Boltz-2 alone, every Vina figure is reported as a scorer that failed its gate,
+and the agreement-conditioned confirmatory metric is reported as compromised
+because it conditions on this scorer. See docs/01 change 6.
+
+It doubles as a size-confound detector, which is the other thing it
+established: Vina's scores track heavy-atom count at rho -0.4079, while
+measured pActivity does not (-0.066). That asymmetry is worth more than the
+headline, because it says what a Vina number here mostly measures. Boltz was
+checked the same way and came back clean. The partial correlation below is
+what separates the two, and it is reported whether the gate passes or fails
+rather than only when it passes.
 
 The test, unchanged from the Boltz gate so the two are comparable: dock the 40
 molecules held out of surrogate training (10 `eval_lead` + 30 `near_lead`,
@@ -19,17 +34,30 @@ with affinity far more weakly than people assume. Published retrospective
 Vina work on kinase sets typically lands in rho -0.2 to -0.5, and
 enrichment-style metrics usually beat rank correlation. So the gate is
 one-sided and modest: rho significantly below 0 at alpha 0.05. A result near
-zero does NOT invalidate the primary endpoint -- the endpoint is
-agreement-conditioned rank CHANGE between arms on the same lead, not absolute
-affinity prediction -- but it must be reported, because it bounds how much any
-single-scorer claim can carry.
+zero does not invalidate the primary endpoint, which is per-lead mean rank
+CHANGE between arms on the same lead rather than absolute affinity prediction
+(docs/01 change 1, revised 2026-11-27 before any arm ran; the
+agreement-conditioned fraction this docstring used to name as the primary was
+demoted to confirmatory on that date). But it had to be reported, because it
+bounds how much any single-scorer claim can carry -- and in the event it
+removed one of the two scorers from the claim entirely.
 
-One asymmetry worth stating plainly: these 40 molecules are measured
-compounds, so they are in ChEMBL, so they are in Boltz-2's training corpus.
-That makes Boltz's -0.44 an optimistic ceiling. Vina is a physics-based
-scoring function with no training on these molecules, so Vina's number here
-has no such leakage and transfers to generated molecules more honestly, even
-if it is numerically weaker.
+One asymmetry worth stating plainly, and it did not rescue Vina: these 40
+molecules are measured compounds, so they are in ChEMBL, so they are in
+Boltz-2's training corpus. That makes Boltz's -0.44 an optimistic ceiling, and
+it is the leakage limitation the report has to carry. Vina is physics-based
+with no training on these molecules, so a working Vina would have had no such
+leakage and would have transferred to generated molecules more honestly. That
+was the argument for keeping Vina; it does not survive a gate result of +0.07,
+because an unleaked scorer that cannot rank these molecules at all transfers
+nothing.
+
+Reads: the processed activity table (the `eval_lead` and `near_lead` splits)
+and the receptor assets under src/eval/assets/. Writes, into
+results/<run_id>/: vina_gate.csv (per-molecule top score, heavy-atom count,
+split and protonation charge, rewritten after every dock so a crash in the
+statistics section cannot discard half an hour of docking) and vina_gate.json
+(the box, the run settings, and every correlation reported above).
 """
 from __future__ import annotations
 

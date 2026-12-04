@@ -46,6 +46,16 @@ VARIANTS = {"none": (), "pains": ("pains",), "brenk": ("brenk",),
 
 
 def main() -> int:
+    # A GENERATION-1 run on purpose, not a stale path (results/README.md). This
+    # script is the record of a decision taken in phase 4 -- which alert
+    # catalog to adopt -- and the only population in which that decision can be
+    # checked is the one the hole was found in. bestofn_phase4 is also the only
+    # best-of-N run whose all_scored.csv and hackability.csv are committed; the
+    # later generations keep their summaries and gitignore the bulk tables, so
+    # repointing this at bestofn_final2 would not run at all. The verdict it
+    # reached is live in configs/reward.yaml's alert_catalogs; re-deciding it
+    # against the current artifacts would be a new measurement, which is a
+    # separate script, not an edit to this one.
     run = REPO / "results/bestofn_phase4"
     scored = pd.read_csv(run / "all_scored.csv")
     hacks = pd.read_csv(run / "hackability.csv")
@@ -59,6 +69,9 @@ def main() -> int:
         REPO / f"data/processed/{dcfg['target']['chembl_id']}_"
         f"{dcfg['primary_endpoint']}.csv").set_index("molecule_chembl_id")
 
+    # Matched to the same generation as the population above, deliberately. A
+    # generation-1 population scored by the generation-3 reward model would be
+    # neither the measurement this script records nor a valid new one.
     members = dmpnn.load_ensemble(REPO / "results/surrogate_phase2/members")
     print(f"loaded {len(members)} frozen ensemble members\n")
 

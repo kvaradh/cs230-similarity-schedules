@@ -15,6 +15,19 @@ The floor's two roles are kept apart (docs/01 change 4). The schedule sets the
 TRAINING constraint, which is the independent variable. The EVALUATION filter
 written to the summary is always the final floor, identical across arms within a
 lead regardless of the path taken.
+
+`--surrogate-run` defaults to the frozen surrogate the 800 committed runs
+trained against, so the command above reproduces them. It is a fingerprint
+input: an earlier surrogate generation is a different reward model, and a run
+against one is not comparable with the committed set even though nothing in
+its output says so. results/README.md records which generation may be quoted.
+
+Reads: configs/{reward,data,cores,prompts}.yaml, the processed activity table,
+results/<surrogate-run>/members/. Writes, into results/<run_id>/: summary.json,
+fingerprint.json, trace.csv (appended per update, so a job killed at its
+walltime still leaves one), trainer_log.csv, adapter_initial/, adapter_middle/,
+adapter_final/, and copies of reward.yaml and cores.yaml as the record of what
+produced the run.
 """
 from __future__ import annotations
 
@@ -236,7 +249,13 @@ def main() -> int:
                     help="train on unscreened prompts; wastes updates, see docs/04")
     ap.add_argument("--reward-config", type=Path, default=REPO / "configs/reward.yaml")
     ap.add_argument("--data-config", type=Path, default=REPO / "configs/data.yaml")
-    ap.add_argument("--surrogate-run", default="surrogate_relead84347")
+    ap.add_argument("--surrogate-run", default="surrogate_notautomer",
+                    help="results/<run>/members/ holding the frozen ensemble. "
+                         "Must be the surrogate the committed runs trained "
+                         "against: an earlier generation is a different "
+                         "reward model, so the run is no longer comparable "
+                         "with the 800. results/README.md says which may be "
+                         "quoted.")
     ap.add_argument("--lr-scheduler-type", default="constant",
                     help="constant by default, deliberately. See the comment at "
                          "the GRPOConfig construction: HF's linear decay spends "
@@ -346,6 +365,14 @@ def main() -> int:
         cfg = compose.RewardConfig(**{**rcfg.__dict__, "similarity_floor": floor})
         smis = [policy.to_smiles(pr, c) for pr, c in zip(prompts, completions)]
         mols = [Chem.MolFromSmiles(s) if s else None for s in smis]
+        # valid is NOT core-retaining, and the HasSubstructMatch is what makes
+        # the distinction (CLAUDE.md). A decoration can decode to a molecule
+        # RDKit parses happily that has lost the committed core -- a
+        # disconnected fragment is still a valid molecule -- and rewarding
+        # those would let the policy leave the core while every diagnostic
+        # reported healthy validity. Molecules outside the core score zero
+        # rather than being dropped, so the group keeps its size and the
+        # advantage keeps its meaning.
         in_core = [m is not None and m.HasSubstructMatch(q) for m in mols]
         rewards = np.zeros(len(smis))
         passes = np.zeros(len(smis), dtype=bool)

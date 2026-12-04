@@ -25,8 +25,11 @@ from ..data.curate import _build_standardizer, standardize_smiles
 
 @dataclass
 class RewardConfig:
-    # Activity: ensemble mean minus lambda * std, then mapped from pActivity
-    # units onto [0,1] by this window. The window is config, not inferred from
+    # Activity: the ensemble mean, less a flat penalty where the ensemble's
+    # spread clears the threshold below, then mapped from pActivity units onto
+    # [0,1] by this window. NOT `mean - lambda * std`: that linear form was the
+    # original design and was withdrawn, which is what the uncertainty_lambda
+    # default of 0 below means. The window is config, not inferred from
     # the batch: a batch-relative transform would make the reward scale drift
     # as the policy improves, so the same molecule would score differently at
     # different points in training.

@@ -26,6 +26,16 @@ outputs:
 This is deliberately a small, cheap measurement (~23 s/complex, so 5 x 6 is
 about 12 minutes) placed before the large one, rather than a post-hoc excuse
 after the candidate scoring is done.
+
+Reads: configs/data.yaml, the processed activity table (the held-out splits
+given by --splits), the cached MSA, and results/boltz_gate40/ if it is on disk
+-- the 40-molecule gate, used to propagate the measured noise into the
+endpoint rather than reporting it in the abstract. Writes, into
+results/<run_id>/: replicates.csv (one row per molecule per seed, rewritten
+after each seed so an interrupted run still reports what it has) and
+replicates.json (the noise summary and, when the gate was available, the
+resampled spread of rho and the top-k retention figure), alongside the Boltz
+input and prediction directories in_seed*/ and pred_seed*/.
 """
 from __future__ import annotations
 
@@ -88,8 +98,13 @@ def main() -> int:
         seed = args.seed0 + k
         inp = out / f"in_seed{seed}"
         boltz.write_inputs(inp, items, msa)
+        # allow_existing is safe HERE and nowhere else in the repo: `items` is
+        # keyed by molecule_chembl_id, so a cached prediction under that name
+        # is a prediction of that molecule whatever list it came from, and a
+        # re-run of this script at the same --run-id reuses rather than
+        # misattributes. See src/eval/boltz.py's fourth load-bearing note.
         res = boltz.run(inp, out / f"pred_seed{seed}", cache, seed=seed,
-                        accelerator=args.accelerator)
+                        accelerator=args.accelerator, allow_existing=True)
         got = boltz.parse_affinities(out / f"pred_seed{seed}")
         print(f"  seed {seed}: {len(got)}/{len(items)} scored "
               f"in {res.seconds:.0f}s  rc={res.returncode}", flush=True)

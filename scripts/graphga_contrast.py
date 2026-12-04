@@ -1,6 +1,20 @@
 #!/usr/bin/env python
 """Contrast the Graph-GA control against the trained arms, four ways.
 
+    python scripts/graphga_contrast.py \
+        --candidates 'results/arm_*/candidates_final.csv' \
+                     'results/graphga_s*_CHEMBL*/candidates_final.csv' \
+        --rank-change results/endpoint_with_baseline/rank_change.csv \
+        --endpoint-with-baseline results/endpoint_with_baseline/endpoint.json \
+        --endpoint-primary results/endpoint_primary/endpoint.json
+
+The two endpoint arguments are different runs and are not interchangeable:
+--endpoint-with-baseline is the pool that contains Graph-GA's molecules, which
+is the only pool in which the baseline has a rank at all, and
+--endpoint-primary is the arms-only pre-registered run, carried here so the
+shift between the two pools is visible rather than silent. Passing the same
+file twice would report a zero shift that is an artifact of the arguments.
+
 `compute_endpoint.py` answers the pre-registered question (curriculum vs fixed,
 under a held-out oracle). It does not answer the question a reader asks about
 the *baseline*, because the baseline is not another arm: it optimizes the same
@@ -36,6 +50,14 @@ Nothing here restates the primary endpoint. The primary is arms-only by
 design (docs/04: adding the baseline's molecules moves every arm's percentile),
 and the two pools are reported side by side so the shift is visible rather than
 silent.
+
+Reads: the candidate CSVs matched by --candidates (globbed internally, so
+quote the patterns), the endpoint run's rank_change.csv and the two
+endpoint.json files, configs/cores.yaml and configs/graphga.yaml. Writes, into
+<results-root>/<run_id>/: contrast.json (all four measurements -- this is the
+artifact every baseline-vs-arm claim should be quoted from, not a single row of
+the table), summary.md (the same thing readable), and copies of cores.yaml and
+graphga.yaml.
 """
 from __future__ import annotations
 
@@ -193,6 +215,14 @@ def main() -> None:
     for (arm, lead, seed), d in cells.items():
         smi = max(d, key=d.get)
         mol = Chem.MolFromSmiles(smi)
+        # HasSubstructMatch, not validity, and here that is the finding itself:
+        # a molecule RDKit parses fine can have lost the committed core
+        # (CLAUDE.md), and the GA's graph operators do exactly that while
+        # staying above the Tanimoto floor. So this line is what shows a
+        # Tanimoto floor does not enforce scaffold retention. It must stay a
+        # substructure test on the per-lead core query -- counting parseable
+        # molecules, or testing similarity again, would report 100% retention
+        # for both methods and erase the result.
         ok = bool(mol is not None and mol.HasSubstructMatch(patt[lead]))
         retention[arm][0] += ok
         retention[arm][1] += 1

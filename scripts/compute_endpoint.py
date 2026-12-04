@@ -36,20 +36,40 @@ Three properties this definition has, and each is the reason it was chosen:
   outlier-sensitive. docs/01 keeps raw deltas as secondary descriptives, and
   they are reported here as such.
 
-Coverage differs by scorer and the primary respects it: Vina scores every
-candidate clearing the lead's evaluation floor, Boltz-2 only the top-k 25, so
-each scorer gets its own pool and the two are reported side by side, never
-pooled together.
+Coverage is now FULL for both scorers: each scores every candidate clearing
+its lead's evaluation floor. The earlier split here -- "Vina everything,
+Boltz-2 only the top-k 25" -- was costed against sampled rows when scoring is
+deduplicated on canonical SMILES, and the two differ by a factor of 61, so
+full Boltz-2 coverage turned out cheaper than the subset it replaced (docs/01
+change 7; scripts/score_candidates.py). Each scorer still gets its own pool
+and the two are reported side by side, never pooled together, because their
+scales and their failure modes are different.
+
+The scorers are NOT interchangeable, and the primary rests on Boltz-2 alone.
+Boltz-2 passed its pre-registered validation gate; Vina failed the same gate
+(docs/01 change 6, scripts/vina_gate.py). Vina is still computed and reported,
+because the pre-registration says so and because a reader should see it, but
+no claim here leans on it.
 
 CONFIRMATORY: the agreement-conditioned fraction -- the share of a lead's
-top-k 25 ranked above the lead by **both** scorers. Computed on the top-k
-intersection, the only set both scorers cover.
+top-k 25 ranked above the lead by **both** scorers. It is confirmatory only,
+demoted from primary on 2026-11-27 before any arm ran (docs/01 change 1), and
+it is reported as compromised, because one of the two scorers it conditions on
+is the one that failed its gate.
 
 Also computed, because docs/01 requires it before the agreement metric may be
 relied on at all ("Watch out for"): the agreement a **logP-only** baseline
 produces on the same molecules. If a trivial descriptor reproduces most of the
 agreement, the agreement is not measuring what we think it measures, and this
 script says so in its output rather than leaving it to the reader.
+
+Reads: the candidate CSVs named by --candidates, the merged oracle tables
+(results/oracle_vina.csv, results/oracle_boltz.csv), configs/cores.yaml.
+Writes, into results/<run_id>/: endpoint.json (every statistic this script
+reports, which is what emit_numbers.py reads), rank_change.csv (the per-arm
+per-lead per-seed statistic behind the primary, which graphga_contrast.py reads
+rather than recomputing) and agreement.csv (the confirmatory metric, omitted
+when no molecule is scored by both scorers).
 """
 from __future__ import annotations
 
@@ -331,10 +351,13 @@ def agreement_confirmatory(cand: pd.DataFrame, top_k: int) -> pd.DataFrame:
         cands = g
         if cands.empty:
             continue
-        # Boltz covers only the top-k, so a cell with more than top_k
-        # both-scored candidates is restricted to the top_k by surrogate
-        # reward -- the quantity selection actually used -- so that coverage
-        # matches what docs/01 pre-registered.
+        # The top_k restriction is part of the metric's DEFINITION, not a
+        # coverage limit: both scorers now cover every eval-filter survivor
+        # (docs/01 change 7). A cell with more than top_k both-scored
+        # candidates is cut to the top_k by surrogate reward -- the quantity
+        # selection actually used. It stays because it is what docs/01
+        # pre-registered, and widening a pre-registered metric once the
+        # molecules are in hand is the thing pre-registration exists to stop.
         if len(cands) > top_k and "reward" in cands:
             cands = cands.nlargest(top_k, "reward")
         lv, lb = leadref[lead]

@@ -19,6 +19,19 @@ second is the one the smoke test actually found.
 
 Whole-molecule Tanimoto is dominated by the fixed core, so a second measure is
 computed on the decoration only -- what the policy actually controls.
+
+Reads: configs/data.yaml, the processed activity table, and the lead list.
+Writes, into results/<run_id>/: probe_results.csv (one row per (lead, core)
+configuration with its median Tanimoto and pass fraction at each probed floor,
+APPENDED after every configuration, because a run is tens of minutes of
+sampling and an interrupted one used to lose all of it -- combine_probe.py and
+figure_phase3.py both read it by name), per_sample_tanimoto.csv (every
+individual sample's similarity, merged with earlier passes rather than
+overwritten), verdicts.csv, leads.txt and meta.json.
+
+Run ONE PROCESS PER LEAD. The probe leaks about 6.8 GB across a few
+configurations (CLAUDE.md), so a single process sweeping every lead will be
+killed partway -- which is survivable only because probe_results.csv appends.
 """
 from __future__ import annotations
 
