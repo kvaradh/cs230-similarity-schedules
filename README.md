@@ -527,7 +527,7 @@ first row — it is the cheapest and it is the claim everything else depends on.
 | that the floor really moved, per arm | the `floor` column printed by `verify_arms.py`, and `trace.csv` on a run you do yourself |
 | the reward model and its honest comparison to ECFP4 | [`results/surrogate_notautomer/summary.md`](results/surrogate_notautomer/summary.md) |
 | which judge earned the job | [`results/boltz_gate40/boltz_gate.json`](results/boltz_gate40/boltz_gate.json) (passed) against [`results/vina_gate_p2.5/vina_gate.json`](results/vina_gate_p2.5/vina_gate.json) (failed) |
-| the docking setup is sane | [`results/redock_control/redock_control.json`](results/redock_control/redock_control.json), box grid in `results/rg_*` |
+| the docking setup is sane | `rmsd_core_top_pose` in `results/rg_prot_p2.5_s4*/redock_control.json` — 0.24 Å median; the full box x charge grid is the other sixteen `results/rg_*` |
 | the no-training baseline | [`results/bestofn_final2/verdict.json`](results/bestofn_final2/verdict.json) |
 | that the weights were derived, not chosen | [`results/weights_final2/weight_shares.json`](results/weights_final2/weight_shares.json) |
 | **which generation of artifacts may be quoted** | [`results/README.md`](results/README.md) — superseded runs are committed too, and their config copies disagree with `configs/` |
