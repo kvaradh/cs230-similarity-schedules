@@ -95,35 +95,33 @@ scaffold, which a similarity floor does not prevent.
 \section{Related work}
 
 \paragraph{Prior approaches, and where the constraint lives.}
-The REINVENT line dominates generative lead optimization, and the closest prior work is
+The REINVENT line is widely used in generative lead optimization, and the closest prior work is
 its Tanimoto \emph{curriculum} \citep{guo2022curriculum}: a two-stage design that trains
 similarity as an objective before releasing the model to the production objective. Its
-weakness is that similarity is a \emph{term}, so a run can buy reward by giving it up,
-and the stage hand-off is a hyperparameter rather than a measured quantity. We keep
+weakness is that similarity is a \emph{term}, so a run can buy reward by giving it up. We keep
 similarity as a hard gate inside one GRPO objective and move the gate, which makes it
 non-negotiable at every step and the schedule the only difference between arms.
 
 GuacaMol \citep{brown2019guacamol} separately established that graph genetic
 algorithms match or beat most generative models on goal-directed benchmarks, Graph-GA
-\citep{jensen2019} being the standard instance, so we run that on the identical reward
-rather than quoting the comparison, and we reproduce it, then explain part of it.
+\citep{jensen2019} being the standard instance, so we run it on the identical reward
+rather than quoting the comparison: it beats every arm here too, and part of the gap
+turns out to be search space rather than optimiser.
 
 \paragraph{Reward models and over-optimisation.}
-Our reward model is a D-MPNN \citep{yang2019analyzing} on ChEMBL
-\citep{mendez2019chembl}, with QED \citep{bickerton2012qed} and synthetic accessibility
-\citep{ertl2009sa} through RDKit \citep{rdkit}, gated by the Brenk
-\citep{brenk2008lessons} and PAINS \citep{baell2010pains} alert sets. Optimising a
-learned reward degrades true quality past a point \citep{gao2023scaling}, and
-reward-model ensembles with conservative optimisation are the published mitigation
-\citep{coste2023reward}; we adopt the ensemble and then measure the pathology rather
-than assuming the mitigation worked.
+Our reward model is a five-member D-MPNN ensemble \citep{yang2019analyzing}.
+Optimising a learned reward degrades true quality past a point
+\citep{gao2023scaling}, and reward-model ensembles with conservative optimisation are
+the published mitigation \citep{coste2023reward}. Both results come from
+language-model alignment, so we adopt the ensemble by analogy and then measure the
+pathology rather than assuming it transferred.
 
 \paragraph{Judging a result without the reward model.}
-Docking is the default held-out scorer and ranks close analogs poorly:
-\citet{warren2006critical} found that none of 10 programs and 37 scoring functions made a
-useful affinity prediction on congeneric series. Learned co-folding models are the
-alternative, Boltz-2 \citep{passaro2025boltz2} approaching free-energy accuracy at
-seconds per complex. We gate both identically and report that only one passed.
+Docking is the default held-out scorer, and the standard assessment of its affinity
+ranking is negative: across eight targets, \citet{warren2006critical} found that none
+of 10 programs and 37 scoring functions made a useful prediction of binding affinity. Learned co-folding models are the
+alternative, Boltz-2 \citep{passaro2025boltz2} reported to approach free-energy
+accuracy at a thousandth of the cost. We gate both identically and report that only one passed.
 
 \section{Dataset}
 \label{sec:dataset}
@@ -166,7 +164,9 @@ R = \Big(\textstyle\prod_k x_k^{w_k}\Big)^{1/\sum_k w_k}
 \]
 with $x_k$ the uncertainty-penalized predicted activity, QED
 \citep{bickerton2012qed} and inverted synthetic accessibility \citep{ertl2009sa}. $T\in[0,1]$ is ECFP4 Tanimoto, a fingerprint overlap with the starting lead
-$\ell$, and $\tau$ the floor. The mean is geometric
+$\ell$, and $\tau$ the floor. The alert set is Brenk \citep{brenk2008lessons} and
+PAINS \citep{baell2010pains}, and the descriptors are RDKit's \citep{rdkit}. The mean
+is geometric
 so that any component near zero collapses the score, which an arithmetic mean would let
 a strong component mask.
 
