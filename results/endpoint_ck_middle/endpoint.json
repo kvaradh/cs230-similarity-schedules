@@ -1,0 +1,132 @@
+{
+  "run_id": "endpoint_ck_middle",
+  "top_k": 25,
+  "n_candidate_rows": 336947,
+  "coverage_by_checkpoint": {
+    "frozen": {
+      "rows": 20000,
+      "pass_rate": 0.26895,
+      "distinct_survivors": 2247
+    },
+    "middle": {
+      "rows": 316937,
+      "pass_rate": 0.4837302050565254,
+      "distinct_survivors": 5529
+    }
+  },
+  "coverage_distinct_total": 7044,
+  "coverage_survivor_rows": 158691,
+  "primary_vina": {
+    "arm_a": "curriculum-linear",
+    "arm_b": "fixed@p0.25",
+    "n_leads": 10,
+    "mean_difference": 0.007482439783579297,
+    "median_difference": 0.016524889451273596,
+    "ci95": [
+      -0.007103489584081335,
+      0.019439555480310747
+    ],
+    "wilcoxon_p": 0.193359375,
+    "ttest_p": 0.3300181118266707,
+    "leads_favouring_a": 7,
+    "per_lead_difference": {
+      "CHEMBL101801": 0.01593680863075171,
+      "CHEMBL102926": -0.0026751579601437814,
+      "CHEMBL361348": 0.03302452818159353,
+      "CHEMBL3648123": -0.04420252337531755,
+      "CHEMBL3655762": 0.017863798414508636,
+      "CHEMBL3960677": 0.017329011361599894,
+      "CHEMBL418985": -0.015886637184308217,
+      "CHEMBL5562769": 0.01711297027179548,
+      "CHEMBL5950534": 0.008618497750531084,
+      "CHEMBL84347": 0.027703101744782188
+    }
+  },
+  "primary_boltz": {
+    "arm_a": "curriculum-linear",
+    "arm_b": "fixed@p0.25",
+    "n_leads": 10,
+    "mean_difference": 0.003792118915925134,
+    "median_difference": 0.005582351446142664,
+    "ci95": [
+      -0.010676287761352021,
+      0.018190817125441638
+    ],
+    "wilcoxon_p": 0.625,
+    "ttest_p": 0.6422104432660296,
+    "leads_favouring_a": 6,
+    "per_lead_difference": {
+      "CHEMBL101801": -0.0050097103535108045,
+      "CHEMBL102926": -0.03653548487028585,
+      "CHEMBL361348": -0.023233790513363717,
+      "CHEMBL3648123": 0.010514195771548551,
+      "CHEMBL3655762": 0.0006505071207367763,
+      "CHEMBL3960677": 0.016545550037832424,
+      "CHEMBL418985": 0.01430008700428087,
+      "CHEMBL5562769": 0.03720887527913036,
+      "CHEMBL5950534": 0.03998882092895917,
+      "CHEMBL84347": -0.016507861246076436
+    }
+  },
+  "robustness_pooled_subset": {
+    "vina": {
+      "arm_a": "curriculum-linear",
+      "arm_b": "fixed@p0.25",
+      "n_leads": 10,
+      "mean_difference": 0.026329477783486172,
+      "median_difference": 0.02454726412835248,
+      "ci95": [
+        -0.03147811546955695,
+        0.08561006781173809
+      ],
+      "wilcoxon_p": 0.556640625,
+      "ttest_p": 0.41890442966082947,
+      "leads_favouring_a": 6,
+      "per_lead_difference": {
+        "CHEMBL101801": 0.021484375,
+        "CHEMBL102926": 0.1773088023088023,
+        "CHEMBL361348": -0.12453703703703704,
+        "CHEMBL3648123": 0.06607142857142856,
+        "CHEMBL3655762": 0.12843915343915346,
+        "CHEMBL3960677": 0.02761015325670496,
+        "CHEMBL418985": -0.03184523809523809,
+        "CHEMBL5562769": -0.029069767441860406,
+        "CHEMBL5950534": 0.12022607022607028,
+        "CHEMBL84347": -0.09239316239316231
+      }
+    },
+    "boltz": {
+      "arm_a": "curriculum-linear",
+      "arm_b": "fixed@p0.25",
+      "n_leads": 10,
+      "mean_difference": 0.026347426818870773,
+      "median_difference": -0.0008432539682539375,
+      "ci95": [
+        -0.04042592592592593,
+        0.09742860783054745
+      ],
+      "wilcoxon_p": 0.76953125,
+      "ttest_p": 0.4962531052592824,
+      "leads_favouring_a": 5,
+      "per_lead_difference": {
+        "CHEMBL101801": -0.13359375,
+        "CHEMBL102926": -0.0582010582010582,
+        "CHEMBL361348": 0.021296296296296313,
+        "CHEMBL3648123": -0.048214285714285765,
+        "CHEMBL3655762": -0.06984126984126987,
+        "CHEMBL3960677": 0.18503352490421454,
+        "CHEMBL418985": -0.005654761904761829,
+        "CHEMBL5562769": 0.1904761904761904,
+        "CHEMBL5950534": 0.003968253968253954,
+        "CHEMBL84347": 0.17820512820512818
+      }
+    }
+  },
+  "logp_baseline": {
+    "n": 156971,
+    "spearman_vina_boltz": -0.4206806512993156,
+    "spearman_logp_vina": -0.5700949429623374,
+    "spearman_logp_boltz": 0.5154426480284955,
+    "partial_spearman_controlling_logp": -0.18014755493555829
+  }
+}

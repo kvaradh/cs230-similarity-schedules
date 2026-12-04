@@ -20,6 +20,32 @@ results/*/*
 !results/*/*.md
 !results/*/*.yaml
 !results/*/*.yml
+
+# The result artifacts every reported number is computed from. These are
+# tracked deliberately: writeup/numbers.tex is GENERATED from them by
+# scripts/emit_numbers.py, so without them a clone cannot regenerate a single
+# reported number -- numbers.tex would be the only record of the result, and
+# running the documented emit_numbers.py command would overwrite it with `??`
+# placeholders. Together they are a few megabytes against a repo of about four,
+# which is the cheapest possible price for making the numbers checkable.
+!results/*/summary.json
+!results/*/endpoint.json
+!results/*/rank_change.csv
+!results/*/contrast.json
+!results/*/weight_shares.json
+!results/*/verdict.json
+!results/*/best_of_n_summary.csv
+!results/*/calibration.csv
+!results/*/calibration_summary.json
+!results/*/boltz_gate.json
+!results/*/vina_gate.json
+!results/*/vina_gate.csv
+!results/*/replicates.json
+!results/*/redock_control.json
+# 28 KB in total, and it is what lets choose_cores.py and emit_tables.py run
+# from a clone instead of dying on an empty concatenate. The per-sample
+# Tanimoto frames those come from are much larger and stay out.
+!results/*/probe_results.csv
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
@@ -39,14 +65,11 @@ writeup/ProjectMilestoneKavin.pdf
 writeup/final.pdf
 writeup/final.bbl
 
-# --- kept out of a PUBLIC repo, deliberately ---------------------------------
-# AGENTS.md is the the cluster runbook: jump host and login hostnames, the SSH
-# config, the MFA flow. None of that belongs in a public repository, and none
-# of it is needed to reproduce the science -- every parameter lives in
-# configs/ and every entry point in scripts/.
+# --- local-only operational files, deliberately untracked --------------------
+# Cluster access notes and environment setup: pure operational plumbing with no
+# scientific content. None of it is needed to reproduce the work -- every
+# parameter lives in configs/ and every entry point in scripts/.
 AGENTS.md
-# Same reason, smaller: env.sh names an internal proxy host. It is also pure
-# cluster plumbing (module loads, conda activate) with no scientific content.
 slurm/env.sh
 
 # Coursework for another class, kept in this tree for convenience only.
@@ -68,13 +91,25 @@ writeup/*.log
 
 # Per-task output of the Slurm arrays: 800 arm runs and 100 Graph-GA runs.
 # Each directory holds a byte-identical copy of cores.yaml/reward.yaml plus its
-# own adapters and summary.json, so committing them would add ~1,800 duplicate
-# config files and no information -- the fingerprint that distinguishes the runs
-# is in summary.json, which `results/*/*` already excludes. The aggregate
-# artifacts these feed (endpoint_*, graphga_contrast, bestofn_*) ARE tracked,
-# and results/README.md records the lineage.
-results/arm_*/
-results/graphga_s*_CHEMBL*/
+# own adapters, so the config copies and the adapters stay out -- ~1,800
+# duplicate configs carry no information, and the adapters are large.
+#
+# But `summary.json` and `fingerprint.json` DO come in. summary.json holds the
+# per-run diagnostics the training-efficiency results are computed from: the
+# dead-group rate, the gate pass rate, and the floor's first and last value.
+# fingerprint.json is what makes `scripts/verify_arms.py` work from a clone --
+# it reads both, and reporting "100/100 cells are controlled comparisons" to a
+# reader with no GPU and no data is the single most useful thing this repository
+# can offer. Together they are ~6 MB for 800 runs.
+#
+# Excluding the directory outright would also defeat the negation, because git
+# does not descend into an excluded directory -- hence `results/arm_*/*` rather
+# than `results/arm_*/`.
+results/arm_*/*
+results/graphga_s*_CHEMBL*/*
+!results/arm_*/summary.json
+!results/arm_*/fingerprint.json
+!results/graphga_s*_CHEMBL*/summary.json
 
 # Hardware and timing probes, and intermediates superseded inside the
 # `_notautomer`/`final2` chain. The committed artifacts are named in CLAUDE.md

@@ -1,0 +1,8 @@
+{
+  "run_id": "bestofn_phase4",
+  "n_per_lead": 100,
+  "leads": 10,
+  "hacks_scored": 20,
+  "hacks_beating_median": 4,
+  "hackability_verdict": "REWARD IS EXPLOITABLE"
+}

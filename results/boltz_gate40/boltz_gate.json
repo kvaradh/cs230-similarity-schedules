@@ -1,0 +1,29 @@
+{
+  "run_id": "boltz_gate40",
+  "source_predictions": "results/boltz_gate40",
+  "splits": [
+    "eval_lead",
+    "near_lead"
+  ],
+  "n_held_out": 40,
+  "n_scored": 40,
+  "n_unscored": 0,
+  "p_activity_min": 4.229147988357856,
+  "p_activity_max": 9.481486060122112,
+  "spearman_all": -0.43798086715971024,
+  "p_all": 0.004705391785749735,
+  "n_all": 40,
+  "spearman_eval_lead": -0.2857156055296304,
+  "p_eval_lead": 0.423567783826546,
+  "n_eval_lead": 10,
+  "spearman_near_lead": -0.46918798665183536,
+  "p_near_lead": 0.008907738976063588,
+  "n_near_lead": 30,
+  "spearman_pbinary_all": 0.3644210985536235,
+  "p_pbinary_all": 0.02078595225611912,
+  "n_pbinary_all": 40,
+  "spearman_size_vs_boltz": -0.4801977333813186,
+  "spearman_size_vs_pactivity": -0.06605839972439619,
+  "partial_spearman_controlling_size": -0.5366523840201183,
+  "partial_p": 0.0003572276011240404
+}

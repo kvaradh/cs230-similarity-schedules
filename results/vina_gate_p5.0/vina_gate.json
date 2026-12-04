@@ -1,0 +1,35 @@
+{
+  "run_id": "vina_gate_p5.0",
+  "padding": 5.0,
+  "seed": 42,
+  "exhaustiveness": 32,
+  "n_poses": 20,
+  "protonate": true,
+  "box_center": [
+    2.582,
+    24.48,
+    7.163
+  ],
+  "box_size": [
+    19.769,
+    23.11,
+    15.682
+  ],
+  "box_volume": 7164.50345438,
+  "n": 40,
+  "n_failed": 0,
+  "seconds": 526.2,
+  "spearman_all": 0.12207938497960608,
+  "p_all": 0.45299686474760037,
+  "n_all": 40,
+  "spearman_eval_lead": 0.2978737164032316,
+  "p_eval_lead": 0.4032038726329136,
+  "n_eval_lead": 10,
+  "spearman_near_lead": 0.10658656249638702,
+  "p_near_lead": 0.5750749347909021,
+  "n_near_lead": 30,
+  "spearman_size_vs_vina": -0.5513759264063725,
+  "spearman_size_vs_pactivity": -0.06605839972439619,
+  "partial_spearman_controlling_size": 0.10289861147315811,
+  "partial_p": 0.5274965789771209
+}

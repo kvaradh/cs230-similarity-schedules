@@ -1,0 +1,58 @@
+{
+  "bestofn_run": "bestofn_relead84347",
+  "n_samples": 2000,
+  "n_gate_passing": 527,
+  "sd_log": {
+    "component_activity": 0.2767,
+    "component_qed": 0.4958,
+    "component_sa": 0.2093
+  },
+  "saturated_components": [],
+  "variance_shares": {
+    "(1,1,1) equal": {
+      "component_activity": 0.2091,
+      "component_qed": 0.6712,
+      "component_sa": 0.1197
+    },
+    "(3,1,1) current": {
+      "component_activity": 0.7041,
+      "component_qed": 0.2511,
+      "component_sa": 0.0448
+    },
+    "(3,1.5,1)": {
+      "component_activity": 0.5359,
+      "component_qed": 0.43,
+      "component_sa": 0.0341
+    },
+    "(4,1,1)": {
+      "component_activity": 0.8088,
+      "component_qed": 0.1622,
+      "component_sa": 0.0289
+    },
+    "(5,2,1)": {
+      "component_activity": 0.6509,
+      "component_qed": 0.3342,
+      "component_sa": 0.0149
+    }
+  },
+  "target_shares": {
+    "component_activity": 0.6,
+    "component_qed": 0.25,
+    "component_sa": 0.15
+  },
+  "solved_weights": {
+    "component_activity": 2.775,
+    "component_qed": 1.0,
+    "component_sa": 1.835
+  },
+  "recommended_weights": {
+    "component_activity": 2.75,
+    "component_qed": 1.0,
+    "component_sa": 1.75
+  },
+  "recommended_achieves": {
+    "component_activity": 0.6038,
+    "component_qed": 0.2563,
+    "component_sa": 0.1399
+  }
+}
