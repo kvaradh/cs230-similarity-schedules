@@ -117,3 +117,54 @@ The committed config copy is the input; the entry point is in `README.md`'s
 Reproducing section. Bulk artifacts are not in git — the frozen surrogate
 ensemble (`members/*.pt`) and the per-molecule score tables live on the
 cluster, so a figure that depends on them is rerun rather than read back.
+
+## What `fingerprint.json`'s `git_commit` is, and is not
+
+Every one of the 800 `results/arm_*/fingerprint.json` files records
+
+```
+code.git_commit   e14db4635bea7d9b7f6b40ec59a6c845c449baac
+code.git_dirty    true
+code.source_sha256 7333a4c86eca...   (17 files)
+```
+
+**That commit does not exist in this repository, and never did.** It resolves
+in neither the current history, nor the pre-rewrite backup, nor the original
+remote before it was replaced. The array ran from a working copy staged onto
+the cluster, which kept its own local commits; the cluster was released on
+2026-11-29 and those commits went with it.
+
+This is recorded rather than corrected, for two reasons.
+
+**It was never the record of what ran.** `git_dirty` is `true` for all 800
+runs, so even a resolvable `git_commit` would have named a commit the runs did
+not execute. The field that actually identifies the code is
+`code.source_sha256` — a hash of the 17 source files in the training path,
+content and relative path both — and it is byte-identical across all 800 runs.
+
+**`verify_arms.py` does not depend on it.** It compares the whole `shared`
+dict key by key between the arms of each (lead, seed) cell and reports a cell
+controlled only if every key agrees. That is a statement about the arms being
+identical to *each other*, which is the claim the experiment needs; it does
+not require any key to resolve against an external system. `100/100` holds on
+a fresh clone with no GPU and no data, and it would hold if the git field were
+absent entirely.
+
+So the dead SHA costs a reader one thing: they cannot `git show` the exact
+tree the array ran. `source_sha256` is the check that remains, and
+`scripts/run_arm.py` recomputes it, so a clone can confirm whether its own
+`src/` matches what ran.
+
+It does not. The current tree hashes to `20cdb204574d` over the same 17 files,
+against `7333a4c86eca` for the array — the file *set* is unchanged and the
+contents are not. Work on the training path continued after the array
+finished, `scripts/run_arm.py`'s default `--surrogate-run` among it, and
+restoring that one default alone does not recover the hash, so more than it
+changed. `src/eval/` is not in the comparison at all; it is excluded from the
+hash on purpose, because nothing in the training path imports it and every
+oracle commit would otherwise invalidate all 800 runs.
+
+The hash is therefore reported, not asserted. A clone cannot claim to hold the
+code the array ran, and `verify_arms.py` does not need it to: what it checks is
+that the arms of each cell match each other, and all 800 fingerprints still
+carry the `7333a4c86eca` the runs were made with.
