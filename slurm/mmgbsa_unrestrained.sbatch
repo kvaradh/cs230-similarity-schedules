@@ -26,7 +26,7 @@
 # ~100 min per molecule and 40 molecules is ~67 h serially.
 set -uo pipefail
 cd /scratch/user/$USER/cs230-similarity-schedules
-module load SITE_MODULES && module load miniforge3
+module load "${MODULE_COLLECTION:?set MODULE_COLLECTION in slurm/env.sh -- see slurm/env.sh.example}" && module load miniforge3
 source "$_CONDA_ROOT/etc/profile.d/conda.sh"
 conda activate cs230mmgbsa
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-16}"

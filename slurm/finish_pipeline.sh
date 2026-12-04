@@ -6,7 +6,7 @@
 # the cluster over SSH. The multiplexed connection expired after about nine
 # hours (2026-11-28 02:04) and took the loop with it, exit 255, while the array
 # itself carried on training perfectly well under Slurm. Reconnecting needs an
-# interactive MFA push, so a drop at 2am means nothing happens until someone
+# interactive auth prompt, so a drop at 2am means nothing happens until someone
 # wakes up. Run from the login node under setsid+nohup this loop has no
 # dependency on the laptop at all: close the lid, lose the network, it keeps
 # going. Launch it with

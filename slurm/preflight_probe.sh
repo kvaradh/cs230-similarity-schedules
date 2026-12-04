@@ -1,7 +1,7 @@
 #!/bin/bash
-# Read-only survey of what the the cluster wiki does not publish.
+# Read-only survey of what the cluster's documentation does not publish.
 #
-# Run on a the cluster LOGIN node, from anywhere:
+# Run on a cluster LOGIN node, from anywhere:
 #
 #     bash slurm/preflight_probe.sh | tee preflight_$(date +%F).txt
 #
@@ -67,7 +67,7 @@ scontrol show config 2>/dev/null \
   || echo "(scontrol show config unavailable)"
 
 hr "5. storage: which paths exist, and how full"
-for d in "$HOME" /mnt/scratch /mnt/scratch/"$USER" /scratch /scratch/user/"$USER" backed-up storage; do
+for d in "$HOME" /mnt/scratch /mnt/scratch/"$USER" /scratch /scratch/user/"$USER"; do
   if [ -d "$d" ]; then
     printf '%-34s EXISTS  %s\n' "$d" "$(df -h "$d" 2>/dev/null | awk 'NR==2{print $2" total, "$4" avail ("$5" used)"}')"
   else
@@ -82,15 +82,17 @@ echo "-- home usage right now --"
 du -sh "$HOME" 2>/dev/null || true
 
 hr "6. software: python, cuda, modules"
-# Miniforge lives in the SITE_MODULES *nested* module collection, so `module avail`
-# does not list miniforge3 until SITE_MODULES is loaded. Getting this wrong looks
-# exactly like "conda is not installed here".
-echo "-- before loading SITE_MODULES --"
-module avail 2>&1 | tr -s ' ' '\n' | grep -iE '^(miniforge|cuda|cudnn|python|gcc|SITE_MODULES)' | sort -u \
+# Miniforge lives in a *nested* module collection, so `module avail` does not
+# list miniforge3 until that parent collection is loaded. Getting this wrong
+# looks exactly like "conda is not installed here". The collection's name is
+# site-specific: set MODULE_COLLECTION in slurm/env.sh (see env.sh.example).
+echo "-- before loading the module collection --"
+module avail 2>&1 | tr -s ' ' '\n' | grep -iE '^(miniforge|cuda|cudnn|python|gcc)' | sort -u \
   || echo "(nothing matched)"
 echo
-echo "-- after module load SITE_MODULES --"
-module load SITE_MODULES 2>/dev/null && echo "(SITE_MODULES loaded)" || echo "(module load SITE_MODULES failed)"
+echo "-- after loading the module collection --"
+module load "${MODULE_COLLECTION:?set MODULE_COLLECTION in slurm/env.sh}" 2>/dev/null \
+  && echo "(collection loaded)" || echo "(module load failed)"
 module avail 2>&1 | tr -s ' ' '\n' | grep -iE '^(miniforge|cuda|cudnn|python|gcc)' | sort -u \
   || echo "(nothing matched)"
 echo
@@ -157,7 +159,7 @@ cat <<'NOTES'
                          small and a CUDA torch env plus the HF cache will not
                          fit comfortably. Scratch is not backed up and is
                          cleared periodically, so push results to git as they land.
-  miniforge3 (6)      -> the documented env route is `module load SITE_MODULES` then
+  miniforge3 (6)      -> the documented env route is the module collection then
                          `module load miniforge3`, with envs_dirs and pkgs_dirs
                          pointed at scratch. Since that is conda and not a
                          .venv, write slurm/env.sh to activate it;

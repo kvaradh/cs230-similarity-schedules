@@ -53,7 +53,7 @@ Everything else is optional. In order, each step gating the next:
 Keep these on the Future Work list in the report rather than attempting them:
 
 **Three of these were later REINSTATED** -- Graph-GA, 10 seeds and full oracle
-coverage all shipped, because the cluster access removed the compute constraint this table
+coverage all shipped, because cluster access removed the compute constraint this table
 was written under. The table is the record of what was triaged on 2026-11-17, not a
 description of the final experiment; the arm count below (90) is likewise superseded by
 the 800-run array.
@@ -213,7 +213,7 @@ and needs no custom logging. Log it per step and the dead-group trace in Phase 3
 ### Throughput, measured
 
 **30.5 s/step on CPU** at G=4 and 24 completion tokens. At ~1,250 updates that is ~10
-hours per run, so 90 runs are not feasible on CPU and the GPU allocation is
+hours per run, so 90 runs are not feasible on CPU and the cluster's GPUs are
 required, not merely preferred. Measure again on the GPU before fixing the budget.
 
 Also: `completions/clipped_ratio` was 1.0 at `max_completion_length=24`, meaning every
@@ -489,8 +489,9 @@ the fallback below rather than spending Phase 2 on it.
 
 ## Pre-flight, before submitting 90 jobs (written 2026-11-25)
 
-Compute is **a Slurm cluster's GPU partition.** Not AWS: the hardware is better suited
-and effectively free.
+Compute is **a Slurm cluster's GPU partition**, not the single cloud GPU this project
+was originally scoped to. The hardware is better suited and effectively free at the
+point of use. Access details are deliberately not recorded in this repository.
 
 The general GPU partition is the right one: this is 90 independent single-GPU jobs on an
 87M policy with 590K trainable parameters, not distributed training. Track B belongs on
@@ -655,7 +656,7 @@ Two tracks that do not depend on each other. Run both.
 
 **Track A, training.** Three arms (fixed, curriculum, loosening) x 3 seeds x 10 leads =
 90 runs. Budget from `docs/02`: ~1,250 updates per run at G=8. Parallelise across the
-allocation; the whole set should be hours, not days, once one run works.
+cluster; the whole set should be hours, not days, once one run works.
 
 - Adopt published hyperparameters rather than discovering them: lr 1e-6 to 1e-5, KL
   beta 0.02-0.1, clip epsilon 0.2.
@@ -1696,11 +1697,12 @@ internal structure.
    `chemprop`, `numpy`, `rdkit`, `scipy` float, and the surrogate is already
    non-bit-reproducible to ±0.04 RMSE. A committed `pip freeze` is the cheapest
    thing that would let someone reproduce the surrogate numbers.
-8. **`slurm/` hard-codes this cluster** four ways (scratch path, `module load
-   SITE_MODULES`, typed `--gres`, partition names). A `slurm/README.md` naming the four
-   lines to edit, plus `env.sh.example`, since `env.sh` is gitignored but
-   sourced unconditionally by six scripts under `set -uo pipefail` *without*
-   `-e`, so a failed source proceeds with whatever `python` is on `PATH`.
+8. **`slurm/` hard-codes this cluster** four ways (scratch path, the module
+   collection it loads, typed `--gres`, partition names). A
+   `slurm/README.md` naming the four lines to edit, plus `env.sh.example`,
+   since `env.sh` is gitignored but sourced unconditionally by six scripts
+   under `set -uo pipefail` *without* `-e`, so a failed source proceeds with
+   whatever `python` is on `PATH`.
 
 ### Structure and verification
 
