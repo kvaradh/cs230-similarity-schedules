@@ -126,30 +126,29 @@ accuracy at a thousandth of the cost. We gate both identically and report that o
 \section{Dataset}
 \label{sec:dataset}
 
-\paragraph{What it is, and what it costs.}
-One row is one compound with one measured potency against cyclin-dependent kinase 2
-(CDK2): \SplitTotal{} curated molecules from ChEMBL \citep{mendez2019chembl},
-activity as pActivity $=-\log_{10}$(molar), so larger is more
-potent; provenance and curation steps are in Appendix~\ref{sec:curation}. The target
-was chosen for its literature, which supplies enough single-endpoint measurement
-to fit a reward model and a crystal structure to redock against as a control
-(\S\ref{sec:oracles}). That literature is also the cost: CDK2 is heavily represented in
-public data, so a learned held-out scorer may be recognising these molecules rather
-than judging them (\S\ref{sec:leakage}). IC50 and $K_i$ are \textbf{never
-pooled}, since IC50 depends on assay conditions where $K_i$ is closer to a
-thermodynamic constant:
-\DataPrimaryEndpoint{} alone is modelled, from ChEMBL only.
+We use CDK2 inhibition data from ChEMBL \citep{mendez2019chembl}: \SplitTotal{}
+curated molecules, one row per compound with one measured potency, recorded as
+pActivity $=-\log_{10}$(molar), so larger is more potent. We model
+\DataPrimaryEndpoint{} alone and never pool it with $K_i$, since IC50 depends on
+assay conditions where $K_i$ is closer to a thermodynamic constant. ChEMBL is the
+only database used; curation is in Appendix~\ref{sec:curation}.
 
-\paragraph{Three jobs.}
-(i) The surrogate trains on a Bemis--Murcko \DataSplitMethod{} split
-\citep{bemis1996properties}, never random, giving
-\SplitTrain/\SplitVal/\SplitTest{} molecules, which tests generalisation to scaffolds
-it has not seen. (ii) The \DataLeads{} evaluation leads are the molecules the
-policy starts from; each is held out of surrogate training on top of that split, while
+We chose CDK2 for its literature, which supplies both the single-endpoint data a
+reward model needs and a crystal structure to redock against as a control
+(\S\ref{sec:oracles}). That is also the cost: CDK2 is so heavily represented in
+public data that a learned held-out scorer may be recognising these molecules rather
+than judging them (\S\ref{sec:leakage}).
+
+The surrogate trains on a Bemis--Murcko \DataSplitMethod{} split
+\citep{bemis1996properties}, never a random one, giving
+\SplitTrain/\SplitVal/\SplitTest{} molecules, which measures how well it generalises
+to scaffolds it has not seen. The \DataLeads{} evaluation leads are what the policy
+starts from, and each is held out of surrogate training on top of that split, while
 the rest of its scaffold family stays in, since a real campaign has
-structure--activity data around its lead. (iii) Those leads and \DataNearLeadPerLead{} near-lead analogs of each make up the
-\DataHoldoutTotal{} molecules every held-out scorer is gated on
-(\S\ref{sec:oracles}), which tests ranking among close analogs instead.
+structure--activity data around its lead. Those leads and \DataNearLeadPerLead{}
+near-lead analogs of each are the \DataHoldoutTotal{} molecules every held-out scorer
+is gated on (\S\ref{sec:oracles}), which asks whether a scorer can rank close analogs
+rather than unfamiliar chemistry.
 
 \section{Methods}
 \label{sec:method}
