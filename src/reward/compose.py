@@ -137,7 +137,7 @@ def score(
     debug when it turns out to be hackable.
     """
     # Standardize before scoring, through the SAME function the training data
-    # went through (CLAUDE.md: "molecules are standardized once, in src/data/,
+    # went through (a project rule: "molecules are standardized once, in src/data/,
     # never ad hoc downstream"). Until 2026-11-27 this path did nothing but
     # MolFromSmiles, so "valid" meant only that RDKit parsed the string -- and
     # RDKit parses a great deal that is not a small molecule. Measured over the

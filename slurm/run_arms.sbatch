@@ -30,7 +30,7 @@
 # tasks over all three cards, so the `fixed` run for a (lead, seed) could train
 # on an L40S while its `curriculum` twin trained on an H100 NVL. Different
 # kernels, different reduction orders: divergence that is NOT the floor
-# schedule, which is the one thing CLAUDE.md requires to be identical between
+# schedule, which is the one thing the design requires to be identical between
 # those two arms. See docs/04 "Pin the GPU model".
 #
 # `nvidia_l40s` is the pin: 14 of the 34 GPUs, tied for the largest pool, and

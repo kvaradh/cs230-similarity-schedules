@@ -162,7 +162,7 @@ def sha256_of(path: Path) -> str:
 def run(cfg: dict, raw_dir: Path, force: bool = False) -> Path:
     """Fetch the raw dump, or reuse the existing one unless force=True.
 
-    data/raw/ is treated as immutable once written (see CLAUDE.md), so reruns of
+    data/raw/ is treated as immutable once written, so reruns of
     the pipeline do not re-pull the network by default.
     """
     raw_dir.mkdir(parents=True, exist_ok=True)

@@ -3,7 +3,7 @@
 
     python scripts/bestofn_candidates.py --bestofn results/bestofn_final2
 
-best-of-N is arm 1 of the four in CLAUDE.md -- the frozen policy, no training,
+best-of-N is arm 1 of the four in docs/00-project-overview.md -- the frozen policy, no training,
 floor fixed at its final value -- and it is the arm that isolates *whether
 training helps at all*. It is not part of the 800-run array, because it does
 not train; it ran once in phase 4 and its molecules have sat unscored by any

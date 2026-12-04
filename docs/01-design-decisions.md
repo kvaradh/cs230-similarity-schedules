@@ -334,7 +334,7 @@ by the similarity floor.
 **Now:** a second validity gate on structural alerts, applied exactly like the
 similarity floor. A flagged molecule scores zero. This is a gate, not a fifth weighted
 component: there is nothing here the policy can trade off against predicted activity,
-so the four-component limit in CLAUDE.md stands.
+so the four-component limit stands.
 
 **Why.** The phase 4 hackability check found the reward preferring hand-built Michael
 acceptors to its own sampled median on three of ten leads. Reweighting cannot fix that.

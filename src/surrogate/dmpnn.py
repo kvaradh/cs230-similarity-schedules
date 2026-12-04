@@ -1,6 +1,6 @@
 """Chemprop D-MPNN ensemble: the frozen reward model.
 
-Structure matters here in one specific way (CLAUDE.md): this model is trained
+Structure matters here in one specific way (docs/00-project-overview.md, section 2): this model is trained
 once and then frozen forever. It never sees anything the policy generates, and
 nothing the policy does updates it. So the only thing this module does is fit
 members and return predictions.
@@ -159,7 +159,7 @@ def train_ensemble(
 def save_ensemble(members, out_dir) -> list:
     """Persist the frozen reward model.
 
-    CLAUDE.md: the surrogate is trained once and then frozen forever. If it is
+    By design the surrogate is trained once and then frozen forever. If it is
     retrained every time something needs to score a molecule, "frozen" is a
     claim rather than a fact, and the reward silently changes between runs.
     """

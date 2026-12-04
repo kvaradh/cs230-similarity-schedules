@@ -14,7 +14,8 @@ judge. If this fails, the oracle is not measuring binding and nothing
 downstream of it means anything (docs/01 pre-registered controls).
 
 Nothing here is on the reward path. Docking is offline evaluation only
-(CLAUDE.md: minutes per complex against tens of thousands of reward calls).
+(docs/01-design-decisions.md: minutes per complex against tens of thousands of
+reward calls).
 """
 from __future__ import annotations
 

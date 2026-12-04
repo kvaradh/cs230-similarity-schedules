@@ -140,7 +140,7 @@ floor_pass_fraction: 0.25
 # molecule scores zero. Added after the hackability check found the reward
 # preferring hand-built Michael acceptors to its own sampled median. This is a
 # gate, not a fifth weighted component -- there is nothing here the policy can
-# trade off against predicted activity, so CLAUDE.md's four-component limit
+# trade off against predicted activity, so the four-component limit
 # stands.
 #
 # Measured over the 1000 best-of-N samples (results/reward_fix/):

@@ -119,6 +119,23 @@ generated before the fix and is **left as written rather than regenerated**, bec
 is the record of what that run produced --- the same reason superseded config copies are
 left alone.
 
+### Ten config copies cite a file that is not in this repository
+
+`reward.yaml` inside `bestofn_final`, `bestofn_final2`, `bestofn_phase4b`,
+`bestofn_relead84347`, `grpo_slice_84347`, `weights_bestofn_phase4`,
+`weights_bestofn_relead84347`, `weights_final`, `weights_final2` and
+`weights_relead84347` carries a comment ending *"so CLAUDE.md's four-component
+limit stands."* `CLAUDE.md` was Claude Code's instruction file; it held the
+project's design rules alongside several hundred lines of session state, and it
+is no longer tracked. The rule it is cited for is real and is stated in
+[`docs/00-project-overview.md`](../docs/00-project-overview.md) section 5; the
+live `configs/reward.yaml` says so directly.
+
+These ten copies are **left exactly as the runs wrote them**, for the same
+reason every superseded config copy is: a config copy is the record of what
+produced a number, and editing one to tidy a reference would make it a record
+of something that never ran.
+
 ### Keeping this index complete
 
 ```bash

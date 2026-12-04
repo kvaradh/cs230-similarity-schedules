@@ -22,7 +22,7 @@ with the no-usable-floor flag) and summary.md.
 Configurations are deduped on `core_smiles`, NOT on `core_label`. A core
 re-probed in a later run gets a fresh label for the same physical core, and
 label-based dedup counted five cores twice and reported 27 configurations where
-there are 22 (CLAUDE.md). Do not reintroduce it, here or in the three other
+there are 22 (results/README.md). Do not reintroduce it, here or in the three other
 scripts that were fixed alongside this one.
 """
 from __future__ import annotations

@@ -331,7 +331,7 @@ loosening).
 **Partly decided 2026-11-10:** a **loosening** arm is in, whatever the primary shape
 turns out to be. Without it, a curriculum arm beating a fixed arm shows that moving the
 floor helps, not that tightening it helps, and that is the claim. Recorded in the arms
-tables in `CLAUDE.md` and the README.
+table in the README.
 
 **Resolved 2026-11-25.** Implemented in `src/policy/schedules.py`.
 

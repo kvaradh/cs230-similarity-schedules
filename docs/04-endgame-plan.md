@@ -339,7 +339,7 @@ re-reported number is computed the defensible way the first time.
 
 ### The sampling fix vindicated the floor calibration, exactly as predicted
 
-`CLAUDE.md` recorded that the 0.16-0.71 pass-rate scatter in `bestofn_phase4b` was the
+The project record held that the 0.16-0.71 pass-rate scatter in `bestofn_phase4b` was the
 single-seed draw rather than a calibration fault, and that the floors in `cores.yaml`
 were sound. That is now measured rather than argued.
 
@@ -540,7 +540,7 @@ on an H100. Different cards run different matmul kernels and different reduction
 so the two trajectories diverge for a reason that is not the floor schedule.
 
 This is the one confound in the design that is created by the cluster rather than by the
-code, and it is invisible after the fact unless the device is recorded. CLAUDE.md's rule
+code, and it is invisible after the fact unless the device is recorded. The design's rule
 is that everything except the floor schedule must be identical between `fixed-GRPO` and
 `curriculum-GRPO`; a mixed-hardware array breaks it quietly.
 
@@ -1145,7 +1145,7 @@ here checks the poses of the generated molecules, which are the ones the result 
 
 When to revisit: if the arm comparison comes out marginal and every additional piece of
 defensibility matters. It is roughly an hour of work plus one dependency
-(`posebusters`), which CLAUDE.md requires asking before adding.
+(`posebusters`), a new dependency, which would have to be justified first.
 
 ### First cell verified: `1/1 cells are controlled comparisons` (2026-11-27)
 
@@ -1255,7 +1255,7 @@ quantity, hard.
 
 ### 2. best-of-N was never scheduled for an oracle
 
-`best-of-N` is arm 1 of the four in CLAUDE.md -- the frozen policy, the arm
+`best-of-N` is arm 1 of the four in `docs/00-project-overview.md` -- the frozen policy, the arm
 that isolates *whether training helps at all* -- and because it does not
 train, it is not in the 800-run array. Its 20,000 molecules had sat unscored
 by any oracle since phase 4.
@@ -1770,7 +1770,7 @@ internal structure.
 ### Structure and verification
 
 9. **Unify the molecule key.** One concept, two implementations with opposite
-   null handling (see CLAUDE.md). Measured: 0 unparseable rows in 15,879
+   null handling. Measured: 0 unparseable rows in 15,879
    sampled, so it does not fire — but it is the same stage pair where the
    raw-vs-standardized error cost a day. One function, drop-vs-fallback as an
    explicit argument. **Held because the endpoint is computing through both
@@ -1782,7 +1782,7 @@ internal structure.
     pure, all deterministic, all ten minutes of work.
 11. **Move the primary endpoint into `src/eval/metrics.py`.** 624 lines of
     entry point, `main()` alone 231, so the headline statistic is neither
-    importable nor testable — and CLAUDE.md's layout already claims the module
+    importable nor testable — and the repository layout already claims the module
     exists.
 12. **Validate the shard index.** `score_candidates.py` does not check
     `0 <= shard < n_shards`; a bad pair prints "0 molecules", exits 0 and writes

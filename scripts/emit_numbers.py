@@ -12,7 +12,7 @@ upstream artifact was replaced -- which happened three times (the lead swap,
 the tautomer-curation fix, the reward-weight re-derivation), each time
 invalidating numbers scattered across prose that nobody re-greps.
 
-Two writeups have to agree with each other and with `results/`, and CLAUDE.md
+Two writeups have to agree with each other and with `results/`, and the project
 requires that "which settings produced this" never be ambiguous. Hand-copying
 cannot deliver that. So the report cites macros, this script generates them
 from the artifacts on disk, and a stale number becomes impossible rather than

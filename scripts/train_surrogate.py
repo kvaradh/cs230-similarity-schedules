@@ -7,7 +7,7 @@ Trains a 5-member Chemprop D-MPNN ensemble plus ECFP4 ridge and ECFP4 random
 forest on the scaffold-disjoint split, then reports RMSE and Spearman on the
 test split and the ensemble uncertainty calibration table.
 
-The surrogate is the reward model and is frozen after this (CLAUDE.md). It
+The surrogate is the reward model and is frozen after this (docs/00-project-overview.md). It
 never sees policy output and nothing the policy does updates it.
 
 Outputs land in results/<run_id>/ with a copy of the config.
