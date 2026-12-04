@@ -6,10 +6,16 @@ nothing the policy does updates it. So the only thing this module does is fit
 members and return predictions.
 
 The ensemble is five members differing only by seed. Where they disagree, we
-are off the training distribution, and that disagreement becomes the
-uncertainty penalty in the reward (mean - lambda * std). Whether disagreement
-actually predicts error is a verification item, not an assumption, which is
-what calibration.py measures.
+are off the training distribution, and that disagreement feeds the reward's
+uncertainty penalty. The penalty is a FLAT deduction above a measured
+uncertainty threshold, not the linear `mean - lambda * std` the design
+originally called for: the calibration did not support a linear term, so
+lambda is 0. The threshold and the penalty are in configs/reward.yaml, which
+also records why the linear form was withdrawn; they are not repeated here,
+because a number copied into a comment has nothing keeping it true.
+
+Whether disagreement actually predicts error is a verification item, not an
+assumption, and src/surrogate/evaluate.py is what measures it.
 """
 from __future__ import annotations
 

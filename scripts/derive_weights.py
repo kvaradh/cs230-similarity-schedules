@@ -20,6 +20,16 @@ log-reward variation each candidate weighting gives each component.
 
 Rerun this after any change to the surrogate or to sampling: both move the
 activity component's distribution, and the weights follow from it.
+
+Reads: a best-of-N run's all_scored.csv, and configs/reward.yaml. Writes, into
+results/<run_id>/: weight_shares.json (the measured log-spreads, the variance
+share each candidate weighting achieves, and `recommended_weights` /
+`recommended_achieves` -- which emit_numbers.py reads, and which it
+cross-checks against configs/reward.yaml before emitting any macro, so a
+derivation that has drifted from the live config omits the numbers instead of
+printing stale ones), component_distributions.csv (one row per component:
+percentiles, the saturation fraction, and both the plain and the robust
+log-spread), and a copy of reward.yaml.
 """
 from __future__ import annotations
 

@@ -33,6 +33,12 @@ multi-seed sampling pass, so there is no per-seed structure to recover; `seed`
 is written as -1 and the arm simply contributes no between-seed variance.
 Treating its draws as pseudo-seeds would manufacture replicates that do not
 exist.
+
+Reads: the best-of-N run's all_scored.csv, and results/arm_*/summary.json for
+each lead's evaluation floor. Writes one file: candidates_bestofn.csv, in the
+best-of-N run directory unless --out says otherwise, in the same schema an arm
+writes so score_candidates.py and compute_endpoint.py consume it as an arm
+under arm_label "best-of-N".
 """
 from __future__ import annotations
 

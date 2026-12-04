@@ -17,6 +17,14 @@ It also produces two things the design needs:
   sampled population. If any beats the sampled median, the reward is
   exploitable and gets fixed now rather than diagnosed in week four
   (docs/02 phase 4).
+
+Reads: configs/{reward,data,cores}.yaml, the processed activity table, and
+results/<surrogate-run>/members/. Writes, into results/<run_id>/:
+all_scored.csv (every sampled molecule with its components, which
+derive_weights.py and bestofn_candidates.py both read by name),
+best_of_n_summary.csv (per-lead top-k and pass rates), hackability.csv (the
+hand-built molecules against the sampled median), verdict.json, and copies of
+reward.yaml and cores.yaml as the record of what produced the run.
 """
 from __future__ import annotations
 
@@ -90,14 +98,20 @@ def main() -> int:
     ap.add_argument("--cores", type=Path, default=REPO / "configs/cores.yaml")
     ap.add_argument("--reward-config", type=Path, default=REPO / "configs/reward.yaml")
     ap.add_argument("--data-config", type=Path, default=REPO / "configs/data.yaml")
-    # surrogate_relead84347, not surrogate_phase2: the committed baseline
-    # (results/bestofn_final) was produced against the post-swap surrogate, and
-    # configs/reward.yaml's weights and uncertainty threshold were derived
-    # against it too. Defaulting to phase2 meant a re-run silently scored
-    # against a different reward model than the one the arms use, which is the
-    # kind of difference that reads as a result.
-    ap.add_argument("--surrogate-run", default="surrogate_relead84347",
-                    help="results/<run>/members/ holding the frozen ensemble")
+    # surrogate_notautomer, not surrogate_relead84347 and not surrogate_phase2:
+    # the committed baseline (results/bestofn_final2) was produced against the
+    # post-audit surrogate, and configs/reward.yaml's weights and uncertainty
+    # threshold were derived against that one too. Defaulting to an earlier
+    # generation meant a re-run silently scored against a different reward
+    # model than the one the arms use, which is the kind of difference that
+    # reads as a result. The default has been wrong once already, which is the
+    # argument for naming the generation here rather than trusting the caller
+    # to pass it; results/README.md says which generation may be quoted.
+    ap.add_argument("--surrogate-run", default="surrogate_notautomer",
+                    help="results/<run>/members/ holding the frozen ensemble. "
+                         "Must match the surrogate the committed runs used; "
+                         "results/README.md records which generation may be "
+                         "quoted.")
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--accelerator", default="cpu")
     ap.add_argument("--seed", type=int, default=0)

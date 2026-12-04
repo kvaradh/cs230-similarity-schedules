@@ -55,6 +55,14 @@ Boltz ~23 s on an L40S):
 The box is 2.5 A padding per side and the exhaustiveness matches the
 redocking control, because a setup is only validated at the settings it was
 validated at.
+
+Reads: the candidate CSVs named by --candidates, the cached MSA for Boltz, the
+receptor assets for Vina, and any file given to --prescored. Writes, into
+--out-dir (results/oracle_<scorer>/ by default): shard_NNNN.csv per shard, plus
+map_NNNN.json and the in_NNNN/ and pred_NNNN/ directories for a Boltz shard.
+`--merge` collapses every shard, and any --merge-dirs given, into
+**results/oracle_<scorer>.csv**, dropping unscored rows and deduplicating on
+SMILES; that merged file is the one compute_endpoint.py reads by name.
 """
 from __future__ import annotations
 
@@ -352,6 +360,20 @@ def main() -> int:
         msa = boltz.find_msa()
         # Names must be filesystem-safe and map back to the SMILES, so they
         # are indices into this shard's list and the mapping is written out.
+        #
+        # THE INDEX IS POSITIONAL, AND `todo` IS NOT STABLE. It shrinks when
+        # this shard resumes from its own CSV and again when --prescored
+        # removes molecules scored elsewhere, so m000123 means a different
+        # molecule on a second invocation than it did on the first. Boltz keys
+        # its prediction cache by that name and does not re-predict a name it
+        # already has (src/eval/boltz.py), so a pass pointed at an out-dir an
+        # earlier pass filled would read the earlier molecule's affinity and
+        # record it here as this molecule's -- a confident number for the wrong
+        # structure, undetectable downstream. boltz.run refuses a non-empty
+        # prediction directory for exactly this reason; the recovery is a new
+        # --out-dir, or deleting pred_<shard>/ and rescoring it. Note that the
+        # Vina branch above appends and resumes safely, and this one does not:
+        # it rewrites `dest` outright, so a boltz shard is rescored whole.
         items = {f"m{i:06d}": s for i, s in enumerate(todo)}
         (out_dir / f"map_{args.shard:04d}.json").write_text(
             json.dumps(items, indent=2) + "\n")

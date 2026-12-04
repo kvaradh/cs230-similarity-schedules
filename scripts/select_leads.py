@@ -12,6 +12,14 @@ ChEMBL mints a fresh assay_chembl_id per document, so one experiment
 re-deposited across several papers looks like several independent assays. This
 script instead drops records flagged `potential_duplicate` and counts distinct
 `document_chembl_id` values among what remains.
+
+Reads: the raw ChEMBL dump under data/raw/ and the curated activity table.
+Writes, into --out (results/lead_selection/ by default): shortlist.csv (every
+considered molecule with its screening criteria and whether it was picked),
+leads.txt (the ten picks) and backups.txt (the ranked replacements, which is
+what the CHEMBL211514 disqualification drew from). None of these is the live
+list -- configs/evaluation_leads.txt is, and it is committed and settled, so
+this script documents how that list was reached rather than regenerating it.
 """
 from __future__ import annotations
 

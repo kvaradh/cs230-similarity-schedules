@@ -17,6 +17,12 @@ field's conventional pass mark is <= 2.0 A on the top pose; docs/01 commits only
 to "report RMSD" and sets no threshold, so this script reports rather than
 judges, and prints the conventional bands so the number can be read against
 them.
+
+Reads: the receptor assets under src/eval/assets/. Writes, into
+results/<run_id>/: redock_control.json (the RMSDs, the box, and the run
+settings -- the quotable artifact), plus the intermediates the RMSD was
+computed from, kept so the number can be re-checked rather than only re-run:
+receptor.pdb, crystal_ligand.pdb, receptor.pdbqt and redocked_poses.pdbqt.
 """
 from __future__ import annotations
 

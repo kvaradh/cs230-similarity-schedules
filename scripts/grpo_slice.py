@@ -18,6 +18,12 @@ The reward is the real reward. A stand-in reward tests the trainer and nothing
 else -- the earlier length-based probe trained happily while every completion
 decoded to None, because a length reward does not care whether the output is a
 molecule.
+
+Reads: configs/{reward,data,cores}.yaml, the processed activity table, and
+results/<surrogate-run>/members/. Writes, into results/<run_id>/:
+reward_calls.csv (one row per reward call, which is where the seconds-per-call
+figure comes from), trainer_log.csv (TRL's own log history), summary.json (the
+three answers above), args.json, and copies of reward.yaml and cores.yaml.
 """
 from __future__ import annotations
 
@@ -68,7 +74,13 @@ def main() -> int:
     ap.add_argument("--cores", type=Path, default=REPO / "configs/cores.yaml")
     ap.add_argument("--reward-config", type=Path, default=REPO / "configs/reward.yaml")
     ap.add_argument("--data-config", type=Path, default=REPO / "configs/data.yaml")
-    ap.add_argument("--surrogate-run", default="surrogate_relead84347")
+    ap.add_argument("--surrogate-run", default="surrogate_notautomer",
+                    help="results/<run>/members/ holding the frozen ensemble. "
+                         "Must be the surrogate the committed runs used: an "
+                         "earlier generation is a different reward model, so "
+                         "a slice run against one measures a reward the arms "
+                         "never saw. results/README.md says which may be "
+                         "quoted.")
     ap.add_argument("--accelerator", default="cpu")
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--seed", type=int, default=0)

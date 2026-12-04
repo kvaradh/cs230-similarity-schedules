@@ -5,7 +5,7 @@ replicate-noise measurement and the eventual candidate scoring all drive
 Boltz through the same code. The gate's numbers only transfer to the
 candidates if the candidates are scored the same way.
 
-Three things about this interface are load-bearing.
+Four things about this interface are load-bearing.
 
 **The MSA is computed once and reused.** Boltz will otherwise run an MSA
 server per complex, which needs outbound internet -- and the compute nodes
@@ -21,6 +21,19 @@ invariant rather than trusting the caller.
 seeding at all, so an unseeded run is not reproducible -- the pre-registered
 validation gate (Spearman -0.4380) was itself unseeded. Every call here passes
 a seed, and the seed is recorded with the result.
+
+**An output directory is never reused.** Boltz keys its prediction cache by the
+input file's NAME, and `run` below invokes `boltz predict` without
+`--override`, so a prediction already sitting in the output directory is
+accepted as this run's answer without being recomputed. Callers that name
+inputs by position in a list -- `m000123`, as score_candidates.py does -- are
+therefore one directory away from a silent error: a re-run whose molecule list
+differs, because a shard resumed, because `--select` changed, or because
+`--prescored` removed molecules, matches its own index against the earlier
+run's prediction for a DIFFERENT molecule and records a confident affinity for
+the wrong structure. Nothing downstream can detect that, because the number
+looks exactly like a real one. `run` refuses a directory that already holds
+predictions unless the caller says the names still mean the same molecules.
 """
 from __future__ import annotations
 
@@ -112,10 +125,39 @@ def run(input_dir: Path, out_dir: Path, cache: Path, seed: int,
         accelerator: str = "gpu", devices: int = 1,
         diffusion_samples_affinity: int | None = None,
         sampling_steps_affinity: int | None = None,
-        extra: list[str] | None = None) -> BoltzRun:
-    """Invoke `boltz predict`. Defaults are Boltz's own, deliberately."""
+        extra: list[str] | None = None,
+        allow_existing: bool = False) -> BoltzRun:
+    """Invoke `boltz predict`. Defaults are Boltz's own, deliberately.
+
+    `out_dir` must be fresh, and that is the hazard in the module docstring
+    rather than a tidiness preference. Boltz keys its prediction cache by input
+    name and this call omits `--override`, so anything already in `out_dir` is
+    reused as if this run had produced it. Where input names are list indices,
+    pointing a re-run at a directory filled from a different molecule list
+    attaches the earlier molecule's affinity to this one and reports it with
+    full confidence. The guard below refuses that; the `mkdir(exist_ok=True)`
+    beneath it is for the parent directories, not permission to reuse.
+
+    `allow_existing=True` is for callers whose input names ARE molecule
+    identifiers, so that a cached prediction is keyed to the molecule and
+    reusing it is correct -- boltz_replicates.py is the one such caller. Never
+    pass it to silence the guard on index-named inputs: there the right
+    recovery is a new output directory, or deleting this one and rescoring.
+    """
     import time
     out_dir = Path(out_dir)
+    existing = glob.glob(str(out_dir / "**" / "affinity_*.json"),
+                         recursive=True)
+    if existing and not allow_existing:
+        raise FileExistsError(
+            f"{out_dir} already holds {len(existing)} Boltz prediction(s). "
+            "Boltz keys its cache by input NAME and this call omits "
+            "--override, so a re-run whose molecule list differs would attach "
+            "an earlier molecule's affinity to this one and report it as a "
+            "confident score. Point this pass at a NEW out_dir, or delete "
+            "this one and rescore from scratch. allow_existing=True is only "
+            "correct when the input names are molecule identifiers rather "
+            "than positions in a list.")
     out_dir.mkdir(parents=True, exist_ok=True)
     cmd = ["boltz", "predict", str(input_dir), "--out_dir", str(out_dir),
            "--cache", str(cache), "--accelerator", accelerator,

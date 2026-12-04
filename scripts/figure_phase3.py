@@ -13,6 +13,16 @@ failure modes are visually distinct from the usable ones.
 Panel B -- pass fraction against floor, one line per configuration. A usable
 configuration crosses the [0.10, 0.90] band inside the floor range; a
 never-binds one sits along the top; a no-signal one sits along the bottom.
+
+Reads: probe_results.csv and per_sample_tanimoto.csv from each run directory
+given as an argument, plus configs/evaluation_leads.txt. Writes, into --out
+(results/phase3_combined/ by default): phase3_bindingness.pdf and
+phase3_bindingness.png. The PDF is the one the writeup includes.
+
+Generate the writeup's copy with `--compact --only-a`. Without `--compact` the
+same PDF is scaled to about a third of its size in the column and its text
+renders at 2-4pt; `--only-a` drops panel B, which does not survive the single
+column either way.
 """
 from __future__ import annotations
 

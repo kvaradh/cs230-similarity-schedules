@@ -1,10 +1,20 @@
 """Held-out metrics and the ensemble uncertainty calibration check.
 
 The calibration check is a verification item, not a nicety
-(docs/01-design-decisions.md change 2): the reward uses
-`mean - lambda * std`, which only does useful work if ensemble disagreement
-actually predicts error. If it does not, the penalty is injecting noise and
-that has to be known before a reward is built on it.
+(docs/01-design-decisions.md change 2): the reward penalises predicted activity
+where the ensemble disagrees, which only does useful work if ensemble
+disagreement actually predicts error. If it does not, the penalty is injecting
+noise and that has to be known before a reward is built on it.
+
+What this module measured is why the penalty has the shape it has. The linear
+`mean - lambda * std` form change 2 originally specified is NOT supported:
+disagreement predicts error only weakly on the scaffold-disjoint test split,
+and near the leads -- the regime the reward actually operates in -- not
+significantly at all. What holds in both regimes is a threshold effect, so
+lambda is 0 and a flat penalty applies above a measured uncertainty threshold
+instead. configs/reward.yaml carries the current figures and the history of
+that threshold; this module is what recomputes them, so it does not restate
+them.
 """
 from __future__ import annotations
 

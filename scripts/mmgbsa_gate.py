@@ -47,6 +47,15 @@ mode to watch is not a weak rho but an uneven one -- AM1-BCC charge assignment
 through antechamber fails on some structures, and a scorer that silently drops
 molecules is how the first Boltz pass came to cover arms unevenly. Failures
 are counted and reported, never skipped quietly.
+
+Reads: the processed activity table and the receptor assets under
+src/eval/assets/. Writes, into results/<run_id>/: mmgbsa_gate.csv (per-molecule
+MM-GBSA dG, the Vina score on the same poses, heavy-atom count and any failure
+reason, rewritten after every molecule) and summary.json (the run settings and
+every correlation reported above), plus the docking and trajectory
+intermediates under prep*/, poses*/ and mm*/. Under --n-shards those two become
+mmgbsa_gate_NN.csv and summary_NN.json, and --merge collapses the shard CSVs
+back into mmgbsa_gate.csv and summary.json.
 """
 from __future__ import annotations
 

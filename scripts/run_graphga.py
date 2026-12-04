@@ -28,6 +28,16 @@ WHAT IS HELD IDENTICAL to the trained arms:
 
 WHAT IS NOT HELD IDENTICAL, and must not be: there is no floor SCHEDULE. Graph
 -GA is the non-RL control, not a ninth arm.
+
+Reads: configs/graphga.yaml, configs/data.yaml, the reward config the graphga
+config names, the processed activity table, the frozen surrogate ensemble, and
+results/arm_*/summary.json -- for the shared evaluation floor, which is read
+rather than re-derived (see eval_floor_for below). Writes, into
+results/<run_id>/: candidates_<checkpoint_label>.csv in the same schema an arm
+writes, so compute_endpoint.py and graphga_contrast.py consume it as an arm;
+trace.csv (the GA's per-generation best and population statistics);
+summary.json; and copies of graphga.yaml and reward.yaml as the record of what
+produced the run.
 """
 
 from __future__ import annotations
