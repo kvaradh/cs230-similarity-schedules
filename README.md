@@ -400,10 +400,12 @@ python scripts/emit_numbers.py        # -> writeup/numbers.tex, 432 macros
 python scripts/emit_tables.py         # -> writeup/tables_refloor.tex
 ```
 
-Each macro in `writeup/numbers.tex` carries the artifact it came from in a comment beside
-it, so "which run produced this number" is answerable by grep. No number in the report is
-typed by hand — that discipline exists because an earlier draft quoted a surrogate RMSE
-that three upstream changes had silently replaced.
+Both commands are checked against a fresh clone: `emit_numbers.py` reproduces the
+committed `writeup/numbers.tex` **byte for byte**, all 432 macros, no placeholders. Each
+macro carries the artifact it came from in a comment beside it, so "which run produced
+this number" is answerable by grep. No number in the report is typed by hand — that
+discipline exists because an earlier draft quoted a surrogate RMSE that three upstream
+changes had silently replaced, and every one of those numbers was correct when typed.
 
 The reward's central design premise is also checkable in one line, with no data:
 
