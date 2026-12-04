@@ -105,8 +105,7 @@ non-negotiable at every step and the schedule the only difference between arms.
 GuacaMol \citep{brown2019guacamol} separately established that graph genetic
 algorithms match or beat most generative models on goal-directed benchmarks, Graph-GA
 \citep{jensen2019} being the standard instance, so we run it on the identical reward
-rather than quoting the comparison: it beats every arm here too, and part of the gap
-turns out to be search space rather than optimiser.
+rather than quoting the comparison, and it beats every arm here too.
 
 \paragraph{Reward models and over-optimisation.}
 Our reward model is a five-member D-MPNN ensemble \citep{yang2019analyzing}.
@@ -183,11 +182,11 @@ a strong component mask.
 The weights are $(\WeightActivity, \WeightQed, \WeightSa)$ and were \emph{derived, not
 chosen}: each component's contribution to reward variance was measured over
 $\WeightsGatePassing$ gate-passing molecules and the weights set to hit a 60/25/15 split,
-which they achieve at $\ShareActivity/\ShareQED/\ShareSA$\,\%. They are a fixed point: derived from a best-of-$N$ run that already used them, the
-derivation returns them again.
-The uncertainty penalty is a flat deduction above an ensemble-disagreement threshold of
-$\UncertaintyThreshold$, the measured lower edge of the top uncertainty quintile rather
-than a round number.
+which they achieve at $\ShareActivity/\ShareQED/\ShareSA$\,\%. They are a fixed point rather than a circle: the derivation runs on samples drawn
+under the weights it recommends and returns them unchanged, which weights picked by
+hand would not do.
+The uncertainty penalty is a flat deduction above a measured ensemble-disagreement
+threshold (Appendix~\ref{sec:surrcal}).
 
 \paragraph{The floor is a shared quantile, not a shared number.}
 The Tanimoto that admits a given fraction of a lead's samples differs by lead, so one
@@ -198,28 +197,29 @@ pass-fraction space and mapped through each lead's measured floor, so the constr
 stays equally tight \emph{in probability} across leads throughout a run.
 
 \paragraph{Arms.}
-Eight configurations over $\BestofnLeads$ leads and 10 seeds, $\TrainRuns$ runs,
-differing from one another in the floor schedule alone.
-\texttt{verify\_arms.py} checks that mechanically
-(Appendix~\ref{sec:fingerprint}).
+Eight trained configurations -- two fixed floors and six moving
+(Table~\ref{tab:arms}) -- over $\BestofnLeads$ leads and 10 seeds, $\TrainRuns$ runs,
+differing in the floor schedule alone, which \texttt{verify\_arms.py} checks
+mechanically (Appendix~\ref{sec:fingerprint}). best-of-$N$ is untrained and outside
+the array.
 
 \paragraph{Training setup and what was explored.}
-LoRA rank $\TrainLoraRank$ on the attention projections (0.59M trainable
-parameters), $\TrainUpdates$ updates at group size $\TrainGroupSize$, constant learning
+LoRA rank $\TrainLoraRank$ on the attention projections, $\TrainUpdates$ updates at group size $\TrainGroupSize$, constant learning
 rate $\TrainLr$, KL $\beta=\TrainKlBeta$, clip $\epsilon=\TrainClipEpsilon$,
-group-relative reward scaling, $\TrainOptimizer$, completions capped at
+group-relative reward scaling, completions capped at
 $\TrainMaxCompletion$ tokens at temperature $\TrainTemperature$ from $\TrainNPrompts$
 screened prompts. Group size is the one choice the design turned on: a vertical slice
 showed a 10.9\,\% dead-group rate at $G=8$ against 1.3\,\% at $G=16$, and a dead group
 is a wasted update, so $G=16$ was taken despite doubling generation cost. Every value
-here is identical across all $\TrainRuns$ runs, which \texttt{verify\_arms.py} checks;
-the array cost $\TrainGpuHours$ GPU-hours, a mean $\TrainMinutesPerRun$ minutes per
-run, every run on one $\TrainDevice$.
+here is identical across all $\TrainRuns$ runs, and the optimizer, the cost of the
+array and the hardware it ran on are in Appendix~\ref{sec:fingerprint}.
 
 \begin{table}[t]
 \centering
-\caption{The eight configurations. \texttt{fixed@p0.50} is mean-matched to both moving
-arms: a curriculum traversing $p=0.75\to0.25$ trains at an average pass fraction of
+\caption{The arms. \texttt{curriculum} and \texttt{loosening} each stand for three
+shapes -- linear, cosine and step -- so these rows are the eight trained
+configurations and the untrained control.
+\texttt{fixed@p0.50} is mean-matched to both moving arms: a curriculum traversing $p=0.75\to0.25$ trains at an average pass fraction of
 0.50, so comparing it only against \texttt{fixed@p0.25} would confound \emph{movement}
 with a looser \emph{average} constraint.}
 \label{tab:arms}
@@ -231,35 +231,33 @@ configuration & floor ($p$, pass fraction) & isolates \\
 best-of-$N$ (untrained) & fixed, $0.25$         & whether training helps at all \\
 \texttt{fixed@p0.25}    & fixed, $0.25$         & matched destination \\
 \texttt{fixed@p0.50}    & fixed, $0.50$         & matched \emph{mean} constraint \\
-\texttt{curriculum}     & $0.75\rightarrow0.25$ & \textbf{the contribution} \\
+\texttt{curriculum}     & $0.75\rightarrow0.25$ & \textbf{tightening over time} \\
 \texttt{loosening}      & $0.25\rightarrow0.75$ & direction, not mere movement \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The two moving arms each run in linear, cosine and step shapes.
-
 \paragraph{A non-RL baseline.}
-These arms isolate the \emph{schedule}; none of them answers whether any of
-this beats a genetic algorithm. We therefore add Graph-GA \citep{jensen2019} as an external control: the graph
+These arms isolate the \emph{schedule} and say nothing about whether any of it beats
+a genetic algorithm. Graph-GA \citep{jensen2019} is the external control: the graph
 crossover and seven-operator mutation set GuacaMol \citep{brown2019guacamol} uses as
-its baseline, run through \texttt{mol\_ga} with the operators left unmodified, since a
-hand-rolled GA that underperforms is indistinguishable from evidence that GRPO
-wins. It optimizes the \emph{same} reward at the \emph{same} per-lead floor,
+its baseline, run through \texttt{mol\_ga} unmodified, since a hand-rolled GA that
+underperforms is indistinguishable from evidence that GRPO wins. It optimizes the \emph{same} reward at the \emph{same} per-lead floor,
 starting from the lead and mutants of it. Budget matching is the whole claim and
 the two conventions disagree, so we match on \emph{distinct} molecules, the more generous reading for the baseline,
 under which it still \emph{proposes}
 $\GraphGaProposalRatioMin{}$--$\GraphGaProposalRatioMax{}\times$ GRPO's budget.
-It is not a strawman: every run found gate-passing molecules, and
-\GraphGaStoppedConverged{} of \GraphGaRuns{} stopped on convergence rather than
-on a limit we imposed (Appendix~\ref{sec:gacontrast}).
+Every run found gate-passing molecules, and
+\GraphGaStoppedConverged{} of \GraphGaRuns{} stopped on convergence, not on a limit of
+ours (Appendix~\ref{sec:gacontrast}).
 
 \paragraph{Endpoint.}
 The surrogate cannot judge the result, since the policy spent the run optimizing
 against it, so judgment comes from scorers held out of training entirely. The primary
 endpoint is the per-lead \textbf{mean rank change relative to the starting lead},
 computed separately per scorer and paired across leads with bootstrap intervals; the
-agreement-conditioned fraction is confirmatory. Both were pre-registered before any arm
+agreement-conditioned fraction -- the share ranked above the lead by \emph{both}
+scorers -- is confirmatory. Both were pre-registered before any arm
 was trained. Two details are not cosmetic: ranks are pooled per (lead, scorer) and
 converted to percentiles on a 0-to-1 scale, so every arm is measured on one ruler and leads with different
 candidate counts are commensurable; and the per-lead mean is over \emph{distinct
@@ -295,9 +293,9 @@ of docking scoring functions rather than a defect here, and it is the risk this 
 had already been moved off raw docking deltas.
 
 Boltz-2 therefore carries the primary claim. The Vina arm is still reported, since suppressing a pre-registered endpoint for coming
-out uninformative would be worse, but no conclusion rests on it, and the confirmatory agreement endpoint is reported \emph{as
-compromised}, since agreement between a working scorer and an uninformative one adds
-noise and a size bias rather than specificity. The study rests on one validated oracle,
+out uninformative would be worse, but no conclusion rests on it, and the confirmatory agreement endpoint is \emph{compromised}:
+agreement between a working scorer and an uninformative one adds noise and a size
+bias rather than specificity. The study rests on one validated oracle,
 which is the single largest reduction in the strength of the claim: a third scorer,
 MM-GBSA, failed the same gate and was abandoned on reproducibility rather than on its
 $p$-value (Appendix~\ref{sec:posesel}), so no physics-based scorer carries an affinity
@@ -395,9 +393,8 @@ enlarged pool $\EndpointPrimaryDiff$ becomes $\PoolWithBaselinePrimaryBoltz$
 \section{Conclusion, Future Work and Code}
 
 The schedule moves the constrained quantity, the arms are provably identical before it
-moves, and it makes the optimisation markedly more efficient. That gain belongs to
-the average constraint a schedule implies rather than to scheduling
-($p=\DeadCurVsMatchedP$), and none of it reaches the molecules. The best method on
+moves, and it makes the optimisation markedly more efficient. That gain belongs to the average constraint rather than to
+scheduling ($p=\DeadCurVsMatchedP$), and none of it reaches the molecules. The best method on
 the shared reward was not an arm but Graph-GA, and part of that gap is diagnosable:
 it searches a larger action space, because a Tanimoto floor does not enforce
 scaffold retention.
@@ -561,6 +558,9 @@ seed and that the arms genuinely begin from a common point, something the finger
 check, since it verifies that the code was identical, not that the behaviour
 was.
 
+The optimizer is \texttt{\TrainOptimizer}. The array cost $\TrainGpuHours$ GPU-hours
+at a mean of $\TrainMinutesPerRun$ minutes per run, every run on one \TrainDevice{}.
+
 \section{Mode collapse}
 \label{sec:collapsedetail}
 \label{sec:collapse}
@@ -635,7 +635,9 @@ one frozen surrogate, so this affects absolute scores and not the comparison.
 $\rho(\sigma,|\text{error}|)$ is $\SurrogateStdErrorSpearman$ on the scaffold-disjoint
 test split but only $0.0670$ ($p=0.73$) on near-lead analogs, the regime the reward actually works in. The flat top-quintile penalty is what the data supports
 ($\UncertaintyTopQuintileMAE$ against $\UncertaintyLowerFourMAE$, a ratio of
-$\UncertaintyRatio$); a linear $\mu-\lambda\sigma$ penalty is not.
+$\UncertaintyRatio$); a linear $\mu-\lambda\sigma$ penalty is not. The threshold is
+$\UncertaintyThreshold$, the measured lower edge of that quintile rather than a round
+number.
 
 
 \section{The non-RL baseline: full contrast}
