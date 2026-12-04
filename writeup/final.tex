@@ -271,9 +271,7 @@ molecules}, not draws, because the policy mode-collapses
 
 A scorer that cannot rank molecules whose activity is \emph{known} cannot rank
 molecules whose activity is not, so Boltz-2 and Vina went through the same
-pre-registered gate on the \DataHoldoutTotal{} molecules of \S\ref{sec:dataset}. They did not behave the
-same way, which is this report's main methodological contribution. Two controls come
-first, both in Appendix~\ref{sec:oracledetail}: redocking the crystal ligand from
+pre-registered gate on the \DataHoldoutTotal{} molecules of \S\ref{sec:dataset}. They did not behave the same way. Two controls come first, both in Appendix~\ref{sec:oracledetail}: redocking the crystal ligand from
 scratch recovers it to a median core RMSD of $\RedockCoreMedian$\,\AA, and Boltz-2's
 replicate noise is small against the spread it must rank (signal-to-noise
 $\BoltzNoiseSnr$).
@@ -385,7 +383,7 @@ $\GraphGaContrastTanimotoArm$) each cell's best molecule retains the committed c
 $\GraphGaContrastCoreKeptGa/\GraphGaContrastCoreCells$ cells for the baseline and
 $\GraphGaContrastCoreKeptArm/\GraphGaContrastCoreCells$ for every arm, retention being
 structural because the policy decorates fixed attachment points. Part of the gap is a search-space gap, not an optimiser gap alone. The scorers disagree: Boltz-2 puts the baseline ahead and Vina reverses the
-ordering, which we read as further evidence against Vina
+ordering, which the gate result settles in Boltz-2's favour
 (Appendix~\ref{sec:gacontrast}). The primary is unaffected: in the
 enlarged pool $\EndpointPrimaryDiff$ becomes $\PoolWithBaselinePrimaryBoltz$
 ($p=\PoolWithBaselinePrimaryBoltzP$), same sign and lead count.
