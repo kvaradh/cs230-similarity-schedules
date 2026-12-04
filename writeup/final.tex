@@ -79,14 +79,13 @@ update is wasted. A tight floor therefore spends updates on nothing, while one t
 begins loose and tightens spends them and still arrives at the same place. Whether
 that helps the \emph{molecules} is the unasked question this project asks.
 
-\textbf{The input to our algorithm is a lead-derived core}: the scaffold held fixed
+The input to our algorithm is a lead-derived core: the scaffold held fixed
 with attachment points marked, written as a SAFE string \citep{noutahi2024safe}, in
-which changing one side chain is a local token edit. \textbf{We use a GPT-2-style
-chemistry language model, LoRA-adapted and fine-tuned with GRPO
-\citep{shao2024deepseekmath}, to output a decorated molecule.} Reward comes from a
-frozen five-member D-MPNN ensemble \citep{yang2019analyzing} predicting pActivity
-against CDK2, with drug-likeness and synthetic accessibility, gated on Tanimoto
-similarity to the lead. Only the gate moves, and only in one arm.
+which changing one side chain is a local token edit. We use a GPT-2-style chemistry language model,
+LoRA-adapted and fine-tuned with GRPO \citep{shao2024deepseekmath}, to output a
+decorated molecule. Reward is a frozen surrogate's predicted
+CDK2 activity, combined with drug-likeness and synthetic accessibility and gated on
+Tanimoto similarity to the lead. Only the gate moves, and only in one arm.
 
 Across \TrainRuns{} runs, the schedule does what it was designed to do and does not
 reach the molecules; and an off-the-shelf genetic algorithm on the same reward beats
