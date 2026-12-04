@@ -178,8 +178,10 @@ R = \Big(\textstyle\prod_k x_k^{w_k}\Big)^{1/\sum_k w_k}
 \]
 with $x_k$ the uncertainty-penalized predicted activity, QED
 \citep{bickerton2012qed} and inverted synthetic accessibility \citep{ertl2009sa}. $T\in[0,1]$ is ECFP4 Tanimoto, a fingerprint overlap with the starting lead
-$\ell$, and $\tau$ the floor. The alert set is Brenk \citep{brenk2008lessons} and
-PAINS \citep{baell2010pains}, and the descriptors are RDKit's \citep{rdkit}. The mean
+$\ell$, and $\tau$ the floor. The alert set is a targeted reactive-electrophile
+SMARTS list rather than the broad Brenk \citep{brenk2008lessons} and PAINS
+\citep{baell2010pains} catalogs, which reject a far larger share of legitimate
+samples; the descriptors are RDKit's \citep{rdkit}. The mean
 is geometric
 so that any component near zero collapses the score, which an arithmetic mean would let
 a strong component mask.
