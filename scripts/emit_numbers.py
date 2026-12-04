@@ -262,6 +262,16 @@ def main() -> int:
           "configs/data.yaml", "{:d}")
     N.add("data leads", dcfg["evaluation_leads"]["n"], "configs/data.yaml",
           "{:d}")
+    # Both totals are quoted in prose, so they are derived here rather than
+    # typed into the report: the near-lead set, and the held-out set the oracle
+    # gates run on. A hand-typed total is how the milestone came to quote a
+    # surrogate RMSE that three upstream changes had already replaced.
+    _n_leads = dcfg["evaluation_leads"]["n"]
+    _n_near = dcfg["evaluation_leads"]["near_lead_per_lead"]
+    N.add("data near lead total", _n_leads * _n_near, "configs/data.yaml",
+          "{:d}")
+    N.add("data holdout total", _n_leads + _n_leads * _n_near,
+          "configs/data.yaml", "{:d}")
     prov = REPO / "data/raw" / f"{dcfg['target']['chembl_id']}_provenance.json"
     if prov.exists():
         j = json.loads(prov.read_text())

@@ -145,9 +145,9 @@ The split is Bemis--Murcko \DataSplitMethod{} \citep{bemis1996properties}, never
 at \DataSplitFracTrain/\DataSplitFracVal/\DataSplitFracTest{}, giving \SplitTrain/\SplitVal/\SplitTest{} molecules. Two further sets carry the evaluation: the
 \DataLeads{} evaluation leads, excluded from surrogate training \emph{individually}
 rather than by scaffold family, and \DataNearLeadPerLead{} near-lead analogs per lead
-(30 in all, pActivity $\BoltzGatePActivityMin$--$\BoltzGatePActivityMax$). The
+(\DataNearLeadTotal{} in all, pActivity $\BoltzGatePActivityMin$--$\BoltzGatePActivityMax$). The
 scaffold-disjoint split measures unfamiliar chemistry; the near-lead set measures the
-regime the reward operates in. Those 40 molecules are also exactly the set the held-out
+regime the reward operates in. Those \DataHoldoutTotal{} molecules are also exactly the set the held-out
 scorers are gated on (\S\ref{sec:oracles}).
 
 \section{Methods}
@@ -185,17 +185,17 @@ than a round number.
 
 \paragraph{The floor is a shared quantile, not a shared number.}
 The Tanimoto that admits a given fraction of a lead's samples differs by lead, so one
-numeric floor would impose a different tightness on each. The floor is therefore a fixed quantile of the \emph{frozen} policy's per-lead similarity distribution, so
-that the quantile is shared and the numeric value is not. Schedules are interpolated
-in pass-fraction space and mapped through each lead's measured floor, which keeps the constraint equally
-tight \emph{in probability} across leads throughout a run.
+numeric floor would impose a different tightness on each. The floor is therefore a
+fixed quantile of the \emph{frozen} policy's per-lead similarity distribution: the
+quantile is shared, the numeric value is not. Schedules are interpolated in
+pass-fraction space and mapped through each lead's measured floor, so the constraint
+stays equally tight \emph{in probability} across leads throughout a run.
 
 \paragraph{Arms.}
 Eight configurations over $\BestofnLeads$ leads and 10 seeds, $\TrainRuns$ runs,
-differing from one another in the floor schedule alone. \texttt{verify\_arms.py} checks that mechanically. Its fingerprint covers the
-configuration, the git SHA, a hash of eighteen source files, library versions and the
-GPU model, and it reports how many (lead, seed) cells are valid controlled
-comparisons.
+differing from one another in the floor schedule alone.
+\texttt{verify\_arms.py} checks that mechanically
+(Appendix~\ref{sec:fingerprint}).
 
 \paragraph{Training setup and what was explored.}
 LoRA rank $\TrainLoraRank$ on the attention projections (0.59M trainable
@@ -267,7 +267,7 @@ molecules}, not draws, because the policy mode-collapses
 
 A scorer that cannot rank molecules whose activity is \emph{known} cannot rank
 molecules whose activity is not, so both held-out scorers went through the same
-pre-registered gate on the 40 molecules of \S\ref{sec:dataset}. They did not behave the
+pre-registered gate on the \DataHoldoutTotal{} molecules of \S\ref{sec:dataset}. They did not behave the
 same way, which is this report's main methodological contribution. Two controls come
 first, both in Appendix~\ref{sec:oracledetail}: redocking the crystal ligand from
 scratch recovers it to a median core RMSD of $\RedockCoreMedian$\,\AA, and Boltz-2's
@@ -372,8 +372,8 @@ and the effect does not reach the molecules.
 Graph-GA optimises the \emph{same} reward and finds better molecules than every
 arm. Best reward reached per (lead, seed) cell is
 $\GraphGaContrastBestRewardGa$ against $\GraphGaContrastBestRewardArm$ for \GraphGaContrastReferenceArm{}, a paired per-lead difference of
-$\GraphGaContrastRewardDiff$ ($p=\GraphGaContrastRewardP$), with no arm winning
-on a single one of the $\GraphGaContrastNLeads$ leads, and subsampling the
+$\GraphGaContrastRewardDiff$ ($p=\GraphGaContrastRewardP$), with no arm winning on a single one of the
+$\GraphGaContrastNLeads$ leads, and subsampling the
 baseline to the arms' distinct-molecule count leaves it unchanged
 (Appendix~\ref{sec:gacontrast}).
 
@@ -382,45 +382,41 @@ the lead (mean Tanimoto $\GraphGaContrastTanimotoGa$ against
 $\GraphGaContrastTanimotoArm$) each cell's best molecule retains the committed core in
 $\GraphGaContrastCoreKeptGa/\GraphGaContrastCoreCells$ cells for the baseline and
 $\GraphGaContrastCoreKeptArm/\GraphGaContrastCoreCells$ for every arm, retention being
-structural because the policy decorates fixed attachment points. Part of the gap is a
-search-space gap rather than an optimiser gap, and the sharper reading is about our own
-instrument (\S\ref{sec:floorproxy}). The scorers disagree about the baseline: Boltz-2 puts it ahead, and Vina confidently
-reverses the ordering. We read that as further evidence against Vina (Appendix~\ref{sec:gacontrast}). The primary is unaffected: in the
+structural because the policy decorates fixed attachment points. Part of the gap is a search-space gap, not an optimiser gap alone. The scorers disagree: Boltz-2 puts the baseline ahead and Vina reverses the
+ordering, which we read as further evidence against Vina
+(Appendix~\ref{sec:gacontrast}). The primary is unaffected: in the
 enlarged pool $\EndpointPrimaryDiff$ becomes $\PoolWithBaselinePrimaryBoltz$
 ($p=\PoolWithBaselinePrimaryBoltzP$), same sign and lead count.
 
 \section{Conclusion, Future Work and Code}
 
 The schedule moves the constrained quantity, the arms are provably identical before it
-moves, and it makes the optimisation markedly more efficient, but that gain belongs to the average constraint a schedule implies rather than to scheduling
-($p=\DeadCurVsMatchedP$), and none of it reaches the molecules. The highest-performing
-method on the shared reward was not an arm but Graph-GA, and part of that gap is
-diagnosable: it searches a larger action space, because a Tanimoto floor does not
-enforce scaffold retention.
+moves, and it makes the optimisation markedly more efficient. That gain belongs to
+the average constraint a schedule implies rather than to scheduling
+($p=\DeadCurVsMatchedP$), and none of it reaches the molecules. The best method on
+the shared reward was not an arm but Graph-GA, and part of that gap is diagnosable:
+it searches a larger action space, because a Tanimoto floor does not enforce
+scaffold retention.
 
 \paragraph{The validation set is inside the oracle's training corpus.}
-All 40 validation molecules have measured activity, so they are in ChEMBL, so they are
-in Boltz-2's training data: $\BoltzGateSpearman$ is an optimistic ceiling for novel
-molecules and nothing here bounds how far it degrades off-distribution. A consistent diagnostic:
-Boltz-2 places the known lead at mean percentile $\LeadPrBoltzMean$ of the
-$\PoolSizePerLead$ novel molecules per lead, at the ceiling for
-$\LeadPrBoltzAtCeiling$ of ten, where Vina places it at $\LeadPrVinaMean$. Recall and
-the leads being better are not separable here.
+All \DataHoldoutTotal{} validation molecules have measured activity, so they are in
+ChEMBL and so in Boltz-2's training data: $\BoltzGateSpearman$ is an optimistic
+ceiling for novel molecules, and nothing bounds how far it degrades off-distribution.
+Where the oracle places the known leads agrees (Appendix~\ref{sec:oracledetail}).
 
 \paragraph{A Tanimoto floor is a loose proxy for the scaffold.}
 \label{sec:floorproxy}
-The floor is this study's entire instrument and stands in for ``stay near the
-lead''; \S\ref{sec:baseline} shows the substitution is loose, since at matched
-similarity the baseline abandoned the committed core anyway. Our arms are unaffected, since their action space makes retention structural. But a
-schedule on Tanimoto schedules a fingerprint overlap, and an unconstrained generator
-would need a constraint naming the scaffold. It is also one target, with floors needing recalibration
-elsewhere.
+The floor is this study's entire instrument, standing in for ``stay near the
+lead'', and \S\ref{sec:baseline} shows the substitution is loose: at matched
+similarity the baseline abandoned the committed core anyway. Our arms are
+unaffected, their action space making retention structural, but a schedule on
+Tanimoto schedules a fingerprint overlap, and an unconstrained generator would need
+a constraint naming the scaffold. Floors also need recalibration on another target.
 
-\paragraph{Future work.} More leads are the binding constraint on power, and that needs a target whose
-qualifying leads do not all sit in the surrogate's training split. Two further directions follow from the results: a constraint that names the scaffold
-rather than a fingerprint overlap, and a second validated oracle, since two of three
-failed the same gate. Code is available at
-\url{https://github.com/kvaradh/cs230-similarity-schedules}.
+\paragraph{Future work.} More leads are the binding constraint on power, and
+that needs a target whose qualifying leads do not all sit in the surrogate's
+training split. The other need is a second validated oracle.
+Code: \href{https://github.com/kvaradh/cs230-similarity-schedules}{github.com/kvaradh/cs230-similarity-schedules}.
 
 \section{Contributions}
 Solo project. The author designed the study, curated the data, trained the
@@ -522,6 +518,13 @@ always generated and the wide box only mis-ranks it. A docking score therefore c
 the misconfigured setup scores better; only a pose-level control separates them. Ligand
 charge state, the initial hypothesis for the near-miss, turned out not to matter.
 
+\paragraph{The oracle recognises the leads, which is what recall looks like.}
+Boltz-2 places the known lead at mean percentile $\LeadPrBoltzMean$ of the
+$\PoolSizePerLead$ novel molecules per lead, at the ceiling for
+$\LeadPrBoltzAtCeiling$ of ten, where Vina places it at $\LeadPrVinaMean$. The leads
+being genuinely better than their decorations and the oracle having memorised them
+are not separable here.
+
 \paragraph{The working oracle is reproducible.}
 Because the gate ran unseeded, and because run-to-run variation in Boltz-2 affinity has
 been reported at the order of the differences being ranked here, replicate noise was
@@ -536,15 +539,21 @@ sign, and $\BoltzTopkRetained$ of top-25 membership is retained between replicat
 measures \emph{seed} variance with the protein and cached MSA held fixed, which is the variance relevant to ``is one
 replicate enough'' rather than sensitivity to a different MSA or conformer.
 
-\section{The pre-divergence control}
+\section{The source fingerprint, and the pre-divergence control}
+\label{sec:fingerprint}
+
+\texttt{verify\_arms.py} checks mechanically that the arms differ in the floor
+schedule alone. Its fingerprint covers the configuration, the git SHA, a hash of
+eighteen source files, library versions and the GPU model, and it reports how many
+(lead, seed) cells are valid controlled comparisons.
 
 At the initial checkpoint all eight arms report identical rank change and
 identical unique-molecule counts. This is the expected result and it is
 reported as a control: before the schedules diverge the arms are the same
 policy, so agreement there confirms that sampling is deterministic given the
-seed and that the arms genuinely begin from a common point, something the source fingerprint in
-\S\ref{sec:method} cannot check, since it verifies
-that the code was identical, not that the behaviour was.
+seed and that the arms genuinely begin from a common point, something the fingerprint above cannot
+check, since it verifies that the code was identical, not that the behaviour
+was.
 
 \section{Mode collapse}
 \label{sec:collapsedetail}
