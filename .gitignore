@@ -42,11 +42,13 @@ results/*/*
 !results/*/calibration.csv
 !results/*/calibration_summary.json
 !results/*/boltz_gate.json
-# The per-molecule MM-GBSA tables. 13.6 KB, and eight macros the report cites
-# are computed from them -- without them a fresh clone regenerates numbers.tex
-# with eight visible `??` placeholders, which is the exact failure
-# emit_numbers.py exists to prevent, pointed at itself.
-!results/*/mmgbsa_gate.csv
+# The per-molecule MM-GBSA tables, for the two runs whose macros are computed
+# from them -- without these a fresh clone regenerates numbers.tex with eight
+# visible `??` placeholders, which is the exact failure emit_numbers.py exists
+# to prevent, pointed at itself. The other two runs' tables feed no macro and
+# are not committed.
+!results/mmgbsa_restrained_p2.5/mmgbsa_gate.csv
+!results/mmgbsa_multipose_p2.5/mmgbsa_gate.csv
 !results/*/vina_gate.json
 !results/*/vina_gate.csv
 !results/*/replicates.json

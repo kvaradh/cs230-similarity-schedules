@@ -33,8 +33,9 @@ def main() -> int:
     ap.add_argument("--bestofn", type=Path, default=REPO / "results/bestofn_final2")
     ap.add_argument("--cores", type=Path, default=REPO / "configs/cores.yaml")
     # Must match configs/cores.yaml _provenance.runs, or the table and the
-    # committed floors describe different core choices. probe_wiring is
-    # deliberately absent: it was not an input to the committed cores.
+    # committed floors describe different core choices. A 60-sample wiring
+    # check of the probe was deliberately never an input to the committed
+    # cores, and is no longer committed either.
     ap.add_argument("--probes", nargs="+", default=[
         "results/probe_phase3", "results/probe_phase3b",
         "results/probe_211514_recore", "results/probe_refloor",
