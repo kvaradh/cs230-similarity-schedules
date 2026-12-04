@@ -180,6 +180,8 @@ def main() -> int:
                     help="results/<id> holding compute_endpoint.py's "
                          "endpoint.json; absent until the arms are scored, "
                          "which is the normal state before the array drains")
+    ap.add_argument("--redock-wide-grid", default="rg_prot_p5.0",
+                    help="the wide-box arm of the same grid, for contrast")
     ap.add_argument("--redock-grid", default="rg_prot_p2.5",
                     help="prefix of the redocking grid cell to quote")
     ap.add_argument("--out", type=Path, default=REPO / "writeup/numbers.tex")
@@ -317,6 +319,10 @@ def main() -> int:
             N.add("boltz gate Spearman", j.get("spearman_all"), src)
             N.add("boltz gate P", j.get("p_all"), src, "{:.4f}")
             N.add("boltz gate N", j.get("n_all"), src)
+            N.add("boltz gate pActivity min", j.get("p_activity_min"), src,
+                  "{:.2f}")
+            N.add("boltz gate pActivity max", j.get("p_activity_max"), src,
+                  "{:.2f}")
             # Reported for the same reason as Vina's: a rank correlation that
             # is really molecular size in disguise says nothing about binding.
             # Boltz's gets STRONGER once size is partialled out, Vina's does
@@ -341,6 +347,33 @@ def main() -> int:
         N.add("vina gate partial", j.get("partial_spearman_controlling_size"),
               src)
         N.add("vina gate box volume", j.get("box_volume"), src, "{:.0f}")
+        # The size confound, which is the one thing Vina DOES track here. The
+        # two rank correlations are stored; their p-values are not, and
+        # re-running scripts/vina_gate.py to capture them would mean docking
+        # again. They are recomputed from the committed per-molecule table
+        # instead, and the recomputed rho is checked against the stored one so
+        # that a drifting artifact drops the macros rather than misreporting
+        # them. Boltz's counterpart lives in boltz_gate.json above.
+        vcsv = R / args.vina_gate / "vina_gate.csv"
+        if vcsv.exists():
+            V = pd.read_csv(vcsv).dropna(subset=["vina_top", "n_heavy",
+                                                 "p_activity"])
+            csrc = f"{args.vina_gate}/vina_gate.csv"
+            pairs = (("size confound", "vina_top",
+                      "spearman_size_vs_vina"),
+                     ("size vs activity", "p_activity",
+                      "spearman_size_vs_pactivity"))
+            for tag, col, stored_key in pairs:
+                r, pv = stats.spearmanr(V.n_heavy, V[col])
+                stored = j.get(stored_key)
+                if stored is not None and abs(float(r) - stored) > 1e-6:
+                    print(f"  [drift] vina gate {tag}: recomputed {r:.6f} "
+                          f"but {src} stores {stored:.6f}; macros omitted")
+                    continue
+                N.add(f"vina gate {tag}", float(r), csrc)
+                N.add(f"vina gate {tag} P", float(pv), csrc, "{:.4f}")
+        else:
+            print(f"  [absent] {args.vina_gate}/vina_gate.csv")
 
     # ---- redocking control -------------------------------------------------
     cells = sorted(R.glob(f"{args.redock_grid}_s*/redock_control.json"))
@@ -358,6 +391,33 @@ def main() -> int:
         if whole:
             N.add("redock whole median", float(pd.Series(whole).median()), src)
         N.add("redock seeds", len(cells), src)
+        # The box-size comparison the report makes. Both top scores are medians
+        # over the same seeds: the wide box's best-scoring pose is off-site and
+        # outscores the tight box's, whose top pose IS the crystal pose. A
+        # docking score therefore cannot validate a docking setup.
+        wide = sorted(R.glob(f"{args.redock_wide_grid}_s*/redock_control.json"))
+        if wide and cells:
+            wv = [json.loads(q.read_text()) for q in wide]
+            wsrc = f"{args.redock_wide_grid}_s* ({len(wv)} seeds)"
+            N.add("redock wide core median",
+                  float(pd.Series([v["rmsd_core_top_pose"] for v in wv])
+                        .median()), wsrc, "{:.2f}")
+            N.add("redock wide top score",
+                  float(pd.Series([v["top_score"] for v in wv]).median()),
+                  wsrc, "{:.2f}")
+            N.add("redock tight top score",
+                  float(pd.Series([v["top_score"] for v in vals]).median()),
+                  src, "{:.2f}")
+        # "the correct pose is always generated, the wide box merely mis-ranks
+        # it": the worst best-of-n_poses core RMSD over EVERY grid cell run,
+        # both boxes and both protonation states.
+        every = sorted(R.glob("rg_*_s*/redock_control.json"))
+        best = [json.loads(q.read_text()).get("rmsd_core_best_pose")
+                for q in every]
+        best = [b for b in best if b is not None]
+        if best:
+            N.add("redock core best worst", float(max(best)),
+                  f"rg_*_s* ({len(best)} cells)", "{:.2f}")
         if vals[0].get("core_n_atoms"):
             N.add("redock core atoms", vals[0]["core_n_atoms"], src)
 
@@ -370,6 +430,19 @@ def main() -> int:
         N.add("boltz noise kcal", j.get("kcal_per_mol"), src, "{:.2f}")
         N.add("boltz noise snr", j.get("snr"), src, "{:.2f}")
         N.add("boltz topk retained", j.get("topk_retained"), src)
+        # What the replicate noise does to the gate when it is propagated.
+        # frac_resamples_negative counts resamples with rho < 0, i.e. with the
+        # SIGN the scorer needs, which is not the same claim as significance:
+        # the report says "negative" for that reason and quotes the interval
+        # beside it.
+        N.add("boltz noise between sd", j.get("between_molecule_sd"), src)
+        N.add("boltz gate resample sd", j.get("gate_spearman_noise_sd"), src)
+        ci = j.get("gate_spearman_ci") or [None, None]
+        N.add("boltz gate resample ci lo", ci[0], src)
+        N.add("boltz gate resample ci hi", ci[1], src)
+        frac = j.get("frac_resamples_negative")
+        N.add("boltz gate resample frac negative",
+              None if frac is None else 100.0 * frac, src, "{:.0f}")
 
     # ---- the arm endpoint ------------------------------------------------
     #
@@ -660,6 +733,16 @@ def main() -> int:
             N.add(f"lead pr {sc} median", float(lp.median()), rsrc)
             N.add(f"lead pr {sc} at ceiling",
                   int((lp >= 0.99999).sum()), rsrc, "{:d}")
+        # The spread of distinct survivors per lead under the frozen policy,
+        # which bounds what any oracle budget can resolve. best-of-N only, so
+        # it is a property of the core and its floor rather than of training.
+        bo = R[(R.scorer == "boltz") & (R.weight == "unique")
+               & (R.arm_label == "best-of-N")]
+        if len(bo):
+            N.add("collapse bestofn unique min", int(bo.n_unique.min()), rsrc,
+                  "{:d}")
+            N.add("collapse bestofn unique max", int(bo.n_unique.max()), rsrc,
+                  "{:d}")
         N.add("pool size per lead",
               int(R[(R.scorer == "boltz") & (R.weight == "unique")]
                   .groupby("lead").n_unique.sum().mean()), rsrc, "{:d}")
