@@ -83,7 +83,7 @@ class Numbers:
                           "Boltz", "Redock", "Artifact", "Endpoint", "Arm",
                           "Traj", "Collapse", "Robust", "Coverage",
                           "Power", "Contrast", "Dead", "LeadPr", "Pool",
-                          "GraphGa", "Mmgbsa", "Oracle")
+                          "GraphGa", "Mmgbsa", "Oracle", "Data", "Train")
         missing = sorted(n for n in wanted - have
                          if n.startswith(known_prefixes))
         for n in missing:
@@ -198,6 +198,34 @@ def main() -> int:
     # ---- provenance, so the report can state which runs it describes -----
     N.add("artifact surrogate", args.surrogate.replace("_", r"\_"), "argument")
     N.add("artifact bestofn", args.bestofn.replace("_", r"\_"), "argument")
+
+    # ---- the dataset, for the Dataset section ------------------------------
+    # The ChEMBL release is INFERRED rather than read from the dump, which
+    # records none; the provenance file says so and the report repeats it.
+    dcfg = yaml.safe_load((REPO / "configs/data.yaml").read_text())
+    N.add("data target", dcfg["target"]["chembl_id"], "configs/data.yaml")
+    N.add("data primary endpoint", dcfg["primary_endpoint"],
+          "configs/data.yaml")
+    N.add("data split method", dcfg["split"]["method"], "configs/data.yaml")
+    for k in ("train", "val", "test"):
+        N.add(f"data split frac {k}", float(dcfg["split"][k]),
+              "configs/data.yaml", "{:g}")
+    N.add("data near lead per lead", dcfg["evaluation_leads"]["near_lead_per_lead"],
+          "configs/data.yaml", "{:d}")
+    N.add("data leads", dcfg["evaluation_leads"]["n"], "configs/data.yaml",
+          "{:d}")
+    prov = REPO / "data/raw" / f"{dcfg['target']['chembl_id']}_provenance.json"
+    if prov.exists():
+        j = json.loads(prov.read_text())
+        psrc = f"data/raw/{prov.name}"
+        N.add("data raw records", j.get("n_raw_records"), psrc, "{:d}")
+        N.add("data fetched", j.get("fetched_utc"), psrc)
+        ch = j.get("chembl", {})
+        N.add("data chembl release",
+              str(ch.get("chembl_db_version", "")).replace("_", r"\_"), psrc)
+        N.add("data chembl release date", ch.get("chembl_release_date"), psrc)
+    else:
+        print(f"  [absent] {prov}")
 
     # ---- surrogate --------------------------------------------------------
     smd = R / args.surrogate / "summary.md"
@@ -830,11 +858,11 @@ def main() -> int:
               "collapse macros will be placeholders")
 
     # --- training efficiency, from the 800 per-run summaries ----------------
-    # These are the only comparisons in the project that reach significance,
-    # and they are NOT pre-registered endpoints -- they are training
-    # diagnostics. They are emitted so the report cites them from the
-    # artifacts rather than by hand, exactly like every other number; the
-    # report is responsible for labelling them descriptive.
+    # These are the only comparisons in the project that reach significance.
+    # The dead-group TRACE is a pre-registered secondary (docs/01:141); the
+    # between-arm contrasts of it below are not, and the report labels them
+    # descriptive. They are emitted so the report cites them from the
+    # artifacts rather than by hand, exactly like every other number.
     arms = sorted(REPO.glob(args.arms_glob.replace("results/", "results/")))
     if arms:
         import collections
@@ -860,6 +888,68 @@ def main() -> int:
             N.add(f"{tag} floor delta",
                   sst.mean(d["floor_last"]) - sst.mean(d["floor_first"]), asrc)
             N.add(f"{tag} n runs", len(d["dead_group_frac"]), asrc, "{:d}")
+
+        # The hyperparameters the Methods section has to state. Taken from
+        # the per-run fingerprints rather than from argparse defaults, and
+        # emitted only where all 800 runs agree -- a value that differed
+        # between runs is not a property of the experiment and is dropped
+        # with a printed warning instead of being averaged into a fiction.
+        fps = [f.parent / "fingerprint.json" for f in arms]
+        shared = [json.loads(q.read_text())["shared"]
+                  for q in fps if q.exists()]
+        if shared:
+            fsrc = f"{len(shared)} x results/arm_*/fingerprint.json"
+            flat = []
+            for sh in shared:
+                row = {k: v for k, v in sh.items()
+                       if not isinstance(v, (list, dict))}
+                row.update({f"grpo.{k}": v
+                            for k, v in sh.get("grpo", {}).items()})
+                flat.append(row)
+            want = (("updates", "train updates", "{:d}"),
+                    ("group_size", "train group size", "{:d}"),
+                    ("n_prompts", "train n prompts", "{:d}"),
+                    ("n_prompts_used", "train n prompts used", "{:d}"),
+                    ("max_completion_length", "train max completion", "{:d}"),
+                    ("lora_rank", "train lora rank", "{:d}"),
+                    ("lr", "train lr", "{:g}"),
+                    ("beta", "train kl beta", "{:g}"),
+                    ("temperature", "train temperature", "{:g}"),
+                    ("grpo.optim", "train optimizer", None),
+                    ("grpo.loss_type", "train loss type", None),
+                    ("grpo.epsilon", "train clip epsilon", None),
+                    ("grpo.scale_rewards", "train reward scaling", None),
+                    ("grpo.lr_scheduler_type", "train lr schedule", None))
+            for key, name, fmt in want:
+                vals = {str(r.get(key)) for r in flat if key in r}
+                if len(vals) != 1:
+                    print(f"  [varies] {key} takes {len(vals)} values across "
+                          f"runs; macro omitted")
+                    continue
+                raw = next(r[key] for r in flat if key in r)
+                if fmt is None:
+                    N.add(name, str(raw).replace("_", r"\_"), fsrc)
+                else:
+                    N.add(name, (int(float(raw)) if fmt == "{:d}"
+                                 else float(raw)), fsrc, fmt)
+            N.add("train runs", len(shared), fsrc, "{:d}")
+
+        # Wall cost, so the Methods section can state it without naming where
+        # it ran. device_name is emitted only if every run used one model.
+        secs, devs = [], set()
+        for f in arms:
+            j = json.loads(f.read_text())
+            secs.append(j.get("wall_seconds") or 0.0)
+            devs.add(j.get("device_name"))
+        if secs:
+            N.add("train gpu hours", sum(secs) / 3600.0, asrc, "{:.1f}")
+            N.add("train minutes per run",
+                  (sum(secs) / len(secs)) / 60.0, asrc, "{:.1f}")
+        if len(devs) == 1:
+            N.add("train device", devs.pop(), asrc)
+        else:
+            print(f"  [varies] device_name takes {len(devs)} values; "
+                  "macro omitted")
 
         def eff_pair(A, B, col, prefix):
             """Paired across leads, the same unit the endpoint uses."""

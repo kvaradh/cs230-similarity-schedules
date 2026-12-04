@@ -4,6 +4,18 @@
 
 \newcommand{\ArtifactSurrogate}{surrogate\_notautomer}% argument
 \newcommand{\ArtifactBestofn}{bestofn\_final2}% argument
+\newcommand{\DataTarget}{CHEMBL301}% configs/data.yaml
+\newcommand{\DataPrimaryEndpoint}{IC50}% configs/data.yaml
+\newcommand{\DataSplitMethod}{scaffold}% configs/data.yaml
+\newcommand{\DataSplitFracTrain}{0.8}% configs/data.yaml
+\newcommand{\DataSplitFracVal}{0.1}% configs/data.yaml
+\newcommand{\DataSplitFracTest}{0.1}% configs/data.yaml
+\newcommand{\DataNearLeadPerLead}{3}% configs/data.yaml
+\newcommand{\DataLeads}{10}% configs/data.yaml
+\newcommand{\DataRawRecords}{4902}% data/raw/CHEMBL301_provenance.json
+\newcommand{\DataFetched}{2026-11-09}% data/raw/CHEMBL301_provenance.json
+\newcommand{\DataChemblRelease}{ChEMBL\_37}% data/raw/CHEMBL301_provenance.json
+\newcommand{\DataChemblReleaseDate}{2026-05-01}% data/raw/CHEMBL301_provenance.json
 \newcommand{\SurrogateTestEnsembleRMSE}{0.9305}% surrogate_notautomer/summary.md
 \newcommand{\SurrogateTestEnsembleSpearman}{0.6330}% surrogate_notautomer/summary.md
 \newcommand{\SurrogateNearEnsembleRMSE}{0.9656}% surrogate_notautomer/summary.md
@@ -346,6 +358,23 @@
 \newcommand{\ArmLooseningStepFloorLast}{0.4342}% results/arm_*/summary.json
 \newcommand{\ArmLooseningStepFloorDelta}{-0.0547}% results/arm_*/summary.json
 \newcommand{\ArmLooseningStepNRuns}{100}% results/arm_*/summary.json
+\newcommand{\TrainUpdates}{1250}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainGroupSize}{16}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainNPrompts}{256}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainMaxCompletion}{72}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainLoraRank}{16}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainLr}{1e-05}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainKlBeta}{0.04}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainTemperature}{1}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainOptimizer}{adamw\_torch\_fused}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainLossType}{dapo}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainClipEpsilon}{0.2}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainRewardScaling}{group}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainLrSchedule}{constant}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainRuns}{800}% 800 x results/arm_*/fingerprint.json
+\newcommand{\TrainGpuHours}{139.1}% results/arm_*/summary.json
+\newcommand{\TrainMinutesPerRun}{10.4}% results/arm_*/summary.json
+\newcommand{\TrainDevice}{NVIDIA L40S}% results/arm_*/summary.json
 \newcommand{\DeadCurVsLooseDiff}{-0.0094}% results/arm_*/summary.json
 \newcommand{\DeadCurVsLooseP}{0.0195}% results/arm_*/summary.json
 \newcommand{\DeadCurVsLooseRatio}{3.93}% results/arm_*/summary.json
