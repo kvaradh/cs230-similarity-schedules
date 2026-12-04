@@ -498,8 +498,11 @@ loosening-step       & \ArmLooseningStepBoltzRankChange    & \ArmLooseningStepVi
 The endpoint was pre-registered on a random $\EndpointTopK$ candidates per
 (lead, arm) with seeds pooled, and is reported here over every surviving candidate instead: $\CoverageDistinct$ distinct molecules from
 $\CoverageSurvivorRows$ survivor rows, the two differing by more than an
-order of magnitude because the policy mode-collapses. Recomputing the primary
-on the superseded unit gives $\RobustPooledDiff$ ($p=\RobustPooledP$). The
+order of magnitude because the policy mode-collapses. Recomputing the primary on the superseded unit gives $\RobustPooledDiff$
+($p=\RobustPooledP$) -- near zero, which is the expected consequence of the unit
+rather than a discrepancy with the primary: it takes $\EndpointTopK$ candidates per
+cell, and a lead whose candidates saturate under best-of-$N$ cannot separate the arms
+on it at all, which is why it was superseded. The
 upgrade is reported this way so that it can be checked rather than assumed
 harmless; the reasoning and the date it was fixed are in the design record.
 
@@ -528,7 +531,7 @@ charge state, the initial hypothesis for the near-miss, turned out not to matter
 
 \paragraph{What Vina tracks is size.}
 Controlling for molecular size widens the gap between the two scorers: Vina's gate
-correlation collapses to $\VinaGatePartial$ while Boltz-2's \emph{strengthens} to
+correlation falls to $\VinaGatePartial$ while Boltz-2's \emph{strengthens} to
 $\BoltzGatePartial$, so size was suppressing Boltz-2's signal rather than supplying
 it. Vina's scores track heavy-atom count at
 $\rho(\text{heavy atoms},\text{Vina})=\VinaGateSizeConfound$
@@ -595,8 +598,7 @@ a loosening one: $\CollapseUniqueCurVsLooseDiff$ distinct survivors per lead
 each run's draws landing on its single most-sampled molecule
 ($p=\CollapseTopshareCurVsLooseP$, favouring the curriculum on
 $\CollapseTopshareCurVsLooseLeadsFavouring$ of ten leads). Against the fixed
-arm the difference is not detectable ($p=\CollapseUniqueCurVsTightP$). A
-rising floor buys its similarity by narrowing what the policy will propose.
+arm the difference is not detectable ($p=\CollapseUniqueCurVsTightP$). A tightening floor buys its similarity by narrowing what the policy will propose.
 
 \section{Over-optimisation, measured directly}
 \label{sec:overopt}
@@ -610,14 +612,17 @@ rank change over the same checkpoints measures what it bought. It rises with it
 detectable, which closes one way the comparisons above could have been invalid.
 
 \section{The third scorer, and the decision not to pursue one}
+\label{sec:thirdscorer}
 
 \paragraph{No validated second opinion, and the decision not to pursue one.}
 Vina and MM-GBSA both failed that gate; MM-GBSA reaches
-$\rho=\MmgbsaRestrainedSpearman$ ($p=\MmgbsaRestrainedP$, $n=\MmgbsaGateN$). We
-stopped on reproducibility rather than on the $p$-value: at identical settings and
-input, $\Delta G$ differs by up to $\MmgbsaReproDgMax$~kcal/mol, more than the effect
-it must resolve, and Appendix~\ref{sec:posesel} implicates the solvation model rather than sampling, so ensemble averaging is not the
-indicated fix. No physics-based
+$\rho=\MmgbsaRestrainedSpearman$ ($p=\MmgbsaRestrainedP$, $n=\MmgbsaGateN$). The stop was on reproducibility rather than on the $p$-value: at
+identical settings and input, $\Delta G$ differs by up to
+$\MmgbsaReproDgMax$~kcal/mol (median $\MmgbsaReproDgMedian$, $n=\MmgbsaReproN$), more
+than the effect it must resolve. Sampling is not the source of that spread: the docked
+poses were identical in all $\MmgbsaReproVinaIdentical$ cases and the same pose was
+selected in $\MmgbsaReproSameBestPose$ of them, so it sits in the energy model, and
+ensemble averaging is not the indicated fix. No physics-based
 scorer carries an affinity claim here.
 
 \section{Surrogate calibration}
@@ -631,11 +636,11 @@ near-lead analogs -- the regime the reward actually operates in, where ranking m
 more than absolute error. Every number below is relative to these.
 
 \paragraph{Why this model and not a simpler one.}
-Against ECFP4 baselines on the same splits, a random forest is the better model on
-unfamiliar chemistry -- RMSE $\SurrogateTestForestRMSE$ and Spearman
+Against ECFP4 baselines on the same splits, a random forest is no worse on unfamiliar chemistry -- RMSE $\SurrogateTestForestRMSE$ and Spearman
 $\SurrogateTestForestSpearman$ on the scaffold-disjoint split, against
-$\SurrogateTestEnsembleRMSE$ and $\SurrogateTestEnsembleSpearman$ for the ensemble --
-and the worse one where the reward actually operates: on near-lead analogs it ranks at
+$\SurrogateTestEnsembleRMSE$ and $\SurrogateTestEnsembleSpearman$ for the ensemble, a
+margin no larger than the reproducibility floor measured below -- and the worse one
+where the reward actually operates: on near-lead analogs it ranks at
 $\SurrogateNearForestSpearman$ against the ensemble's
 $\SurrogateNearEnsembleSpearman$, with ridge at $\SurrogateNearRidgeSpearman$. The
 choice rests on near-lead ranking, which is what the reward consumes, and not on the
@@ -700,21 +705,22 @@ $\GraphGaContrastCoreKeptArm/\GraphGaContrastCoreCells$ for every arm.
 the floor; the policy decorates a committed core at fixed attachment points.
 
 \paragraph{The oracles disagree, and the disagreement is diagnosable.}
-Under Boltz-2 the baseline out-ranks the arms by $\GraphGaContrastBoltzDiff$
-($p=\GraphGaContrastBoltzP$, favouring the arm on
-$\GraphGaContrastBoltzLeads/\GraphGaContrastNLeads$ leads); under Vina the
-arms out-rank it by $\GraphGaContrastVinaDiff$
-($p=\GraphGaContrastVinaP$, $\GraphGaContrastVinaLeads/\GraphGaContrastNLeads$). The
+Arms minus baseline, the direction used in \S\ref{sec:baseline}, is
+$\GraphGaContrastBoltzDiff$ under Boltz-2 ($p=\GraphGaContrastBoltzP$, favouring the
+arm on $\GraphGaContrastBoltzLeads/\GraphGaContrastNLeads$ leads) and
+$\GraphGaContrastVinaDiff$ under Vina ($p=\GraphGaContrastVinaP$,
+$\GraphGaContrastVinaLeads/\GraphGaContrastNLeads$): the baseline ranks above the arms
+under one scorer and below them under the other. The
 Boltz-2 $p$ here is exactly the primary's in \S\ref{sec:primary}, which is not a
 transcription error: a ten-pair signed-rank null has $2^{10}=1024$ equally likely
 sign assignments, so the attainable two-sided $p$-values are multiples of $1/1024$
 and two independent contrasts can land on the same one.
-Over the $\OracleAgreementN$ scored molecules the two \emph{anti}-correlate at
+Over the $\OracleAgreementN$ scored rows the two \emph{anti}-correlate at
 Spearman $\OracleSpearmanVinaBoltz$, and $\log P$ partly explains it: the
 two track it with opposite sign ($\OracleSpearmanLogpVina$ for Vina,
 $\OracleSpearmanLogpBoltz$ for Boltz-2). It is only partly, though: $\OraclePartialSpearman$ of the anti-correlation survives $\log P$ being
 partialled out, so most of the disagreement is not lipophilicity. Vina failed its validation gate
-(\S\ref{sec:oracles}), so we take Boltz-2's ordering.
+(\S\ref{sec:oracles}), so Boltz-2's ordering is the one taken.
 
 \paragraph{Why the baseline has its own endpoint run.}
 The primary statistic is a percentile within the pool of molecules scored for
@@ -755,11 +761,9 @@ Vina's \emph{top} pose. Vina's ranking is what failed this same gate, so that
 handed the rescorer a geometry chosen by an instrument already measured to be
 uninformative. Vina's top pose was not the best for $\MmgbsaWrongTopPose$ of
 $\MmgbsaNMolecules$ molecules, and correcting it moved $\rho$ from
-$\MmgbsaGateSpearmanTopPoseOnly$ to the values above. A per-lead figure read
-off the corrected run was quoted in an earlier draft of this appendix and is
-withdrawn: re-running the identical protocol moved it by more than its own
-magnitude, which is the reproducibility problem described in
-\S\ref{sec:oracles} rather than a result.
+$\MmgbsaGateSpearmanTopPoseOnly$ to the values above. No per-lead figure is reported off the corrected run: re-running the
+identical protocol moved it by more than its own magnitude, which is the
+reproducibility problem of Appendix~\ref{sec:thirdscorer} rather than a result.
 
 \section{Curation, in full}
 \label{sec:curation}
@@ -775,9 +779,9 @@ asked about. Every artifact quoted in this report post-dates that removal.
 
 The dump is target \DataTarget, fetched \DataFetched, and holds \DataRawRecords{} raw
 activity records, which curation reduces to the \SplitTotal{} molecules the surrogate
-sees. ChEMBL is distributed under CC BY-SA 3.0. The release is \DataChemblRelease{}
-(\DataChemblReleaseDate), inferred from the fetch date, since the dump itself records
-none.
+sees. ChEMBL is distributed under CC BY-SA 3.0. The dump records no release. It is \DataChemblRelease{}, inferred rather
+than read: that release was issued \DataChemblReleaseDate{} and was still current when
+this was checked, after \DataFetched{}.
 
 IC50 and $K_i$ are never pooled because IC50 depends on assay conditions --
 substrate concentration, enzyme concentration, incubation time -- where $K_i$ is
