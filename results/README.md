@@ -12,17 +12,39 @@ says which generation is which.
 
 ## Lineage
 
-Three generations. **Only generation 3 may be quoted.**
+The reported numbers come from **one** generation of runs, and only those runs
+are committed:
 
-| generation | runs | status |
-|---|---|---|
-| **3 — current** | `data_notautomer`, `surrogate_notautomer`, `bestofn_final2`, `weights_final2`, `grpo_slice_84347` | **quote these** |
-| 2 — after the lead swap | `data_relead_84347`, `surrogate_relead84347`, `bestofn_relead84347`, `weights_relead84347`, `weights_bestofn_relead84347`, `bestofn_final`, `weights_final` | superseded |
-| 1 — phases 1–4 | `data_phase1`, `surrogate_phase2`, `phase3_combined`, `bestofn_phase4`, `bestofn_phase4b`, `weights_bestofn_phase4`, `reward_fix` | superseded |
+| committed | what it is |
+|---|---|
+| `data_notautomer` | the curated dataset and its splits |
+| `surrogate_notautomer` | the frozen reward model (config, splits, metrics, calibration -- not its weights) |
+| `bestofn_final2` | the no-training baseline, and the input the reward weights were derived from |
+| `weights_final2` | the derived weights, and the variance shares they achieve |
+| `grpo_slice_84347` | the vertical slice that proved the GRPO loop |
+| `phase3_combined`, `probe_*` | the bindingness probe behind the per-lead floors |
+| `reward_fix` | the structural-alert gate's decision |
 
-Note the naming trap: **`bestofn_final` and `weights_final` are *not* final.**
-They predate the chemistry audit; `bestofn_final2` and `weights_final2`
-replace them. The `_final` names were committed before the audit happened.
+**Two earlier generations existed and are no longer committed** (removed
+2026-12-04): `data_phase1`, `surrogate_phase2`, `bestofn_phase4`,
+`bestofn_phase4b`, `weights_bestofn_phase4` from phases 1-4, and
+`data_relead_84347`, `surrogate_relead84347`, `bestofn_relead84347`,
+`weights_relead84347`, `weights_bestofn_relead84347`, `bestofn_final`,
+`weights_final` from after the lead swap. No reported number came from any of
+them, no script read them, and nothing in the root README cited them -- what
+they were for is the next section, which is the part that carries the meaning.
+They are in git history.
+
+Comments in `configs/reward.yaml`, `scripts/best_of_n.py`,
+`scripts/derive_weights.py`, `scripts/emit_tables.py`,
+`scripts/test_reward_fix.py` and `docs/04` still name some of them, because
+those comments record where a measurement was taken and that remains true.
+Reading one does not mean the directory should be here.
+
+Note the naming trap, which is why those names appear at all: **`bestofn_final`
+and `weights_final` were *not* final.** They predate the chemistry audit;
+`bestofn_final2` and `weights_final2` replaced them. The `_final` names were
+committed before the audit happened.
 
 ## Evaluation and endpoint runs (2026-11-27 to 29)
 
@@ -114,22 +136,18 @@ generated before the fix and is **left as written rather than regenerated**, bec
 is the record of what that run produced --- the same reason superseded config copies are
 left alone.
 
-### Ten config copies cite a file that is not in this repository
+### Three config copies cite a file that is not in this repository
 
-`reward.yaml` inside `bestofn_final`, `bestofn_final2`, `bestofn_phase4b`,
-`bestofn_relead84347`, `grpo_slice_84347`, `weights_bestofn_phase4`,
-`weights_bestofn_relead84347`, `weights_final`, `weights_final2` and
-`weights_relead84347` carries a comment ending *"so CLAUDE.md's four-component
-limit stands."* `CLAUDE.md` was Claude Code's instruction file; it held the
+`reward.yaml` inside `bestofn_final2`, `grpo_slice_84347` and `weights_final2`
+carries a comment ending *"so CLAUDE.md's four-component limit stands."* `CLAUDE.md` was Claude Code's instruction file; it held the
 project's design rules alongside several hundred lines of session state, and it
 is no longer tracked. The rule it is cited for is real and is stated in
 [`docs/00-project-overview.md`](../docs/00-project-overview.md) section 5; the
 live `configs/reward.yaml` says so directly.
 
-These ten copies are **left exactly as the runs wrote them**, for the same
-reason every superseded config copy is: a config copy is the record of what
-produced a number, and editing one to tidy a reference would make it a record
-of something that never ran.
+These three copies are **left exactly as the runs wrote them**: a config copy
+is the record of what produced a number, and editing one to tidy a reference
+would make it a record of something that never ran.
 
 ### Keeping this index complete
 
@@ -201,11 +219,13 @@ from generation 1 or 2 is not comparable with one from generation 3.
    best-of-N that already ran at those weights, the derivation re-recommends
    them.
 
-### The stereo correction is visible in these files, on purpose
+### What the stereo correction changed, written out
 
-`configs/cores.yaml` is correct. The generation-2 copy is not:
+`configs/cores.yaml` is correct, and so is the copy archived in
+`bestofn_final2/`. The generation-2 copy was not. That copy is no longer
+committed, so the two cores are recorded here rather than left to be diffed:
 
-| lead | `configs/cores.yaml` and `bestofn_final2/` | `bestofn_final/cores.yaml` |
+| lead | correct, in `configs/cores.yaml` and `bestofn_final2/` | the old generation-2 core |
 |---|---|---|
 | `CHEMBL5950534` | `C[C@@H](*)N` | `C[C@H](*)N` — enantiomer |
 | `CHEMBL361348` | `[C@H]3CC[C@H](*)` | `[C@H]3CC[C@@H](*)` — *cis*/*trans* |

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Derive reward component weights from a best-of-N run (open question 6).
 
-    python scripts/derive_weights.py --bestofn results/bestofn_phase4
+    python scripts/derive_weights.py --bestofn results/bestofn_final2
 
 docs/00 section 5 says weights should come from the best-of-N diagnostic rather
 than be guessed, on the reasoning that a component sitting near its ceiling
@@ -65,7 +65,12 @@ def variance_shares(weights, sds):
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--bestofn", type=Path, default=REPO / "results/bestofn_phase4")
+    # bestofn_final2, the committed baseline: it is the run the committed
+    # weights were derived from, and the only best-of-N run whose archived
+    # cores.yaml matches the repo's. The earlier generations are no longer
+    # committed (results/README.md).
+    ap.add_argument("--bestofn", type=Path,
+                    default=REPO / "results/bestofn_final2")
     ap.add_argument("--reward-config", type=Path, default=REPO / "configs/reward.yaml")
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--target-shares", default="0.60,0.25,0.15",
