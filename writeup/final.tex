@@ -66,14 +66,13 @@ Tanimoto floor does not enforce scaffold retention.
 \end{abstract}
 
 \section{Introduction}
-Lead optimization means improving a molecule you already have, so every edit that
-improves it also carries it away from the molecule that was worth improving. Staying
-close is the constraint, and it is what separates lead optimization, where most medicinal-chemistry effort goes,
-from de novo generation. Generative models impose it
-as a similarity floor to the starting lead, and standard practice fixes that floor for
-the whole run.
+Every edit that improves a lead carries it away from the molecule that was worth
+improving. That trade-off is the constraint, and it is what separates lead
+optimization, where most medicinal-chemistry effort goes, from de novo generation.
+Generative models impose it as a similarity floor to the lead, which practice sets
+once and leaves there.
 
-Fixing it is not obviously right. A floor set at the value wanted at the end is, at the start, a constraint an untrained
+Leaving it there is not obviously right. A floor set at the value wanted at the end is, at the start, a constraint an untrained
 policy rarely satisfies. GRPO learns by comparing the samples it draws in a group, so
 a group whose every sample fails the floor gives it nothing to compare, and that
 update is wasted. A tight floor therefore spends updates on nothing, while one that
