@@ -126,16 +126,17 @@ accuracy at a thousandth of the cost. We gate both identically and report that o
 \section{Dataset}
 \label{sec:dataset}
 
-We use CDK2 inhibition data from ChEMBL \citep{mendez2019chembl}: \SplitTotal{}
-curated molecules, one row per compound with one measured potency, recorded as
-pActivity $=-\log_{10}$(molar), so larger is more potent. We model
-\DataPrimaryEndpoint{} alone and never pool it with $K_i$, since IC50 depends on
-assay conditions where $K_i$ is closer to a thermodynamic constant. ChEMBL is the
-only database used; curation is in Appendix~\ref{sec:curation}.
+The data is \SplitTotal{} curated molecules from ChEMBL
+\citep{mendez2019chembl}, one row per compound with one measured potency against
+cyclin-dependent kinase 2 (CDK2), recorded as pActivity $=-\log_{10}$(molar), so
+larger is more potent. \DataPrimaryEndpoint{} alone is modelled and never pooled
+with $K_i$, since IC50 depends on assay conditions where $K_i$ is closer to a
+thermodynamic constant. ChEMBL is the only database used; curation is in
+Appendix~\ref{sec:curation}.
 
-We chose CDK2 for its literature, which supplies both the single-endpoint data a
+CDK2 was chosen for its literature, which supplies both the single-endpoint data a
 reward model needs and a crystal structure to redock against as a control
-(\S\ref{sec:oracles}). That is also the cost: CDK2 is so heavily represented in
+(\S\ref{sec:oracles}). That literature is also the cost: CDK2 is so heavily represented in
 public data that a learned held-out scorer may be recognising these molecules rather
 than judging them (\S\ref{sec:leakage}).
 
