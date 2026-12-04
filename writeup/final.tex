@@ -50,7 +50,8 @@ activity with drug-likeness and synthetic-accessibility terms.
 The trained arms differ in the floor schedule alone: rising and falling in three
 shapes each, against floors fixed at the schedule's destination and at its mean.
 An untrained best-of-$N$ control tests whether training helps. We judge it only with scorers the policy never optimized against; of three ranked against measured
-activity, only Boltz-2 passed. The schedule moves the optimization and not the molecules. Groups whose samples all score alike give GRPO nothing to compare, wasting the update. They are
+activity, only Boltz-2 passed. Groups whose samples all score alike give GRPO nothing
+to compare, wasting the update. They are
 $\DeadCurVsTightRatio\times$ rarer than under the tightest fixed floor
 ($p=\DeadCurVsTightP$, all ten leads).
 Against a floor fixed at the schedule's own mean they are no rarer
@@ -62,7 +63,8 @@ $\EndpointPrimaryDiff$, with a 95\% interval spanning zero
 variance, so the test cannot rule out a small real effect. No arm's decorations out-rank the lead they
 were derived from, nor do a genetic algorithm's (Graph-GA). It beats every arm
 on that reward while abandoning the scaffold the floor was meant to protect: a
-Tanimoto floor does not enforce scaffold retention.
+Tanimoto floor does not enforce scaffold retention. The schedule moves the
+optimization and not the molecules.
 \end{abstract}
 
 \section{Introduction}
