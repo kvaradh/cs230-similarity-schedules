@@ -88,9 +88,9 @@ CDK2 activity, combined with drug-likeness and synthetic accessibility and gated
 Tanimoto similarity to the lead. Only the similarity gate changes between arms.
 
 Across \TrainRuns{} runs, the schedule does what it was designed to do and does not
-reach the molecules. An off-the-shelf genetic algorithm on the same reward beats every
-arm by reaching the same Tanimoto to the lead with a different scaffold, which a
-similarity floor does nothing to prevent.
+reach the molecules. On the same reward, an off-the-shelf genetic algorithm
+beats every arm while matching their Tanimoto to the lead with a different
+scaffold, which a similarity floor does not prevent.
 
 \section{Related work}
 
@@ -230,7 +230,7 @@ best-of-$N$ (untrained) & fixed, $0.25$         & whether training helps at all 
 The two moving arms each run in linear, cosine and step shapes.
 
 \paragraph{A non-RL baseline.}
-The four arms isolate the \emph{schedule}; none of them answers whether any of
+These arms isolate the \emph{schedule}; none of them answers whether any of
 this beats a genetic algorithm. We therefore add Graph-GA \citep{jensen2019} as an external control: the graph
 crossover and seven-operator mutation set GuacaMol \citep{brown2019guacamol} uses as
 its baseline, run through \texttt{mol\_ga} with the operators left unmodified, since a
@@ -699,7 +699,7 @@ unrestrained                    & \MmgbsaUnrestrainedSpearman & \MmgbsaUnrestrai
 \end{center}
 
 All correlations are against measured pActivity, $n=\MmgbsaGateN$, none
-significant. The two arms differ only in \texttt{--restrain}.
+significant. The two protocols differ only in \texttt{--restrain}.
 
 \paragraph{A defect these runs corrected.} The first MM-GBSA run scored only
 Vina's \emph{top} pose. Vina's ranking is what failed this same gate, so that
