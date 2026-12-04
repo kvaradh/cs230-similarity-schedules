@@ -173,15 +173,15 @@ median 19,678 distinct evaluations of 20,000 while *proposing* a median 62,065, 
 Ten seeds x ten held-out evaluation leads x eight configurations (two fixed floors,
 three curriculum shapes, three loosening shapes) = 800 runs. Everything except the floor
 schedule is held identical between the two GRPO arms, and `scripts/verify_arms.py`
-checks that claim mechanically: it compares a fingerprint over the config, the git SHA,
-a hash of eighteen source files, the library versions and the GPU model, and reports how
-many (lead, seed) cells are controlled comparisons.
+checks that claim mechanically: it compares a fingerprint over the config, a content hash
+of the seventeen source files in the training path, the library versions and the GPU
+model, and reports how many (lead, seed) cells are controlled comparisons.
 
 ## Results
 
 All 800 runs completed: 8 configurations x 10 seeds x 10 leads, 10.4 min/run, **139.1
 GPU-hours**. `scripts/verify_arms.py` confirms **100 of 100** (lead, seed) cells are
-controlled comparisons — identical config, git SHA, a hash over eighteen source files,
+controlled comparisons — identical config, content hash over the seventeen source files,
 library versions and GPU model, differing only in the floor schedule. That check runs
 from a clone in seconds and is the cheapest way to confirm the experiment was actually
 controlled.
@@ -387,9 +387,9 @@ pip install -r requirements.txt          # or: uv pip install -r requirements.tx
 # transformers/peft/trl are load-bearing rather than decorative.
 
 # Confirm the experiment was actually controlled. Reads the committed per-run
-# fingerprints: config, git SHA, a hash over eighteen source files, library
-# versions and GPU model -- everything that must match between arms, with the
-# floor schedule deliberately excluded.
+# fingerprints: config, a content hash over the seventeen source files in the
+# training path, library versions and GPU model -- everything that must match
+# between arms, with the floor schedule deliberately excluded.
 python scripts/verify_arms.py results/arm_* --expect-seeds 10
 #   -> 100/100 cells are controlled comparisons
 #      and the floor column visibly moves: curriculum 0.4576 -> 0.5132,
