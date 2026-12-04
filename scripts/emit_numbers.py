@@ -308,6 +308,10 @@ def main() -> int:
         if m:
             for k, v in zip(("Train", "Val", "Test"), m.groups()):
                 N.add(f"split {k}", v, src)
+            # The Dataset section quotes what the raw records become after
+            # curation. Derive it from the same line rather than leaving
+            # anyone to add the three splits up by hand.
+            N.add("split total", sum(int(v) for v in m.groups()), src, "{:d}")
     cal = R / args.surrogate / "calibration_summary.json"
     if cal.exists():
         j = json.loads(cal.read_text())
