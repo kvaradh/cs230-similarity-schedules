@@ -205,7 +205,7 @@ the array.
 
 \paragraph{Training.}
 LoRA rank $\TrainLoraRank$ on the attention projections, $\TrainUpdates$ updates at group size $\TrainGroupSize$, constant learning
-rate $\TrainLr$, KL $\beta=\TrainKlBeta$, clip $\epsilon=\TrainClipEpsilon$,
+rate \texttt{\TrainLr}, KL $\beta=\TrainKlBeta$, clip $\epsilon=\TrainClipEpsilon$,
 group-relative reward scaling, completions capped at
 $\TrainMaxCompletion$ tokens at temperature $\TrainTemperature$ from $\TrainNPrompts$
 screened prompts. Group size is the one choice the design turned on: a vertical slice
@@ -381,7 +381,9 @@ the lead (mean Tanimoto $\GraphGaContrastTanimotoGa$ against
 $\GraphGaContrastTanimotoArm$) each cell's best molecule retains the committed core in
 $\GraphGaContrastCoreKeptGa/\GraphGaContrastCoreCells$ cells for the baseline and
 $\GraphGaContrastCoreKeptArm/\GraphGaContrastCoreCells$ for every arm, retention being
-structural because the policy decorates fixed attachment points. Part of the gap is a search-space gap, not an optimiser gap alone. Whether the reward advantage reaches the molecules is not established. Boltz-2
+structural because the policy decorates fixed attachment points rather than because
+the floor demands it. So a Tanimoto floor does not enforce scaffold retention, and
+part of the gap is search space rather than optimiser. Whether the reward advantage reaches the molecules is not established. Boltz-2
 puts the baseline ahead by $\GraphGaContrastBoltzDiff$ but at
 $p=\GraphGaContrastBoltzP$, favouring the arm on $\GraphGaContrastBoltzLeads$ of
 $\GraphGaContrastNLeads$ leads, so it separates the two no better than the
@@ -409,10 +411,9 @@ ceiling for novel molecules, and nothing bounds how far it degrades off-distribu
 \paragraph{A Tanimoto floor is a loose proxy for the scaffold.}
 \label{sec:floorproxy}
 The floor is this study's entire instrument, standing in for ``stay near the
-lead'', and \S\ref{sec:baseline} shows the substitution is loose: at matched
-similarity the baseline abandoned the committed core anyway. Our arms retain the core
-structurally, through their action space, but the floor itself does not guarantee it:
-an unconstrained generator would need a constraint naming the scaffold.
+lead'', and \S\ref{sec:baseline} shows the substitution is loose. Our arms retain
+the core through their action space, not through the floor, so an unconstrained
+generator would need a constraint naming the scaffold.
 
 \paragraph{Future work.} Power needs more leads, and that needs a target whose
 qualifying leads do not all sit in the surrogate's training split; the other need is a
@@ -721,8 +722,8 @@ $\PoolWithBaselinePrimaryBoltzLeads/\EndpointPrimaryNLeads$ leads).
 \section{The MM-GBSA gate: protocol and what it measured}
 \label{sec:posesel}
 
-Protocol: $\MmgbsaLigandFf$ with AM1-BCC charges, ff14SB protein,
-$\MmgbsaSolvent$, single minimised snapshot, no entropy term, best of
+Protocol: \texttt{\MmgbsaLigandFf} with AM1-BCC charges, ff14SB protein,
+\texttt{\MmgbsaSolvent}, single minimised snapshot, no entropy term, best of
 $\MmgbsaNRescore$ Vina poses per molecule, single-trajectory subtraction so
 protein- and ligand-internal terms cancel.
 
