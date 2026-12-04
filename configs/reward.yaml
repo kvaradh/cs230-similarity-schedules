@@ -85,8 +85,14 @@ synthetic_accessibility:
 # dominated by whichever molecule sits nearest zero, and ONE such molecule in
 # this run tripled the apparent activity spread from 0.28 to 0.90.
 #
-# Measured on results/bestofn_final, the committed baseline, AFTER the
-# uncertainty threshold was corrected to 0.3010 (see above). That correction
+# Measured on results/bestofn_final -- which was the current baseline when
+# this was written and is now SUPERSEDED, along with the 0.3010 threshold it
+# used: bestofn_final predates the two core stereo corrections, so its
+# cores.yaml describes different molecules, and it is no longer committed
+# (results/README.md). The committed weights come from results/weights_final2
+# over results/bestofn_final2 at threshold 0.3400. The block below is kept as
+# the record of how the derivation behaved, not as the derivation. That
+# correction
 # tightened the activity component's robust log-spread from 0.277 to 0.252:
 #
 #   robust sd(log x), n=519:  activity 0.252   qed 0.476   sa 0.211

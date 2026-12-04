@@ -18,6 +18,13 @@ of the ten starting leads. A gate that rejects a lead is unusable: the lead
 would be unable to clear its own reward.
 
 Variants tested: none (current behaviour), PAINS only, Brenk only, both.
+
+This script CANNOT be re-run from a clone, and could not before the runs it
+reads were uncommitted: it loads results/surrogate_phase2/members, and no
+surrogate's weights are committed anywhere -- they lived on cluster scratch
+that was released (README.md, "Known limitations"). It is kept as the record
+of the check that produced the structural-alert gate; the result it reached is
+in results/reward_fix/summary.md.
 """
 from __future__ import annotations
 
