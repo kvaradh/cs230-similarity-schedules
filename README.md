@@ -44,7 +44,7 @@ comparison was fair. Three things here are checkable rather than asserted:
   counter at 25/25 in best-of-N, so such a counter cannot separate the arms on half the
   leads. The wording it moved to was already in `docs/01` as a pre-registered secondary.
 - **The arms are provably identical apart from the schedule.**
-  `scripts/verify_arms.py results/arm_* --expect-seeds 10` reports **100/100 cells are
+  `scripts/verify_arms.py --expect-seeds 10` reports **100/100 cells are
   controlled comparisons**, mechanically, from committed fingerprints — not by
   configuration discipline and good intentions.
 - **Both judges were put through the same gate, and one failed.** Boltz-2 passed
@@ -354,7 +354,7 @@ held-out guarantee the whole evaluation depends on.
 
 A GRPO group is *dead* when every sample in it scores zero — so every within-group
 advantage is zero and the update carries no gradient. Measured over all 800 runs
-(`results/arm_*/summary.json`):
+(`results/arms/summaries.jsonl`):
 
 | arm | dead-group rate |
 |---|---|
@@ -503,6 +503,8 @@ scripts/          Entry points.
 slurm/            Cluster submission scripts and the unattended drivers.
 results/<run_id>/ Outputs, each with a copy of the config that produced it.
                   See results/README.md for which generation may be quoted.
+results/arms/     The 800 training runs as two JSON Lines tables rather than
+                  1,600 files; results/graphga/ the 100 baseline runs.
 docs/             Project context and design reasoning.
 writeup/          Report sources. numbers.tex is generated, never hand-typed.
 ```
@@ -518,11 +520,11 @@ first row — it is the cheapest and it is the claim everything else depends on.
 
 | To check | Open or run |
 |---|---|
-| **the arms were actually controlled** | `python scripts/verify_arms.py results/arm_* --expect-seeds 10` → `100/100` |
+| **the arms were actually controlled** | `python scripts/verify_arms.py --expect-seeds 10` → `100/100` |
 | the primary endpoint (the null) | [`results/endpoint_primary/endpoint.json`](results/endpoint_primary/endpoint.json), per-lead rows in `rank_change.csv` |
 | the Graph-GA control, and the limit it puts on the claim | [`results/graphga_contrast/summary.md`](results/graphga_contrast/summary.md) |
-| the mechanism (dead GRPO groups) | `dead_group_frac` in any of `results/arm_*/summary.json`; contrasts in `results/contrast_{level,direction,movement}/` |
-| that the floor really moved, per arm | the `floor` column printed by `verify_arms.py`, and `results/arm_*/trace.csv` on a run you do yourself |
+| the mechanism (dead GRPO groups) | `dead_group_frac` per run in [`results/arms/summaries.jsonl`](results/arms/summaries.jsonl); contrasts in `results/contrast_{level,direction,movement}/` |
+| that the floor really moved, per arm | the `floor` column printed by `verify_arms.py`, and `trace.csv` on a run you do yourself |
 | the reward model and its honest comparison to ECFP4 | [`results/surrogate_notautomer/summary.md`](results/surrogate_notautomer/summary.md) |
 | which judge earned the job | [`results/boltz_gate40/boltz_gate.json`](results/boltz_gate40/boltz_gate.json) (passed) against [`results/vina_gate_p2.5/vina_gate.json`](results/vina_gate_p2.5/vina_gate.json) (failed) |
 | the docking setup is sane | [`results/redock_control/redock_control.json`](results/redock_control/redock_control.json), box grid in `results/rg_*` |
@@ -551,7 +553,7 @@ pip install -r requirements.txt          # or: uv pip install -r requirements.tx
 # fingerprints: config, a content hash over the seventeen source files in the
 # training path, library versions and GPU model -- everything that must match
 # between arms, with the floor schedule deliberately excluded.
-python scripts/verify_arms.py results/arm_* --expect-seeds 10
+python scripts/verify_arms.py --expect-seeds 10
 #   -> 100/100 cells are controlled comparisons
 #      and the floor column visibly moves: curriculum 0.4576 -> 0.5132,
 #      fixed flat, loosening 0.5132 -> 0.4576
@@ -645,9 +647,14 @@ sbatch slurm/contrasts.sbatch                      # the mechanism contrasts
 
 Rather than ask you to take the outputs on trust, the artifacts those produce **are
 committed** — `results/*/endpoint.json`, `rank_change.csv`, `contrast.json`, both oracle
-gates, and `summary.json` plus `fingerprint.json` for all 800 runs. About 8 MB. The
-adapters (large) and the per-run config copies (~1,800 duplicates, no information) are
-not.
+gates, and every one of the 800 runs' `summary.json` and `fingerprint.json` --
+folded into two tables, `results/arms/summaries.jsonl` and
+`results/arms/fingerprints.jsonl`, rather than 1,600 committed files. About
+4 MB in all. `scripts/consolidate_runs.py --check` proves the fold is lossless
+against the per-run directories, and `src/results_store.py` reads either form,
+so a reader who runs `run_arm.py` themselves still gets directories that work.
+The adapters (large) and the per-run config copies (~1,800 duplicates, no
+information) are not committed.
 
 ### Known limitations, stated rather than left to be found
 
@@ -687,7 +694,7 @@ not.
   The hash is over whole files and cannot tell a comment from a computation, so it
   reports them. The manifest is deliberately **not** re-recorded: it is the record of
   what the 800 runs actually ran against, and resetting it to match the current tree
-  would destroy exactly the provenance it exists to provide. `results/arm_*/summary.json`
+  would destroy exactly the provenance it exists to provide. `results/arms/summaries.jsonl`
   carries each run's own `fingerprint_sha256`, which is the authoritative per-run record.
 
 `choose_cores.py` must be given exactly the probe runs listed in `configs/cores.yaml`

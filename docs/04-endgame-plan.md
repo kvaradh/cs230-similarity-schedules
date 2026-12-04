@@ -1377,7 +1377,7 @@ Two consequences:
    also the honest reason full coverage is affordable: the arms are not
    exploring 150,000 molecules, they are re-proposing 4,000.
 
-Verification at the same point: `verify_arms.py results/arm_*` reports
+Verification at the same point: `verify_arms.py` reports
 **33/34 cells are controlled comparisons**, the single failure being the cell
 still training (CHEMBL3648123 seed 3, five arms outstanding). Every *complete*
 cell passes, every lead carries a distinct floor, and `check_frozen.py` reports
