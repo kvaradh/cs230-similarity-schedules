@@ -618,11 +618,12 @@ near-lead analogs -- the regime the reward actually operates in, where ranking m
 more than absolute error. Every number below is relative to these.
 
 \paragraph{Why this model and not a simpler one.}
-Against ECFP4 baselines on the same splits, a random forest is no worse on unfamiliar chemistry -- RMSE $\SurrogateTestForestRMSE$ and Spearman
-$\SurrogateTestForestSpearman$ on the scaffold-disjoint split, against
-$\SurrogateTestEnsembleRMSE$ and $\SurrogateTestEnsembleSpearman$ for the ensemble, a
-margin no larger than the reproducibility floor measured below -- and the worse one
-where the reward actually operates: on near-lead analogs it ranks at
+Against ECFP4 baselines on the same splits, a random forest is no worse on unfamiliar chemistry: RMSE
+$\SurrogateTestForestRMSE$ and Spearman $\SurrogateTestForestSpearman$ on the
+scaffold-disjoint split, against $\SurrogateTestEnsembleRMSE$ and
+$\SurrogateTestEnsembleSpearman$ for the ensemble, a margin no larger than the
+reproducibility floor measured below. It is the worse model where the reward actually
+operates: on near-lead analogs it ranks at
 $\SurrogateNearForestSpearman$ against the ensemble's
 $\SurrogateNearEnsembleSpearman$, with ridge at $\SurrogateNearRidgeSpearman$. The
 choice rests on near-lead ranking, which is what the reward consumes, and not on the
