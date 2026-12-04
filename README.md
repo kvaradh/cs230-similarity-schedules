@@ -29,7 +29,9 @@ about the schedule:
 
 Full numbers, caveats and the power analysis are in [Results](#results). Every figure
 above is generated from a committed artifact, never typed by hand — see
-[Reproducing](#reproducing).
+[Reproducing](#reproducing). If you are here to check the work rather than read the
+result, [**How the question got tested**](#how-the-question-got-tested) is the project's
+reasoning in the order it happened, and names the artifact that settled each step.
 
 ### Why the null is worth believing
 
@@ -85,6 +87,146 @@ Two mechanisms are claimed. Early freedom lets the policy learn what the reward 
 to before being confined. And because GRPO (Group Relative Policy Optimization) computes advantages within a sampled group, a
 loose early floor keeps samples inside the gate and preserves reward variance, where a
 tight floor can zero out an entire group and starve the update of signal.
+
+## How the question got tested
+
+This is the project's reasoning in the order it happened, which is the order to read it
+in if you want to check the work rather than just the result. **Seven of these fifteen
+steps changed the design instead of confirming it** — those are the ones marked
+*changed*, and they are where the interesting failures are. Each step names the artifact
+that settled it.
+
+1. **The assumption.** A hard Tanimoto floor to the starting lead, raised on a schedule
+   during GRPO, should beat the same floor held fixed. Two mechanisms are claimed: early
+   freedom lets the policy learn what the reward responds to before it is confined, and a
+   loose early floor keeps samples inside the gate, where GRPO still has within-group
+   reward variance to compute an advantage from.
+   [`docs/00-project-overview.md`](docs/00-project-overview.md)
+
+2. **Curate the data.** 4,902 raw ChEMBL records for CDK2 (`CHEMBL301`) down to 2,043
+   unique IC50 compounds, split Bemis-Murcko scaffold-disjoint 1,594 / 204 / 205. IC50
+   and Ki are kept as separate endpoints rather than pooled, and BindingDB was dropped
+   from the original plan so that one endpoint comes from one curation convention.
+   [`results/data_notautomer/summary.md`](results/data_notautomer/summary.md)
+
+3. **Train the reward model — then check it against simpler models.** A 5-member D-MPNN
+   ensemble, test RMSE 0.9305 / Spearman 0.6330. ECFP4 baselines are competitive and a
+   random forest is in fact *ahead* on the test split; a paired bootstrap crosses zero on
+   every comparison, so neither is significantly better. The ensemble is kept for two
+   stated reasons: it is the best of the four on the near-lead analogs, which is the
+   regime the reward actually operates in, and the design needs a per-molecule
+   uncertainty estimate. [`results/surrogate_notautomer`](results/surrogate_notautomer)
+
+4. **Calibrate the uncertainty term — *changed*.** The reward was designed as
+   `mean - λ·std`. Ensemble disagreement does predict error on the test split
+   (ρ = +0.2965, p < 0.0001) but not on near-lead analogs (ρ = +0.0670, p = 0.73), which
+   is the regime that matters. **λ was set to zero** and the term replaced with a flat
+   penalty above the measured top uncertainty quintile, where mean absolute error really
+   is 1.60x that of the lower four. The threshold in `configs/reward.yaml` is 0.3400
+   because that is where the quintile starts on this surrogate, not because it is round.
+   [`docs/01`, change 2](docs/01-design-decisions.md)
+
+5. **Derive the reward weights instead of choosing them.** Weights are fitted so that the
+   three scored components contribute a target share of reward variance on real sampled
+   molecules, not assigned by taste. They are a fixed point: derived from a best-of-N run
+   that itself used them, the derivation re-recommends the same `(3.25, 1, 2.0)`, and two
+   independent derivations over 5,295 and 5,379 molecules agree to three decimals.
+   [`scripts/derive_weights.py`](scripts/derive_weights.py),
+   [`results/weights_final2`](results/weights_final2)
+
+6. **Probe whether a floor can bind at all — *changed*.** Before committing to any
+   schedule, 22 distinct lead/core configurations were sampled 2,000 times each from the
+   frozen policy to measure what fraction of samples clear a floor. **5 of 22 put every
+   sample below it** — GRPO would see no gradient whatsoever — and 3 never bind. The
+   usable window turned out to be lead-specific, so the floor was redefined as **a fixed
+   quantile of each lead's own similarity distribution** rather than one shared number.
+   The quantile is common across leads and arms; the numeric value is not. A single
+   shared numeric floor is retained as a secondary robustness check.
+   [`docs/01`, change 4](docs/01-design-decisions.md),
+   [`results/phase3_combined/summary.md`](results/phase3_combined/summary.md)
+
+7. **Lose a lead to that probe — *changed*.** `CHEMBL211514` had **no usable floor at any
+   core** and was disqualified, replaced by `CHEMBL84347`. Every one of the 22 candidate
+   backups sat in the surrogate's training split, so the swap **forced a full surrogate
+   retrain** to keep `held_out_from_surrogate` honest rather than nominal. The retrain
+   moved nothing qualitatively, and it is why the live artifact chain is named
+   `_notautomer` / `final2` and the earlier generations are superseded.
+   [`results/README.md`](results/README.md),
+   [`docs/04`, Phase 0 results](docs/04-endgame-plan.md)
+
+8. **Establish the no-training baseline.** best-of-N at N = 2,000 per lead across all ten
+   leads: what the frozen policy achieves with no RL at all, which is what the trained
+   arms have to beat. It also confirmed the per-lead floor calibration — realized pass
+   rates 0.1315–0.3600, mean **0.2690** against a 0.25 target.
+   [`results/bestofn_final2`](results/bestofn_final2)
+
+9. **Try to break the reward — *changed*.** 20 hand-built implausible molecules were
+   scored against it, judged against the median reward of *gate-passing* samples (the
+   only non-degenerate bar, since a floor calibrated to 25% pass makes the median over
+   all samples structurally zero). **3 of 8 eligible beat it, all three Michael
+   acceptors.** The fix is a second hard gate — a targeted electrophile filter rejecting
+   2.6% of sampled molecules, against 15.9% for the full Brenk catalog at the same
+   exploit coverage — and after it, 0 of 5 survive.
+   [`docs/01`, change 5](docs/01-design-decisions.md),
+   [`results/reward_fix/summary.md`](results/reward_fix/summary.md)
+
+10. **Pre-register the endpoint, then revise it before any arm ran — *changed*.** The
+    original primary was a top-k counter. best-of-N showed that **five of the ten leads
+    already saturate it at 25/25**, so it cannot separate the arms on half the leads. On
+    **2026-11-27, before a single training run executed**, the primary moved to per-lead
+    mean rank change — wording already pre-registered in `docs/01` as a secondary — and
+    the agreement-conditioned fraction was demoted to confirmatory.
+    [`docs/01`, change 1](docs/01-design-decisions.md)
+
+11. **Run one vertical slice end to end before building the array.** One lead, the real
+    reward, 30 updates. 97.9% of completions decode to valid molecules and reward scoring
+    is **0.045% of wall time**, so generation is the bottleneck and optimizing the reward
+    would be wasted work. It also exposed that core retention is *deterministic in the
+    SAFE encoding* — 9 of 12 encodings retain the core on every sample, 3 on none —
+    which is why prompts are screened on the frozen policy first.
+    [`results/grpo_slice_84347`](results/grpo_slice_84347),
+    [`scripts/screen_prompts.py`](scripts/screen_prompts.py)
+
+12. **Validate the docking setup against a crystal structure — *changed*.** PDB 1OIR was
+    chosen because its ligand is InChIKey-identical to one evaluation lead, found by
+    scanning all 539 CDK2 structures at 2.5 Å or better. Redocking from scratch recovers
+    the crystal pose at median core RMSD 0.24 Å. A 5 seeds x {protonated, neutral} x
+    {2.5, 5.0 Å} grid showed the hypothesized cause — ligand charge state — **did not
+    matter**, and that box size dominated instead: the wide box mis-ranks the correct
+    pose while reporting a *better* score. Two silent traps fell out of it, and
+    `--seed 0` meaning "pick a random seed" in Vina is the worse one.
+    [the redocking control](#what-was-measured-on-the-way),
+    `results/rg_{prot,neut}_p{2.5,5.0}_s4{2..6}`
+
+13. **Gate the judges, and fail two of three — *changed*.** A scorer that cannot rank
+    molecules of *known* activity cannot be trusted on molecules of unknown activity, so
+    all three candidate judges were run against the same 40 held-out molecules.
+    **Boltz-2 passed** (ρ = −0.4380, p = 0.0047). **Vina failed** (+0.0702, p = 0.667 —
+    the wrong sign) and was demoted to pose generation. **MM-GBSA also failed** and is a
+    documented dead end. The endpoint that depended on Vina is reported as *compromised*
+    rather than quietly dropped. [`docs/01`, changes 3, 6 and 8](docs/01-design-decisions.md),
+    [`results/boltz_gate40`](results/boltz_gate40),
+    [`results/vina_gate_p2.5`](results/vina_gate_p2.5)
+
+14. **Run the array, and prove it was controlled.** 800 runs — 8 configurations x 10
+    seeds x 10 leads, 139.1 GPU-hours. `verify_arms.py` then confirms from committed
+    per-run fingerprints that **100 of 100 (lead, seed) cells differ only in the floor
+    schedule**. That check is mechanical and runs from a clone in seconds, so "the arms
+    were identical apart from the schedule" is not a claim resting on good intentions.
+    [`scripts/verify_arms.py`](scripts/verify_arms.py)
+
+15. **Compute the endpoint — and the control that bounds it.** The primary is a null
+    (+0.0133, CI [-0.0001, +0.0269], p = 0.131). The mechanism the schedule was supposed
+    to exploit is real but is *also* bought by a matched constant floor. And Graph-GA,
+    optimizing the identical reward, beats every arm on it while **abandoning the
+    committed core in 92 of 100 cells** at matched Tanimoto — so the Tanimoto floor was
+    never the scaffold constraint the design assumed it was. That last finding limits the
+    claim more than the null does. [Results](#results)
+
+**Where it ends up.** The schedule does not measurably help; two of the project's three
+significant findings are about the method rather than the hypothesis; and the sharpest
+one undermines a premise the design was built on. The steps above are what makes that
+readable as a result rather than as a failed run.
 
 ## Architecture
 
@@ -369,6 +511,25 @@ writeup/          Report sources. numbers.tex is generated, never hand-typed.
 protonation, reusable Vina, Boltz-2 — but the endpoint statistics themselves live in
 `scripts/compute_endpoint.py`, not in a `src/eval/metrics.py`.
 
+### Where to start, by claim
+
+Every headline number traces to one file. If you only want to check one thing, check the
+first row — it is the cheapest and it is the claim everything else depends on.
+
+| To check | Open or run |
+|---|---|
+| **the arms were actually controlled** | `python scripts/verify_arms.py results/arm_* --expect-seeds 10` → `100/100` |
+| the primary endpoint (the null) | [`results/endpoint_primary/endpoint.json`](results/endpoint_primary/endpoint.json), per-lead rows in `rank_change.csv` |
+| the Graph-GA control, and the limit it puts on the claim | [`results/graphga_contrast/summary.md`](results/graphga_contrast/summary.md) |
+| the mechanism (dead GRPO groups) | `dead_group_frac` in any of `results/arm_*/summary.json`; contrasts in `results/contrast_{level,direction,movement}/` |
+| that the floor really moved, per arm | the `floor` column printed by `verify_arms.py`, and `results/arm_*/trace.csv` on a run you do yourself |
+| the reward model and its honest comparison to ECFP4 | [`results/surrogate_notautomer/summary.md`](results/surrogate_notautomer/summary.md) |
+| which judge earned the job | [`results/boltz_gate40/boltz_gate.json`](results/boltz_gate40/boltz_gate.json) (passed) against [`results/vina_gate_p2.5/vina_gate.json`](results/vina_gate_p2.5/vina_gate.json) (failed) |
+| the docking setup is sane | [`results/redock_control/redock_control.json`](results/redock_control/redock_control.json), box grid in `results/rg_*` |
+| the no-training baseline | [`results/bestofn_final2/verdict.json`](results/bestofn_final2/verdict.json) |
+| that the weights were derived, not chosen | [`results/weights_final2/weight_shares.json`](results/weights_final2/weight_shares.json) |
+| **which generation of artifacts may be quoted** | [`results/README.md`](results/README.md) — superseded runs are committed too, and their config copies disagree with `configs/` |
+
 ## Reproducing
 
 Honest summary first: **the headline numbers can be checked from a clone, but the run
@@ -396,12 +557,12 @@ python scripts/verify_arms.py results/arm_* --expect-seeds 10
 #      fixed flat, loosening 0.5132 -> 0.4576
 
 # Regenerate every number in the report from the committed artifacts.
-python scripts/emit_numbers.py        # -> writeup/numbers.tex, 432 macros
+python scripts/emit_numbers.py        # -> writeup/numbers.tex, 437 macros
 python scripts/emit_tables.py         # -> writeup/tables_refloor.tex
 ```
 
 Both commands are checked against a fresh clone: `emit_numbers.py` reproduces the
-committed `writeup/numbers.tex` **byte for byte**, all 432 macros, no placeholders. Each
+committed `writeup/numbers.tex` **byte for byte**, all 437 macros, no placeholders. Each
 macro carries the artifact it came from in a comment beside it, so "which run produced
 this number" is answerable by grep. No number in the report is typed by hand — that
 discipline exists because an earlier draft quoted a surrogate RMSE that three upstream
