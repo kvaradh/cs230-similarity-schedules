@@ -195,8 +195,8 @@ fixed quantile of the \emph{frozen} policy's per-lead similarity distribution: t
 quantile is shared, the numeric value is not. Schedules are interpolated in
 pass-fraction space and mapped through each lead's measured floor, so the constraint
 stays equally tight \emph{in probability} across leads throughout a run. Pass
-fraction runs opposite to tightness: $p=0.25$ admits a quarter of a lead's samples,
-so a \emph{rising} floor is a falling $p$.
+fraction runs opposite to tightness: $p=0.25$ admits a quarter of samples, so a
+\emph{tightening} floor has a falling $p$.
 
 \paragraph{Arms.}
 Two fixed floors and six moving ones make eight trained configurations
@@ -332,8 +332,7 @@ training split, so each one added means retraining the surrogate to hold it out
 \paragraph{Does training help at all?}
 The frozen policy under best-of-$N$ is scored on the same molecules by the same
 oracle, which bears on two otherwise indistinguishable readings of a negative
-result: a policy that over-optimised the surrogate, and a core no decoration of
-which improves on its lead. Best-of-$N$ and the trained arms land in one narrow band under Boltz-2
+result: a policy that over-optimised the surrogate, and a core that no decoration improves on. Best-of-$N$ and the trained arms land in one narrow band under Boltz-2
 ($\ArmBestOfNBoltzRankChange$ for best-of-$N$,
 $\ArmCurriculumLinearBoltzRankChange$ for the curriculum,
 $\ArmFixedTightBoltzRankChange$ for the matched fixed arm). The arms are
