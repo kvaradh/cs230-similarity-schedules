@@ -333,6 +333,30 @@ def main() -> int:
         N.add("uncertainty ratio", float(top / rest),
               "derived from calibration.csv", "{:.2f}")
 
+    # ---- surrogate training protocol -------------------------------------
+    # The architecture and the regularisation/model-selection settings. Read
+    # from the copy inside the run directory, which is the record of what
+    # produced the surrogate numbers above, not from configs/.
+    sycfg = R / args.surrogate / "surrogate.yaml"
+    if sycfg.exists():
+        sy = yaml.safe_load(sycfg.read_text()) or {}
+        m, tr = sy.get("model") or {}, sy.get("training") or {}
+        ssrc = f"{args.surrogate}/surrogate.yaml"
+        N.add("surrogate depth", m.get("message_passing_depth"), ssrc, "{:d}")
+        N.add("surrogate hidden", m.get("hidden_size"), ssrc, "{:d}")
+        N.add("surrogate ffn layers", m.get("ffn_layers"), ssrc, "{:d}")
+        N.add("surrogate dropout", m.get("dropout"), ssrc, "{:g}")
+        N.add("surrogate ensemble size", sy.get("ensemble_size"), ssrc, "{:d}")
+        N.add("surrogate epochs", tr.get("epochs"), ssrc, "{:d}")
+        N.add("surrogate batch size", tr.get("batch_size"), ssrc, "{:d}")
+        N.add("surrogate patience", tr.get("early_stopping_patience"), ssrc,
+              "{:d}")
+        lr = tr.get("lr")
+        if lr is not None:
+            N.add("surrogate lr", f"{float(lr):g}", ssrc)
+    else:
+        print(f"  [absent] {sycfg}")
+
     # ---- reward weights ---------------------------------------------------
     rcfg = yaml.safe_load((REPO / "configs/reward.yaml").read_text())
     w = rcfg.get("weights", {})
@@ -818,6 +842,13 @@ def main() -> int:
                 per_lead = g.groupby("lead").rank_change.mean()
                 N.add(f"arm {arm_tex(arm)} {sc} rank change",
                       float(per_lead.mean()), rsrc)
+                # How many distinct molecules each arm contributes to the
+                # shared pool. The percentile is taken within that pool, so
+                # the arms being unequal here is a threat to the comparison,
+                # not a detail: it belongs in the writeup as a number.
+                if sc == "boltz":
+                    N.add(f"arm {arm_tex(arm)} unique mean",
+                          float(g.n_unique.mean()), rsrc, "{:.1f}")
             # Where the known lead sits in a pool of novel molecules: the
             # leakage diagnostic. Reported because Boltz-2 was trained on
             # ChEMBL and these leads are in ChEMBL.
@@ -937,7 +968,9 @@ def main() -> int:
         for j in arms:
             a, lead = j["arm_label"], j["lead"]
             for k in ("dead_group_frac", "gate_pass_frac_mean",
-                      "floor_first", "floor_last"):
+                      "floor_first", "floor_last",
+                      "reward_mean_first_quarter",
+                      "reward_mean_last_quarter", "reward_delta"):
                 agg[a][k].append(j[k])
                 per[a].setdefault(lead, {}).setdefault(k, []).append(j[k])
         asrc = arms_src
@@ -951,7 +984,20 @@ def main() -> int:
             N.add(f"{tag} floor last", sst.mean(d["floor_last"]), asrc)
             N.add(f"{tag} floor delta",
                   sst.mean(d["floor_last"]) - sst.mean(d["floor_first"]), asrc)
+            N.add(f"{tag} reward first",
+                  sst.mean(d["reward_mean_first_quarter"]), asrc)
+            N.add(f"{tag} reward last",
+                  sst.mean(d["reward_mean_last_quarter"]), asrc)
+            N.add(f"{tag} reward delta", sst.mean(d["reward_delta"]), asrc)
             N.add(f"{tag} n runs", len(d["dead_group_frac"]), asrc, "{:d}")
+
+        # Across every trained run: the objective moved, and by how much.
+        all_delta = [j["reward_delta"] for j in arms]
+        N.add("train reward delta mean", sst.mean(all_delta), asrc)
+        N.add("train reward delta min", min(all_delta), asrc)
+        N.add("train reward rose runs",
+              sum(1 for v in all_delta if v > 0), asrc, "{:d}")
+        N.add("train reward n runs", len(all_delta), asrc, "{:d}")
 
         # The hyperparameters the Methods section has to state. Taken from
         # the per-run fingerprints rather than from argparse defaults, and

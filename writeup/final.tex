@@ -490,12 +490,15 @@ The endpoint was pre-registered on a random $\EndpointTopK$ candidates per
 (lead, arm) with seeds pooled, and is reported here over every surviving candidate instead: $\CoverageDistinct$ distinct molecules from
 $\CoverageSurvivorRows$ survivor rows, the two differing by more than an
 order of magnitude because the policy mode-collapses. Recomputing the primary on the superseded unit gives $\RobustPooledDiff$
-($p=\RobustPooledP$), near zero. That is the expected consequence of
-the unit rather than a discrepancy with the primary: it takes $\EndpointTopK$ candidates per
-cell, and a lead whose candidates saturate under best-of-$N$ cannot separate the arms
-on it at all, which is why it was superseded. The
-upgrade is reported this way so that it can be checked rather than assumed
-harmless; the reasoning and the date it was fixed are in the design record.
+($p=\RobustPooledP$), near zero. That is not inconsistent with the primary, and the unit
+is the reason: it takes $\EndpointTopK$ candidates per cell, and a lead whose candidates
+saturate under best-of-$N$ cannot separate the arms on it at all, which is why it was
+superseded. The two are not independent measurements of the same quantity, so their
+agreement is weak evidence either way. The upgrade is reported so that it can be checked
+rather than assumed harmless, and it was recorded while the training array was still
+running and before any production Boltz-2 score had been read, so the unit was not
+chosen after seeing what it would give; the reasoning and the date are in the design
+record.
 
 \section{Oracle validation: setup and reproducibility}
 \label{sec:oracledetail}
@@ -591,12 +594,34 @@ each run's draws landing on its single most-sampled molecule
 $\CollapseTopshareCurVsLooseLeadsFavouring$ of ten leads). Against the fixed
 arm the difference is not detectable ($p=\CollapseUniqueCurVsTightP$). A tightening floor buys its similarity by narrowing what the policy will propose.
 
+Both $p$-values above are nominal. This appendix runs several collapse contrasts on the
+same ten leads and corrects none of them for multiplicity, so they are descriptive,
+exactly as the dead-group contrasts in \S\ref{sec:primary} are: the pre-registration
+names the primary and the confirmatory agreement fraction, and nothing else.
+
+Collapse also leaves the arms contributing unequally to the pool the percentile is taken
+within, which the endpoint does not adjust for: \ArmCurriculumLinearUniqueMean{}
+distinct survivors per (lead, seed) cell for curriculum-linear against
+\ArmLooseningStepUniqueMean{} for loosening-step, and \ArmBestOfNUniqueMean{} for
+best-of-$N$, which never trains. So the arm-against-arm contrasts are drawn from pools
+differing by about a quarter and the trained-against-frozen contrast from pools
+differing more than fivefold. The subsampling check in \S\ref{sec:gacontrast} shows the
+baseline contrast survives matching molecule counts; nothing here establishes that
+between the arms, and it is an open threat rather than a bounded one.
+
 \section{Over-optimisation, measured directly}
 \label{sec:overopt}
 
-\paragraph{Over-optimisation, measured directly.}
-Surrogate reward rises across checkpoints by construction, so the held-out oracle's
-rank change over the same checkpoints measures what it bought. It rises with it
+Training raises the surrogate reward it optimises, and that is measured rather than
+assumed: a run's mean reward over its last quarter of updates exceeds its first quarter
+in \TrainRewardRoseRuns{} of \TrainRewardNRuns{} runs. Where the floor is stationary the
+rise is not confounded by the gate -- $\ArmFixedMatchedRewardFirst \rightarrow
+\ArmFixedMatchedRewardLast$ at \texttt{fixed@p0.50} and $\ArmFixedTightRewardFirst
+\rightarrow \ArmFixedTightRewardLast$ at \texttt{fixed@p0.25} -- while the larger rise
+in the loosening arms ($\ArmLooseningStepRewardDelta$ for the step schedule against
+$\ArmCurriculumLinearRewardDelta$ for curriculum-linear) partly records a gate that is
+opening rather than a policy that is improving. The held-out oracle's rank change over
+the same checkpoints is what measures whether the rise bought anything. It rises with it
 ($\ArmCurriculumLinearBoltzRankChangeInitial \rightarrow
 \ArmCurriculumLinearBoltzRankChangeMiddle \rightarrow
 \ArmCurriculumLinearBoltzRankChange$ for the curriculum arm): no over-optimisation is
@@ -618,6 +643,20 @@ scorer carries an affinity claim here.
 
 \section{Surrogate calibration}
 \label{sec:surrcal}
+
+\paragraph{Training protocol, and what the validation split is for.}
+Each of the \SurrogateEnsembleSize{} members is a D-MPNN with \SurrogateDepth{} bond
+message-passing steps, hidden width \SurrogateHidden{} and a
+\SurrogateFfnLayers{}-layer readout, mean aggregation and batch normalisation, trained
+on standardised targets for at most \SurrogateEpochs{} epochs with Adam at batch size
+\SurrogateBatchSize{} under the library's default warmup-then-decay schedule peaking at
+\SurrogateLr{}. Dropout is \SurrogateDropout{}: the regularisation is the ensemble and
+early stopping instead. A member stops once validation loss has not improved for
+\SurrogatePatience{} epochs, and the weights kept are the ones it stops on rather than
+the best checkpoint, because checkpointing is off. That is the whole use of the
+\SplitVal{}-molecule validation split: when to stop. No reward call, arm comparison or
+oracle pass reads it, and the members differ from one another only in seed, which sets
+initialisation and batch order.
 
 \paragraph{How well it predicts.}
 The frozen ensemble reaches RMSE $\SurrogateTestEnsembleRMSE$ and Spearman
@@ -697,6 +736,11 @@ molecule is $\GraphGaContrastCoreKeptGa/\GraphGaContrastCoreCells$ against
 $\GraphGaContrastCoreKeptArm/\GraphGaContrastCoreCells$ for every arm.
 \texttt{mol\_ga}'s operators mutate the whole graph and are bounded only by
 the floor; the policy decorates a committed core at fixed attachment points.
+One consequence is unquantified: the surrogate's calibration was measured on the
+scaffold-disjoint test split and on near-lead analogs (\S\ref{sec:surrcal}), and neither
+covers the off-core chemistry the baseline's winners occupy, so how much of its reward
+advantage is activity and how much is surrogate error off-distribution is not something
+this report separates.
 
 \paragraph{The oracles disagree, and the disagreement is diagnosable.}
 Arms minus baseline, the direction used in \S\ref{sec:baseline}, is
