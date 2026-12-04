@@ -48,12 +48,12 @@ ten seeds and \TrainRuns{} runs. The arms differ in the floor schedule alone: ri
 fixed, fixed at the schedule's own mean, falling, and an untrained best-of-$N$
 control. We judge the result only with scorers the policy never optimised against. The schedule reaches the mechanism and not the molecules.
 Dead groups are $\DeadCurVsTightRatio\times$ rarer than under a tight fixed
-floor, on all ten leads; but the pre-registered endpoint, per-lead mean rank change under Boltz-2, favours the
-curriculum by $\EndpointPrimaryDiff$ with a
-95\% interval spanning zero ($p=\EndpointPrimaryP$), both mechanism contrasts are
-null, and no arm's decorations out-rank the lead they were derived from. Of three
-held-out scorers put through the same gate, one passed; and an off-the-shelf
-genetic algorithm on the same reward beats every arm while abandoning the
+floor, on all ten leads. But the pre-registered endpoint, per-lead mean rank
+change under Boltz-2, favours the curriculum by only $\EndpointPrimaryDiff$, with
+a 95\% interval spanning zero ($p=\EndpointPrimaryP$). Both mechanism contrasts
+are null, and no arm's decorations out-rank the lead they were derived from. Of
+three held-out scorers put through the same gate, one passed. An off-the-shelf
+genetic algorithm on the same reward beats every arm, while abandoning the
 scaffold the floor was meant to protect.
 \end{abstract}
 
