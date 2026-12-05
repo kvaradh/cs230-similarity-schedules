@@ -44,20 +44,23 @@ near it, and the standard constraint is a Tanimoto floor to the starting lead,
 fixed for the whole run. We ask whether raising that floor on a schedule
 produces better molecules than holding it fixed. We predicted it would: a floor the untrained policy cannot
 clear wastes early updates that a rising floor would put to use. We fine-tune a SAFE-encoded chemistry language model
-with GRPO to decorate a fixed scaffold, across ten CDK2 leads and ten seeds,
+with GRPO to decorate a fixed scaffold, across $\TrainLeads$ CDK2 leads and $\TrainSeeds$ seeds,
 \TrainRuns{} runs. Reward combines a frozen graph neural network trained to predict
 activity with drug-likeness and synthetic-accessibility terms.
-The trained arms differ in the floor schedule alone: rising and falling in three
+The trained arms differ in the floor schedule alone: tightening and loosening in three
 shapes each, against floors fixed at the schedule's destination and at its mean.
 An untrained best-of-$N$ control tests whether training helps. We judge it only with scorers the policy never optimized against; of three ranked against measured
-activity, only Boltz-2 passed. Groups whose samples all score alike give GRPO nothing
+activity, only Boltz-2 passed.
+
+\smallskip\noindent
+Groups whose samples all score alike give GRPO nothing
 to compare, wasting the update. They are
 $\DeadCurVsTightRatio\times$ rarer than under the tightest fixed floor
-($p=\DeadCurVsTightP$, all ten leads).
+($p=\DeadCurVsTightP$, all $\DeadCurVsTightNLeads$ leads).
 Against a floor fixed at the schedule's own mean they are no rarer
 ($p=\DeadCurVsMatchedP$), so the gain belongs to the lower average floor and not
 to scheduling. The pre-registered endpoint is the per-lead mean percentile-rank change under
-Boltz-2, where percentiles run from 0 to 1. It favors the curriculum by only
+Boltz-2, where percentiles run from 0 to 1. It favors the tightening floor by only
 $\EndpointPrimaryDiff$, with a 95\% interval spanning zero
 ($p=\EndpointPrimaryP$). Seed noise is $\PowerBoltzSeedShare\%$ of that test's
 variance, so the test cannot rule out a small real effect. No arm's decorations out-rank the lead they
@@ -346,14 +349,14 @@ each means retraining it (\S\ref{sec:dataset}).
 
 \paragraph{Does training help at all?}
 Best-of-$N$ scores the frozen policy on the same molecules with the same oracle,
-which separates two readings of a negative result: a policy that over-optimized the
+which bears on two readings of a negative result: a policy that over-optimized the
 surrogate, or a core no decoration improves. It lands in the same narrow band as the
 trained arms (Table~\ref{tab:results}). The arms are nominally lower, by about the
 margin the primary could not separate from zero, so training neither helps nor hurts
 detectably. Every arm including the untrained one is negative, so no decorations
 out-rank their lead. That shared sign points to the second reading, since best-of-$N$
 trained on nothing, and it is partly structural: Boltz-2 puts the lead at median
-percentile $\LeadPrBoltzMedian$ and at the ceiling on $\LeadPrBoltzAtCeiling$ of ten,
+percentile $\LeadPrBoltzMedian$ and at the ceiling on $\LeadPrBoltzAtCeiling$ of $\EndpointPrimaryNLeads$,
 a placement Appendix~\ref{sec:oracledetail} cannot separate from recall. The first reading is closed independently in Appendix~\ref{sec:overopt},
 where the held-out oracle's rank change rises with surrogate reward across
 the three checkpoints. 
@@ -373,7 +376,7 @@ one in which every sample scores alike, leaving advantage and gradient at zero. 
 groups are $\DeadCurVsLooseRatio\times$ rarer under a tightening floor than a loosening
 one at matched mean ($p=\DeadCurVsLooseP$, $\DeadCurVsLooseLeadsFavouring$ of
 $\DeadCurVsLooseNLeads$ leads), and $\DeadCurVsTightRatio\times$ rarer than under
-\texttt{fixed@p0.25} ($p=\DeadCurVsTightP$, all ten). Against the mean-matched
+\texttt{fixed@p0.25} ($p=\DeadCurVsTightP$, all $\DeadCurVsTightNLeads$). Against the mean-matched
 \texttt{fixed@p0.50} the difference vanishes ($p=\DeadCurVsMatchedP$), so the gain
 belongs to the average constraint a schedule implies rather than to scheduling. The
 dead-group trace was a pre-registered secondary; these between-arm contrasts of it were
@@ -478,6 +481,8 @@ for best-of-$N$, which never trains.
 \centering
 \begin{tabular}{lrrrr}
 \toprule
+ & \multicolumn{2}{c}{rank change} & \multicolumn{2}{c}{training diagnostics} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5}
 arm & Boltz-2 & Vina & dead groups & gate pass \\
 \midrule
 best-of-$N$          & \ArmBestOfNBoltzRankChange          & \ArmBestOfNVinaRankChange          & ---                             & --- \\
@@ -515,8 +520,9 @@ record.
 PDB 1OIR was selected by scanning all 539 CDK2 structures at $2.5$\,\AA{} or better: its
 ligand HDY is InChIKey-identical to evaluation lead CHEMBL102926, the only lead with a
 structure, which is what makes a redocking control possible. Redocking from scratch, not from the bound pose, recovers it to a median core RMSD of
-$\RedockCoreMedian$\,\AA over $\RedockSeeds$ seeds on the $\RedockCoreAtoms$ core atoms.
-The whole-molecule figure is tail-dominated: HDY's solvent-exposed
+$\RedockCoreMedian$\,\AA{} over $\RedockSeeds$ seeds on the $\RedockCoreAtoms$ core atoms.
+The whole-molecule figure, $\RedockWholeMedian$\,\AA, is a near miss of the
+conventional $2$\,\AA{} criterion, and it is tail-dominated: HDY's solvent-exposed
 \texttt{-OCH$_2$CH(OH)CH$_2$N(CH$_3$)$_2$} is 8 of 31 heavy atoms, one carbon of which
 has no protein atom within $5$\,\AA.
 
@@ -529,7 +535,7 @@ $\RedockTightTopScore$\,kcal/mol. The best of 20 poses recovers the core to with
 $\RedockCoreBestWorst$\,\AA{} in every configuration tested, so the correct pose is
 always generated and the wide box only mis-ranks it. A docking score therefore cannot validate a docking setup, because
 the misconfigured setup scores better; only a pose-level control separates them. Ligand
-charge state, the initial hypothesis for the near-miss, turned out not to matter.
+charge state, the initial hypothesis for that near miss, turned out not to matter.
 
 \paragraph{What Vina tracks is size.}
 Controlling for molecular size widens the gap between the two scorers: Vina's gate
@@ -541,9 +547,10 @@ $\rho(\text{heavy atoms},\text{Vina})=\VinaGateSizeConfound$
 ($\VinaGateSizeVsActivity$, $p=\VinaGateSizeVsActivityP$).
 
 \paragraph{The oracle recognizes the leads, which is what recall looks like.}
-Boltz-2 places the known lead at mean percentile $\LeadPrBoltzMean$ of the
+Boltz-2 places the known lead at mean percentile $\LeadPrBoltzMean$
+(median $\LeadPrBoltzMedian$) of the
 $\PoolSizePerLead$ novel molecules per lead, at the ceiling for
-$\LeadPrBoltzAtCeiling$ of ten, where Vina places it at $\LeadPrVinaMean$. The leads
+$\LeadPrBoltzAtCeiling$ of $\EndpointPrimaryNLeads$, where Vina places it at $\LeadPrVinaMean$. The leads
 being genuinely better than their decorations and the oracle having memorised them
 are not separable here.
 
@@ -599,7 +606,7 @@ a loosening one: $\CollapseUniqueCurVsLooseDiff$ distinct survivors per lead
 ($p=\CollapseUniqueCurVsLooseP$) and $\CollapseTopshareCurVsLooseDiff$ more of
 each run's draws landing on its single most-sampled molecule
 ($p=\CollapseTopshareCurVsLooseP$, favoring the curriculum on
-$\CollapseTopshareCurVsLooseLeadsFavouring$ of ten leads). Against the fixed
+$\CollapseTopshareCurVsLooseLeadsFavouring$ of $\EndpointPrimaryNLeads$ leads). Against the fixed
 arm the difference is not detectable ($p=\CollapseUniqueCurVsTightP$). A tightening floor buys its similarity by narrowing what the policy will propose.
 
 Both $p$-values above are nominal. This appendix runs several collapse contrasts on the
@@ -638,12 +645,14 @@ detectable, which closes one way the comparisons above could have been invalid.
 \section{The third scorer, and the decision not to pursue one}
 \label{sec:thirdscorer}
 
-\paragraph{No validated second opinion, and the decision not to pursue one.}
+\paragraph{No validated second opinion.}
 Vina and MM-GBSA both failed that gate; MM-GBSA reaches
 $\rho=\MmgbsaRestrainedSpearman$ ($p=\MmgbsaRestrainedP$, $n=\MmgbsaGateN$). The stop was on reproducibility rather than on the $p$-value: at
 identical settings and input, $\Delta G$ differs by up to
-$\MmgbsaReproDgMax$~kcal/mol (median $\MmgbsaReproDgMedian$, $n=\MmgbsaReproN$), more
-than the effect it must resolve. Sampling is not the source of that spread: the docked
+$\MmgbsaReproDgMax$~kcal/mol, and by more than
+$\MmgbsaReproDgThresh$~kcal/mol on $\MmgbsaReproDgOverThresh$ of
+$\MmgbsaReproN$ molecules (median $\MmgbsaReproDgMedian$), more
+than the effect it must resolve. The case does not rest on the maximum alone. Sampling is not the source of that spread: the docked
 poses were identical in all $\MmgbsaReproVinaIdentical$ cases and the same pose was
 selected in $\MmgbsaReproSameBestPose$ of them, so it sits in the energy model, and
 ensemble averaging is not the indicated fix. No physics-based
@@ -677,7 +686,7 @@ more than absolute error. Every number below is relative to these.
 Against ECFP4 baselines on the same splits, a random forest is no worse on unfamiliar chemistry: RMSE
 $\SurrogateTestForestRMSE$ and Spearman $\SurrogateTestForestSpearman$ on the
 scaffold-disjoint split, against $\SurrogateTestEnsembleRMSE$ and
-$\SurrogateTestEnsembleSpearman$ for the ensemble, a margin no larger than the
+$\SurrogateTestEnsembleSpearman$ for the ensemble, a margin about the size of the
 reproducibility floor measured below. It is the worse model where the reward actually
 operates: on near-lead analogs it ranks at
 $\SurrogateNearForestSpearman$ against the ensemble's
