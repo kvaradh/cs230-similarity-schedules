@@ -963,6 +963,8 @@ def main() -> int:
     if arms:
         import collections
         import statistics as sst
+        N.add("train seeds", len({j["seed"] for j in arms}), arms_src, "{:d}")
+        N.add("train leads", len({j["lead"] for j in arms}), arms_src, "{:d}")
         per = collections.defaultdict(lambda: collections.defaultdict(dict))
         agg = collections.defaultdict(lambda: collections.defaultdict(list))
         for j in arms:
@@ -1042,6 +1044,15 @@ def main() -> int:
                     N.add(name, (int(float(raw)) if fmt == "{:d}"
                                  else float(raw)), fsrc, fmt)
             N.add("train runs", len(shared), fsrc, "{:d}")
+            # references.bib cites RDKit with a version, which was typed by
+            # hand and disagreed with what every run recorded. The .bbl note
+            # expands this macro instead.
+            rv = {sh.get("libs", {}).get("rdkit") for sh in shared}
+            if len(rv) == 1 and None not in rv:
+                N.add("rdkit version", str(rv.pop()), fsrc)
+            else:
+                print(f"  [varies] rdkit version takes {len(rv)} values; "
+                      "macro omitted")
             # Methods argues the reward has to be cheap, and the reason is how
             # often it is called. Derive that from the same fingerprints
             # instead of leaving a reader to multiply two macros together.
@@ -1183,6 +1194,10 @@ def main() -> int:
         N.add("mmgbsa repro n", len(J), rsrc2, "{:d}")
         N.add("mmgbsa repro dg median", float(dd.median()), rsrc2, "{:.2f}")
         N.add("mmgbsa repro dg max", float(dd.max()), rsrc2, "{:.2f}")
+        thresh = 1.0
+        N.add("mmgbsa repro dg thresh", thresh, rsrc2, "{:g}")
+        N.add("mmgbsa repro dg over thresh",
+              int(dd.gt(thresh).sum()), rsrc2, "{:d}")
         N.add("mmgbsa repro vina identical",
               int((J.vina_top_a - J.vina_top_b).abs().lt(1e-6).sum()), rsrc2,
               "{:d}")
