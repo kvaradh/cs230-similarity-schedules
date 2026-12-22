@@ -11,6 +11,9 @@ That badge is not a build. On every push it re-checks that the 800 training runs
 controlled comparisons, that the schedule functions behave, and that every number this
 project reports still regenerates from the committed result files.
 
+**[Read the report (PDF)](writeup/final.pdf)** — five pages, plus appendices. This page is the
+short version; the sections below link the artifact behind every number in it.
+
 ## The question, and the answer
 
 Lead optimization means improving a molecule you already have. Improving it requires
@@ -225,7 +228,7 @@ tests/            Unit tests for the pure functions (stdlib unittest).
 results/<run_id>/ Outputs, each beside a copy of the config that produced it.
 results/arms/     The 800 runs as two JSON Lines tables rather than 1,600 files.
 docs/             The reasoning, the detail, and the engineering log.
-writeup/          Report source. numbers.tex is generated, never hand-typed.
+writeup/          The report, final.pdf, and its source. numbers.tex is generated.
 ```
 
 `data/` is gitignored and re-fetched by `scripts/prepare_data.py`, which pins the source
@@ -250,6 +253,8 @@ by checksum and hard-fails on a mismatch.
 - [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) — the conventions this repo holds itself
   to: every parameter in a config, every result beside the config that produced it
 - [`slurm/README.md`](slurm/README.md) — what ran, in what order, and what it cost
+- [`writeup/final.pdf`](writeup/final.pdf) — the report as submitted, with the full
+  statistical treatment and the appendices
 
 ## Data
 
