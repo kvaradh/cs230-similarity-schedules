@@ -40,18 +40,17 @@ molecules). That is a null, and I report it as one. The two findings that did re
 significance are about the method rather than the hypothesis, and the sharper of them
 undermines a premise the design was built on.
 
-![Per-lead paired differences for the primary endpoint: +0.0133, 95% CI [-0.0001, +0.0269], p = 0.131, 6 of 10 leads favouring the schedule](assets/primary_result.png)
-
-*One point per evaluation lead, the dashed line the mean and the band its 95% confidence
-interval, which includes zero. Drawn by
-[`scripts/figure_primary.py`](scripts/figure_primary.py) from
-[`results/endpoint_primary/endpoint.json`](results/endpoint_primary/endpoint.json), so
-no number in it is typed by hand.*
-
 ## How it works
 
+![Method: a fixed lead core feeds the policy (safe-gpt, LoRA rank 16, 1250 GRPO updates, group size 16), whose decorated molecules are scored by a frozen 5-member Chemprop D-MPNN reward model, with the GRPO advantage returning to the policy alone](assets/method.png)
+
+*What is trained, and which way information flows. Drawn by
+[`scripts/figure_method.py`](scripts/figure_method.py), which reads its numbers from
+`writeup/numbers.tex` and the core from `configs/cores.yaml`.*
+
 A graph neural network scores what the policy produces, a similarity gate decides what
-counts, and scorers held out of training judge the result.
+counts, and scorers held out of training judge the result. The gates and the held-out
+judges are the part the diagram above leaves out, so here is the whole loop:
 
 ```mermaid
 flowchart LR
@@ -93,6 +92,14 @@ the one judge that passed its validation gate. Higher is better.
 The `cosine` and `step` shapes land within 0.004 of their `linear` siblings. All nine
 rows, and the Graph-GA control, are in
 [`docs/results-in-depth.md`](docs/results-in-depth.md).
+
+![Per-lead paired differences for the primary endpoint: +0.0133, 95% CI [-0.0001, +0.0269], p = 0.131, 6 of 10 leads favouring the schedule](assets/primary_result.png)
+
+*The primary endpoint, one point per evaluation lead, the dashed line the mean and the
+band its 95% confidence interval, which includes zero. Drawn by
+[`scripts/figure_primary.py`](scripts/figure_primary.py) from
+[`results/endpoint_primary/endpoint.json`](results/endpoint_primary/endpoint.json), so
+no number in it is typed by hand.*
 
 **1. The schedule did not help.** +0.0133 over the matched tight control, p = 0.131.
 45.8% of the paired test's variance is seed noise rather than signal, and 24 leads would
