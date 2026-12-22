@@ -1,9 +1,33 @@
 # Similarity Schedules for RL Lead Optimization
 
-Does a molecular similarity constraint that **tightens during training** produce better
-optimized drug leads than the same constraint held **fixed**?
+Reinforcement learning that improves a drug molecule without losing what made it worth
+improving.
 
-Stanford CS230 (Deep Learning) final project, Fall 2026. Target: CDK2.
+**Kavin Varadharajulu** · Stanford CS230 (Deep Learning) final project · Fall 2026
+
+I post-trained **SAFE-GPT**, an 87M-parameter transformer that generates molecules, with reinforcement learning (**GRPO + LoRA** in PyTorch) to improve starting drug molecules ("leads") against CDK2, a cancer target. The question was whether a similarity constraint that **tightens during training** produces better molecules than the same constraint **held fixed**. I answered it with **800 controlled training runs** on a GPU cluster (8 setups × 10 random seeds × 10 leads).
+
+### What I built
+
+- **The reward**: activity predicted by a graph neural network ensemble (Chemprop D-MPNN), combined with drug-likeness and ease of synthesis, and gated by similarity to the starting lead.
+- **A stress test of the reward**: I tried to game it with 20 hand-built molecules and closed the loophole they exposed.
+- **Independent judges, checked before use**: each scoring model was tested on molecules of known activity first. Boltz-2 co-folding passed; AutoDock Vina docking failed and was dropped as a judge.
+- **Baselines**: a no-training sampling baseline and a standard genetic algorithm (Graph-GA) given at least the same evaluation budget.
+- **Controls you can run**: a script confirms that all 100 comparisons differ only in the schedule, 25 unit tests cover the core logic, and every number below is regenerated from committed results.
+
+### What I found
+
+- **The tightening schedule did not beat a fixed constraint** on the endpoint I set before training (+0.013, p = 0.13). It is reported as a null result.
+- **It did fix the training problem it was designed for**: wasted updates, where every sample in a batch fails and the model learns nothing, were 8.6× rarer than under a tight fixed constraint (p = 0.002). A looser fixed constraint gets the same benefit.
+- **The genetic algorithm scored higher on the reward but abandoned the lead's core structure** in 92 of 100 runs, while RL kept it in all 100. A similarity score alone was doing less to protect the lead than assumed.
+
+**Built with:** Python, PyTorch, Hugging Face TRL and PEFT (LoRA), Chemprop, RDKit, Boltz-2, AutoDock Vina, SLURM GPU cluster.
+
+**Go deeper:** the full write-up starts at [The project in full](#the-project-in-full). [How the question got tested](#how-the-question-got-tested) walks through the project in the order it happened, and [Reproducing](#reproducing) checks the numbers from a clone in minutes without a GPU.
+
+---
+
+## The project in full
 
 **Short answer: no, not measurably — and the control that says so is more interesting
 than the schedule.** 800 GRPO runs (8 configurations x 10 seeds x 10 held-out leads).
