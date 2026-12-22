@@ -254,13 +254,6 @@ in the original plan and is **not** used: adding a second source would have mean
 reconciling two curation conventions for no clear gain. IC50 and Ki are kept as separate
 endpoints rather than pooled.
 
-## How I used AI
-
-I used Claude Code as a coding assistant: writing and debugging code, literature search,
-explaining unfamiliar tools, and editing prose. The research question, experimental
-design, model and reward choices, and the analysis are mine. The report's AI disclosure
-section has the details.
-
 ## Built on
 
 [Chemprop](https://github.com/chemprop/chemprop) ·
