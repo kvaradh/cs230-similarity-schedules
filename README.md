@@ -52,25 +52,13 @@ A graph neural network scores what the policy produces, a similarity gate decide
 counts, and scorers held out of training judge the result. The gates and the held-out
 judges are the part the diagram above leaves out, so here is the whole loop:
 
-```mermaid
-flowchart LR
-  subgraph reward["Reward model (frozen during RL)"]
-    C["ChEMBL CDK2<br/>2,043 compounds"] --> D["D-MPNN ensemble<br/>5 members"]
-  end
-  subgraph rl["GRPO training loop, 800 runs"]
-    L["Starting lead<br/>+ its frozen core"] --> P["SAFE-GPT 87M<br/>+ LoRA r=16"]
-    P --> M["Generated molecules"]
-    M --> G{"Similarity floor<br/>+ alert filter"}
-    G -->|"passes"| R["Reward:<br/>activity x QED x SA"]
-    G -->|"fails"| Z["zero"]
-    R --> A["GRPO advantage<br/>within group"]
-    Z --> A
-    A -->|"LoRA update"| P
-  end
-  D -.->|"predicts activity"| R
-  M --> J["Held-out judges:<br/>Boltz-2 co-folding"]
-  J --> E["Pre-registered<br/>endpoint"]
-```
+![The pipeline: a lead core feeds the policy, generated molecules pass a similarity floor and alert filter into a reward scored by a frozen D-MPNN ensemble, the GRPO advantage returns to the policy, and Boltz-2 judges the result outside the loop](assets/pipeline.png)
+
+*The whole pipeline, including the gates and the held-out judge. Boltz-2 sits outside
+the training loop deliberately: an oracle costing minutes per complex cannot run inside
+a loop that makes tens of thousands of reward calls. Drawn by
+[`scripts/figure_pipeline.py`](scripts/figure_pipeline.py), which reads its counts from
+`writeup/numbers.tex`.*
 
 The floor schedule is the only thing that differs between arms. `fixed` holds it at the
 final value, `curriculum` raises it to that value over training, and `loosening` lowers

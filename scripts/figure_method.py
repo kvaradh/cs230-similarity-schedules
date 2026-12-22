@@ -146,11 +146,15 @@ def draw(macros: dict[str, str], out: Path) -> None:
     box(*CORE, BOT, TOP, RULE, lw=2.2)
     ax.text(sum(CORE) / 2, TOP - 5.5, "lead core", fontsize=16,
             fontweight="bold", color=COOLGREY, ha="center", va="center")
-    im = fig.add_axes([0.020, 0.495, 0.203, 0.36])
+    im = fig.add_axes([0.020, 0.545, 0.203, 0.325])
     im.axis("off")
     im.imshow(core_img, interpolation="bilinear")
-    ax.text(sum(CORE) / 2, BOT + 4.6, "fixed input, never trained",
-            fontsize=13.5, color=COOLGREY, ha="center", va="center")
+    # At 13.5pt and BOT + 4.6 this line ran into the box border below it and
+    # the molecule above it: a 3.05 in figure gives each unit of this 0-100
+    # canvas about 2.2 pt, so the glyphs are ~6 units tall and the clearances
+    # have to be read in those units, not guessed.
+    ax.text(sum(CORE) / 2, BOT + 5.5, "fixed input, never trained",
+            fontsize=12.5, color=COOLGREY, ha="center", va="center")
 
     for (x0, x1), title, lines, tag in (
         (
