@@ -5,11 +5,6 @@ improving, and an honest measurement of whether the idea works.
 
 **Kavin Varadharajulu** · Stanford CS230 (Deep Learning) final project · Fall 2026
 
-[![verify](https://github.com/kvaradh/cs230-similarity-schedules/actions/workflows/verify.yml/badge.svg)](https://github.com/kvaradh/cs230-similarity-schedules/actions/workflows/verify.yml)
-
-The badge re-checks the experiment's controls and regenerates every reported number on
-each push.
-
 **[Read the report (PDF)](writeup/final.pdf)**, five pages plus appendices. This page is
 the short version.
 
