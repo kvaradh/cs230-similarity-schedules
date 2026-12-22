@@ -59,6 +59,9 @@ results/*/*
 !results/*/probe_results.csv
 __pycache__/
 *.pyc
+# macOS Finder metadata. Never useful, and a committed one is the first thing a
+# reader's eye catches in a repository whose argument is discipline.
+.DS_Store
 .ipynb_checkpoints/
 *.ckpt
 *.pt
