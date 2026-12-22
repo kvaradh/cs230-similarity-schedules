@@ -40,6 +40,14 @@ molecules). That is a null, and I report it as one. The two findings that did re
 significance are about the method rather than the hypothesis, and the sharper of them
 undermines a premise the design was built on.
 
+![Per-lead paired differences for the primary endpoint: +0.0133, 95% CI [-0.0001, +0.0269], p = 0.131, 6 of 10 leads favouring the schedule](assets/primary_result.png)
+
+*One point per evaluation lead, the dashed line the mean and the band its 95% confidence
+interval, which includes zero. Drawn by
+[`scripts/figure_primary.py`](scripts/figure_primary.py) from
+[`results/endpoint_primary/endpoint.json`](results/endpoint_primary/endpoint.json), so
+no number in it is typed by hand.*
+
 ## How it works
 
 A graph neural network scores what the policy produces, a similarity gate decides what
