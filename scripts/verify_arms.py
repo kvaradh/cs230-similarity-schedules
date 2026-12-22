@@ -120,7 +120,7 @@ def main() -> int:
             if len(set(map(repr, ef.values()))) > 1:
                 problems.append(f"{lead} seed={seed}: evaluation floors differ {ef}")
             elif len(set(map(repr, dv.values()))) > 1:
-                # The gpu partition mixes GPU models. Two arms on different
+                # A GPU partition can mix GPU models. Two arms on different
                 # cards diverge for a reason that is not the floor schedule, so
                 # the cell is not controlled. Pin the GRES type (docs/04 "Pin
                 # the GPU model") and re-run.

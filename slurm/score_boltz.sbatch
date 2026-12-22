@@ -21,20 +21,21 @@
 # canonical SMILES, so it overstated the work by a factor of 61: measured over
 # the first 151 runs, 147,347 survivor rows across the three checkpoints
 # collapse to 2,417 distinct molecules. Projected to 800 runs plus best-of-N's
-# 2,247, that is roughly 7,000-10,000 complexes, 41-58 GPU-hours in all.
-# Scoring everything is cheaper than the subset it replaces, and it removes the
-# "which subset?" question rather than answering it -- a question that was
-# answered WRONG once already (top-k by surrogate reward sent a third as many
-# distinct molecules and raised inter-arm Jaccard from 0.31 to 0.54, showing
-# the oracle precisely the molecules the arms agree on).
+# 2,247, that is roughly 7,000-10,000 complexes, 41-58 GPU-hours. Scoring
+# everything is cheaper than the subset it replaces, and it removes the "which
+# subset?" question rather than answering it -- a question that was answered
+# WRONG once already (top-k by surrogate reward sent a third as many distinct
+# molecules and raised inter-arm Jaccard from 0.31 to 0.54, showing the oracle
+# precisely the molecules the arms agree on).
 #
 # PRECONDITION: results/bestofn_final2/candidates_bestofn.csv must exist.
 #   python scripts/bestofn_candidates.py
 # It needs at least one finished arm run per lead, because it reads each
 # lead's evaluation floor from the runs rather than re-deriving it.
 #
-# RUN THIS ONLY AFTER THE ARM ARRAY HAS DRAINED. The per-user GPU limit covers
-# ALL card types, so every GPU this takes is one the array does not get.
+# RUN THIS ONLY AFTER THE ARM ARRAY HAS DRAINED. Both draw on the
+# same per-user GPU limit, so every GPU this takes is one the array does not
+# get.
 #
 # UNTYPED --gres on purpose, unlike the arm array which pins nvidia_l40s.
 # Training pins a card type because within a (lead, seed) cell the arms must
@@ -57,13 +58,14 @@ source "$_CONDA_ROOT/etc/profile.d/conda.sh"
 conda activate cs230eval
 
 # THREAD CAP -- not tuning, a hang fix. Measured 2026-11-28: sampling shard 18
-# of 40 livelocked for 2 hours, 34 threads at 354% CPU writing nothing. gdb put
-# every thread in gomp_team_barrier_wait_end underneath torch.topk
-# (HuggingFace's default top_k=50 sampling warper) -- OpenMP threads
-# busy-waiting at a barrier, not computing. The node has many more cores than
-# Slurm gave the job, and torch sizes its pool from the machine rather than the
-# cgroup, so the barrier is contended by threads that cannot all be scheduled.
-# 39 of 40 shards survived it, which is what a thread race looks like.
+# of 40 livelocked for 2 hours, 34 threads at 354% CPU writing
+# nothing. gdb put every thread in gomp_team_barrier_wait_end underneath
+# torch.topk (HuggingFace's default top_k=50 sampling warper) -- OpenMP threads
+# busy-waiting at a barrier, not computing. The node has far more cores
+# than the job was given, and torch sizes its pool from the machine rather than
+# the cgroup, so the barrier is contended by threads that cannot all be
+# scheduled. 39 of 40 shards survived it, which is what a thread race looks
+# like.
 #   OMP_NUM_THREADS matches the pool to the allocation.
 #   OMP_WAIT_POLICY=passive makes waiting threads sleep instead of spin, so a
 #   contended barrier cannot burn an entire walltime.

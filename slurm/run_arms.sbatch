@@ -5,22 +5,19 @@
 #
 #   sbatch slurm/run_arms.sbatch
 #
-# Partition. `gpu` is the right one: this is 90 independent single-GPU jobs on
-# an 87M-parameter policy with ~590K trainable parameters, not distributed
-# training. The Vina docking sweep needs no GPU and belongs on a CPU partition,
-# not here.
+# Partition. This is hundreds of independent single-GPU jobs on an 87M-parameter
+# policy with ~590K trainable parameters, so it belongs on the general GPU
+# partition, not on one built for multi-node distributed training. The Vina
+# docking sweep needs no GPU and runs on the CPU partition instead.
 #
-# The partition mixes several GPU models. The CUDA check below prints what the
-# job actually got.
+# THE TYPED --gres IS MANDATORY, NOT TUNING. The partition mixes GPU
+# models. Untyped, Slurm would spread the tasks over all of them, so the `fixed`
+# run for a (lead, seed) could train on one model while its `curriculum` twin
+# trained on another. Different kernels, different reduction orders: divergence
+# that is NOT the floor schedule, which is the one thing the design requires to
+# be identical between those two arms. See docs/04 "Pin the GPU model".
 #
-# THE TYPED --gres IS MANDATORY, NOT TUNING. The partition mixes GPU models.
-# Untyped, Slurm would spread the 90 tasks over all of them, so the `fixed` run
-# for a (lead, seed) could train on one while its `curriculum` twin trained on
-# another. Different kernels, different reduction orders: divergence that is
-# NOT the floor schedule, which is the one thing the design requires to be
-# identical between those two arms. See docs/04 "Pin the GPU model".
-#
-# `nvidia_l40s` is the pin: it is widely available, and has far more memory
+# `nvidia_l40s` is the pin: it was widely available, and it has far more memory
 # than an 87M-parameter policy with a 590K-parameter adapter needs. run_arm.py
 # records `device_name` in summary.json and verify_arms.py fails a cell whose
 # arms disagree on it, so a wrong pin is caught rather than silently averaged
@@ -33,11 +30,11 @@
 # logs/.gitkeep keeps it in the repo; an rsync that excludes logs/ drops it.
 #
 # BEFORE SUBMITTING, see docs/04 "Pre-flight". Two storage traps:
-#   - Home directories are small. A CUDA torch environment alone is several GB
-#     before the HF cache. Keep the repo, the environment and HF_HOME on
-#     scratch, not in $HOME.
-#   - Scratch is NOT backed up and is cleared periodically. Push results to git
-#     or copy them to backed-up storage as they land.
+#   - Home directories are usually small. A CUDA torch environment alone is
+#     several GB before the HF cache. Keep the repo, the environment and
+#     HF_HOME on scratch, not in $HOME.
+#   - Scratch is NOT backed up and is cleared periodically. Push results
+#     to git or copy them to backed-up storage as they land.
 
 #SBATCH --job-name=cs230-arms
 #SBATCH --partition=gpu
@@ -50,8 +47,8 @@
 #SBATCH --output=logs/arm_%A_%a.out
 #SBATCH --error=logs/arm_%A_%a.err
 
-# No throttling. Concurrency is bounded only by free nvidia_l40s GPUs, shared
-# with other users.
+# No `%N` throttle on the array: concurrency is bounded only by how many GPUs of
+# the pinned model are free.
 
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$PWD}"
@@ -63,8 +60,8 @@ export HF_HOME="${HF_HOME:-$PWD/.hf_cache}"
 export HF_HUB_OFFLINE=1
 export TOKENIZERS_PARALLELISM=false
 
-# How Python gets onto PATH is cluster-specific and does not belong in the
-# array script. It may be `module load` plus a conda env, not a venv. If
+# How Python gets onto PATH is cluster-specific and does not belong in the array
+# script. It may be `module load` plus a conda env rather than a venv. If
 # slurm/env.sh exists it is sourced and is responsible for putting the right
 # `python` first on PATH; otherwise fall back to the local .venv layout. .venv
 # is gitignored, so it does not arrive with the repo.

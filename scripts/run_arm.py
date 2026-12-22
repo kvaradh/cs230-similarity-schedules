@@ -465,8 +465,8 @@ def main() -> int:
     pd.DataFrame(trainer.state.log_history).to_csv(out_dir / "trainer_log.csv",
                                                    index=False)
     q1, q4 = tr.head(max(1, len(tr) // 4)), tr.tail(max(1, len(tr) // 4))
-    # The `gpu` partition mixes L40, H100 NVL and RTX 6000 Blackwell cards, and
-    # `--gres=gpu:1` is untyped, so two arms in the same (lead, seed) cell can
+    # A GPU partition can mix GPU models, and an untyped `--gres=gpu:1` takes
+    # whichever is free, so two arms in the same (lead, seed) cell can
     # train on different hardware. That is a confound the floor schedule does
     # not explain, and it is undetectable later unless recorded here.
     # verify_arms.py refuses a cell whose arms disagree on this.

@@ -33,20 +33,20 @@ present, so a job that hits its walltime loses only the molecule it was on.
 With tens of thousands of dockings this is the difference between a restart
 and starting over.
 
-Budget, from measured costs (Vina ~47 s at exhaustiveness 32 on 16 cores; Boltz
-~23 s per complex on one GPU):
+Budget, from measured costs (Vina ~47 s at exhaustiveness 32 on 16 cores;
+Boltz ~23 s on one GPU):
 
-- Vina over every eval-filter survivor is affordable -- it runs on CPU, which
-  is not scarce -- so docs/01's "Vina scores every candidate clearing the
-  floor" is honoured rather than narrowed.
+- Vina over every eval-filter survivor is affordable, because it needs only
+  CPU time, so docs/01's "Vina scores every candidate clearing the floor" is
+  honoured rather than narrowed.
 - Boltz scores every eval-filter survivor as well, across all three
   checkpoints. The earlier budget here -- "25 per (lead, arm, seed) is ~128
   GPU-hours and is not affordable" -- was wrong, and wrong in a way worth
   recording: it costed the work against sampled ROWS when scoring is
   deduplicated on canonical SMILES. Measured over the first 151 production
-  runs, 147,347 survivor rows collapse to 2,417 distinct molecules, a factor of
-  61. Projected to 800 runs that is 5,000-8,000 molecules, 22-36 GPU-hours in
-  all -- cheaper than the subset it replaces. docs/01 change 7 has the
+  runs, 147,347 survivor rows collapse to 2,417 distinct molecules, a factor
+  of 61. Projected to 800 runs that is 5,000-8,000 molecules, 22-36
+  GPU-hours -- cheaper than the subset it replaces. docs/01 change 7 has the
   reasoning and the two conditions attached to it. `--boltz-unit` still
   reproduces the superseded subset units, because one of those conditions is
   that the pre-registered pooled random-25 endpoint stays computable.

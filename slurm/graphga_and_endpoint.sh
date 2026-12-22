@@ -84,11 +84,10 @@ PY
 # re-score them into a third file -- correct in the end, but it moves work
 # from the cheap "already scored" path to the expensive one.
 #
-# CONTENTION: pass 3 is GPU work and the `gpu` partition is oversubscribed.
-# Submitting Graph-GA's Boltz pass while the top-up is still queued puts our
-# own two jobs in competition for the same scarce cards and delays the
-# PRE-REGISTERED primary for the sake of a supplementary baseline. The primary
-# goes first.
+# CONTENTION: pass 3 is GPU work and GPUs are the scarce resource. Submitting
+# Graph-GA's Boltz pass while the top-up is still queued puts our own two jobs
+# in competition for the same scarce cards and delays the PRE-REGISTERED
+# primary for the sake of a supplementary baseline. The primary goes first.
 PRIMARY=results/endpoint_primary/endpoint.json
 if [ ! -s "$PRIMARY" ]; then
   say "waiting for the arms-only primary endpoint ($PRIMARY)"

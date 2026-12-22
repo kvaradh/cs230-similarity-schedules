@@ -13,9 +13,9 @@
 # the arm array and the oracles, and it must run before either scoring job.
 #
 # On CPU deliberately. Measured: 400 draws takes ~26 s per checkpoint on 16
-# cores, so all three checkpoints over 800 runs is roughly 17 CPU-hours -- next
-# to nothing -- and it leaves every GPU to the arm array rather than competing
-# with it.
+# cores, so all three checkpoints over 800 runs is roughly 17 CPU-hours --
+# very little -- and it leaves every GPU to the arm
+# array rather than competing with it.
 #
 # ONLY FINISHED RUNS. A run directory is created when training starts, so
 # directory existence means nothing; summary.json means the run completed.
@@ -38,13 +38,14 @@ cd /scratch/user/$USER/cs230-similarity-schedules
 source slurm/env.sh
 
 # THREAD CAP -- not tuning, a hang fix. Measured 2026-11-28: sampling shard 18
-# of 40 livelocked for 2 hours, 34 threads at 354% CPU writing nothing. gdb put
-# every thread in gomp_team_barrier_wait_end underneath torch.topk
-# (HuggingFace's default top_k=50 sampling warper) -- OpenMP threads
-# busy-waiting at a barrier, not computing. The node has many more cores than
-# Slurm gave the job, and torch sizes its pool from the machine rather than the
-# cgroup, so the barrier is contended by threads that cannot all be scheduled.
-# 39 of 40 shards survived it, which is what a thread race looks like.
+# of 40 livelocked for 2 hours, 34 threads at 354% CPU writing
+# nothing. gdb put every thread in gomp_team_barrier_wait_end underneath
+# torch.topk (HuggingFace's default top_k=50 sampling warper) -- OpenMP threads
+# busy-waiting at a barrier, not computing. The node has far more cores
+# than the job was given, and torch sizes its pool from the machine rather than
+# the cgroup, so the barrier is contended by threads that cannot all be
+# scheduled. 39 of 40 shards survived it, which is what a thread race looks
+# like.
 #   OMP_NUM_THREADS matches the pool to the allocation.
 #   OMP_WAIT_POLICY=passive makes waiting threads sleep instead of spin, so a
 #   contended barrier cannot burn an entire walltime.

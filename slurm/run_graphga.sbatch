@@ -23,8 +23,8 @@
 # generation is 99.9% of wall time and the reward 0.1%; here there is no
 # generator at all, so the reward IS the work -- a 5-member D-MPNN ensemble
 # plus RDKit over 20,000 molecules. Measured on one lead, 98 generations took
-# 374 s. Taking a GPU would compete with the oracle scoring for the one
-# resource that is capped.
+# 374 s. Taking a GPU would compete with the oracle scoring for the scarcer
+# resource.
 set -uo pipefail
 cd /scratch/user/$USER/cs230-similarity-schedules
 module load "${MODULE_COLLECTION:?set MODULE_COLLECTION in slurm/env.sh -- see slurm/env.sh.example}" && module load miniforge3
