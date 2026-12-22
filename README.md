@@ -1,4 +1,7 @@
-# Reinforcement learning for drug lead optimization
+# Similarity Schedules for RL Lead Optimization
+
+Reinforcement learning that improves a drug molecule without losing what made it worth
+improving.
 
 **Kavin Varadharajulu** · Stanford CS230 (Deep Learning) final project · Fall 2026
 
@@ -20,13 +23,11 @@ I post-trained **SAFE-GPT**, an 87M-parameter transformer that generates molecul
 
 **Built with:** Python, PyTorch, Hugging Face TRL and PEFT (LoRA), Chemprop, RDKit, Boltz-2, AutoDock Vina, SLURM GPU cluster.
 
-**Go deeper:** the detailed results and controls start at [Detailed results](#detailed-results). [How the question got tested](#how-the-question-got-tested) walks through the project in the order it happened, and [Reproducing](#reproducing) checks the numbers from a clone in minutes without a GPU.
+**Go deeper:** the full write-up starts at [The project in full](#the-project-in-full). [How the question got tested](#how-the-question-got-tested) walks through the project in the order it happened, and [Reproducing](#reproducing) checks the numbers from a clone in minutes without a GPU.
 
 ---
 
-## Detailed results
-
-Stanford CS230 (Deep Learning) final project, Fall 2026. Target: CDK2.
+## The project in full
 
 **Short answer: no, not measurably — and the control that says so is more interesting
 than the schedule.** 800 GRPO runs (8 configurations x 10 seeds x 10 held-out leads).
