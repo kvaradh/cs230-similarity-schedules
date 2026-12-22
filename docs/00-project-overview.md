@@ -155,7 +155,7 @@ represented there, so some agreement may be shared memorization rather than shar
 - **loosening GRPO** (added after this doc was written): does *tightening* matter, or
   only movement? A loosening floor moves just as much in the opposite direction.
 - **Graph-GA** (added 2026-11-28): does any of this beat a genetic algorithm at the same
-  budget? An external, non-RL control -- see README.
+  budget? An external, non-RL control; see `docs/results-in-depth.md`.
 
 The gap between fixed-floor and curriculum is the entire claim. Every other setting
 between them must be identical, and `scripts/verify_arms.py` checks that mechanically

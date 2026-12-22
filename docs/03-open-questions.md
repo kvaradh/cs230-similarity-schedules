@@ -1,8 +1,9 @@
-# Open questions
+# Open questions, and how each was settled
 
-Decisions that could not be settled by writing code. Each one determines the shape of
-the code, so settling it mid-build means rewriting. Each one is also a judgment call
-where a plausible-looking wrong answer quietly breaks the experiment.
+Six decisions that could not be settled by writing code, each a judgment call where a
+plausible-looking wrong answer quietly breaks the experiment. **All six are resolved.**
+Each entry keeps the question, the decision, its date and its reasoning as recorded at
+the time; where a later measurement changed the answer, the entry says so.
 
 ---
 
@@ -23,9 +24,6 @@ Criteria to decide against:
 **Decision:** Leads are held out **individually, not by scaffold family**. The lead
 compound itself is excluded from surrogate training; its family analogs remain in the
 training set.
-
-This supersedes the "held out entirely" phrasing in `docs/02-build-plan.md` phase 1,
-which left the granularity ambiguous.
 
 **Date:** 2026-11-09
 
@@ -182,7 +180,7 @@ So core size alone does not determine whether the constraint binds. "Start small
 out to be the wrong instinct: the smallest cores are the ones that kill the experiment,
 by making every sample fail the gate rather than by making the gate toothless.
 
-### CHEMBL211514 is disqualified; replacement pending
+### CHEMBL211514 was disqualified and replaced
 
 The structural-alert gate adopted in `docs/01` change 5 rejects CHEMBL211514 for an
 alpha-aminonitrile (Brenk reports it as "cyanamide"; the group is actually N-CH2-C#N).
@@ -233,7 +231,7 @@ best-of-N scale, there is nothing to fall back to short of replacing the lead fr
 `configs/evaluation_leads_backups.txt`.
 
 Recorded here deliberately, before cores are committed, so this is a known risk rather
-than a surprise discovered in phase 4.
+than a surprise discovered later.
 
 ---
 
@@ -273,14 +271,14 @@ policy before any training, so it cannot be tuned to a result.
 
 ---
 
-## 4. Docking program and receptor — PARTLY RESOLVED 2026-11-25
+## 4. Docking program and receptor — RESOLVED 2026-11-27
 
-smina is the pragmatic choice. Still needed: which CDK2 PDB structure, how the box is
-defined, and which redocking control validates it.
+Which docking program, which CDK2 structure, how the box is defined, and which redocking
+control validates it.
 
 **Decision:** **AutoDock Vina**, with Boltz-2 as the second, mechanistically different
-scorer. The receptor structure and box are **still open**.
-**Date:** 2026-11-25
+scorer. The receptor is **PDB 1OIR** with a box padded 2.5 Å per side.
+**Date:** 2026-11-25 for the program, 2026-11-27 for the receptor and box
 **Reasoning:**
 
 smina is not installable on the development machine without a source build against Boost
@@ -296,22 +294,15 @@ Boltz-2; it costs minutes to hours per complex against Vina's seconds; and Warre
 gives no reason to expect it to be the exception on congeneric series. It belongs in
 Future Work for selectivity or interface-energy analysis, not as an endpoint scorer.
 
-Boltz-2 is **in**, not a stretch, and this is now sourced rather than asserted. See
-`docs/01` change 1 as revised 2026-11-26: the cluster's published hardware table lists
-the `gpu` partition's 42 GPUs as dual L40 (48 GB), single H100 NVL and dual RTX 6000
-Blackwell nodes, so the smallest card available meets the NIM container's 48 GB minimum
-and the memory risk in change 3 is closed. The oracle's time cost is immaterial against
-a cluster with no per-user allocation. The primary endpoint therefore remains
-agreement-conditioned rather than falling back to a single scorer.
+**Receptor and box, settled 2026-11-27.** 1OIR was chosen because its ligand is
+InChIKey-identical to evaluation lead CHEMBL102926, the only lead with a crystal
+structure. The redocking control recovers that pose at a median core RMSD of 0.24 Å in
+the 2.5 Å box and mis-ranks it in a 5.0 Å one, which is what fixed the box size. Both
+measurements are in `docs/04`, "The receptor, and why 1OIR" and "The redocking control".
 
-**Still open, and the next thing to do in `src/eval/`:** which CDK2 PDB structure, how the
-box is defined around the bound ligand, and the redocking control. `docs/04` Track B is
-unambiguous that the redocking RMSD comes first -- a docking setup that cannot reproduce a
-known crystal pose is not measuring binding, and nothing downstream of it means anything.
-Add to that the 40-molecule oracle validation specified in `docs/01` change 1: the 10
-leads and 30 near-lead analogs have measured pActivity spanning 4.23 to 9.48 and are held
-out of surrogate training, so each scorer's competence on this target can be measured
-before it adjudicates anything generated.
+Both scorers were then tested on 40 held-out molecules of known activity before either
+judged anything generated. Boltz-2 passed and Vina failed; `docs/01` change 6 records
+what that cost.
 
 ---
 
@@ -319,19 +310,17 @@ before it adjudicates anything generated.
 
 Linear versus step. The final report ablates both, so this is a question of which is the
 primary arm. Also open: the starting floor value and over how many updates it rises.
-`docs/02` proposes a five-shape ablation (fixed, linear, two-stage, staircase,
-loosening).
+The candidates were fixed, linear, two-stage, staircase and loosening.
 
 **Partly decided 2026-11-10:** a **loosening** arm is in, whatever the primary shape
 turns out to be. Without it, a curriculum arm beating a fixed arm shows that moving the
 floor helps, not that tightening it helps, and that is the claim. Recorded in the arms
-table in the README.
+table in the README and in `docs/results-in-depth.md`.
 
 **Resolved 2026-11-25.** Implemented in `src/policy/schedules.py`.
 
 **Primary shape: linear.** It assumes the least. `cosine` and `step` are implemented
-behind `--shape` so the ablation remains cheap if time allows, but `docs/04` cut the
-five-shape ablation and three arms already answer the question being asked.
+behind `--shape`, and all three shapes ran in the final array.
 
 **Schedules move in pass-fraction space, not Tanimoto space.** This is the substantive
 part. The floor that admits 25% of a lead's samples is a different Tanimoto number for
@@ -432,13 +421,12 @@ The 60/25/15 target is a judgement about what the reward should value -- activit
 objective, QED and SA as live constraints -- and the data only converts that target into
 weights. That judgement was signed off rather than derived.
 
-**Still to re-verify.** The spreads rest on `bestofn_phase4`, which carries the
-single-seed sampling bug and the pre-swap surrogate; both move the activity component.
-**Rerun `derive_weights.py` after the best-of-N re-run and confirm activity still lands
-near 60%.** If it has drifted far, the weights follow the data, not the other way round.
+**Re-verified 2026-11-27.** The spreads above rest on `bestofn_phase4`, which carried the
+single-seed sampling bug and an earlier surrogate. Re-derived on the corrected run the
+weights are `(3.25, 1, 2.0)`, and deriving them again from a run that used them returns
+the same values.
 
-Lambda remains 0 with a threshold penalty instead (`docs/01` change 2, revised), resting
-on the Spearman(sigma, |error|) calibration that the retrain may move.
+Lambda remains 0 with a threshold penalty instead (`docs/01` change 2, revised).
 
 ---
 
@@ -465,7 +453,8 @@ on the Spearman(sigma, |error|) calibration that the retrain may move.
       2026-11-25: `best_of_n.py` drew all `--n` samples in one generation batch under
       one seed, so realized pass rates scattered 0.16-0.71 around a 0.25 target. With
       `--gen-batch` the spread collapses from sd 0.311 to sd 0.041 around the target,
-      and no floor was changed to achieve it. See `docs/02` step 5b.
+      and no floor was changed to achieve it. See `docs/04`, "The sampling fix
+      vindicated the floor calibration".
 - [x] Boltz-2 runs on the actual CDK2 complex. Confirmed: memory was never the
       binding constraint, and runtime per complex is what set coverage. It came in
       cheap enough to score every eval-filter survivor rather than a subset

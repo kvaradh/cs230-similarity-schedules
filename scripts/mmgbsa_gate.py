@@ -3,6 +3,18 @@
 
     python scripts/mmgbsa_gate.py --padding 2.5 --run-id mmgbsa_gate_p2.5
 
+The four committed runs, all with `--padding 2.5 --platform CPU
+--max-iterations 500` in the separate conda environment docs/reproducing.md describes:
+
+    mmgbsa_gate_p2.5            (defaults: Vina's top pose only)
+    mmgbsa_multipose_p2.5       --n-rescore 10
+    mmgbsa_restrained_p2.5      --n-rescore 10 --restrain 10
+    mmgbsa_unrestrained_p2.5    --n-rescore 10 --restrain 0
+
+The last three ran as job arrays with --shard/--n-shards (20, 40 and 40 tasks)
+and were combined with --merge. OUTCOME: the scorer failed this gate in every
+variant, and is a documented dead end (docs/01 change 8).
+
 WHY A THIRD SCORER. Boltz-2 passed this gate (rho -0.4380, p 0.0047, n 40);
 Vina failed it (+0.0702, p 0.667) while reproducing the crystal pose to 0.24 A
 median core RMSD. Good poses with a useless score is the one situation
@@ -504,7 +516,7 @@ def main() -> int:
                     help="split the molecules across array tasks. Measured at "
                          "35.6 min/molecule for 5 poses, so 40 molecules x 10 "
                          "poses is ~24 h serially and a few hours sharded. "
-                         "The `cpu` partition had 16,802 idle cores.")
+                         "CPU is enough; no GPU is needed.")
     ap.add_argument("--merge", action="store_true",
                     help="concatenate the shard CSVs and compute the gate; "
                          "runs no physics")

@@ -1,9 +1,8 @@
 # Design decisions and what changed since the proposal
 
 The proposal was submitted Oct 13 2026. Eight changes followed, each recorded here in
-numeric order with its date and its reasoning, because the CS230 milestone
-template requires stating what changed and why, and because a change made in response to
-a tested assumption is evidence of good practice rather than indecision.
+numeric order with its date and its reasoning, because a change made in response to a
+tested assumption is part of the result.
 
 ## Change 1: the primary metric
 
@@ -79,30 +78,13 @@ If logP reproduces most of it, the metric is not measuring what we think.
 
 ### Confirmed 2026-11-25, with the scorers named and top-k raised
 
-The endpoint stands as written, and both counts that made Boltz-2 a stretch are
-answered by the published hardware inventory rather than by assertion.
+The endpoint stands as written. The two things that made Boltz-2 a stretch, time and
+memory, are both resolved.
 
-**Time: immaterial.** The cluster publishes no per-user compute allocation and schedules
-by Slurm fair share, with priority decaying as a user consumes (the cluster's
-documentation on its access model, read 2026-11-26). The oracle's 15-37 GPU-hours cost
-queue position and nothing else.
+**Time: affordable.** The oracle's 15-37 GPU-hours are small next to the training array.
 
-**Memory: closed, by a wider margin than first claimed.** The cluster's published
-hardware table lists the `gpu` partition as 24 nodes and 42 GPUs in three flavours --
-12 nodes with dual **NVIDIA L40**, 6 with a single **H100 NVL**, 6 with dual **RTX 6000
-Blackwell Server Edition**, every node with 384 GB of host RAM. The smallest card there
-is the L40 at 48 GB, so an untyped `--gres=gpu:1` on `gpu` lands on at least 48 GB and
-meets the NIM container's stated minimum; the other two are near 94-96 GB. Card
-capacities are manufacturer specifications rather than published figures, so
-`nvidia-smi` at the head of each job prints the real number.
-
-Two corrections to this note, both recorded rather than quietly folded in. The 2026-11-25
-version read "L40 nodes with 48 GB, above the 48 GB minimum", which was right about the
-card and wrong in its arithmetic -- 48 GB *meets* a 48 GB minimum, it is not above it. A
-revision on 2026-11-26 then over-corrected and withdrew the L40 claim entirely, reasoning
-that the cluster's documentation named no GPU model for `gpu`; that was absence of
-evidence in the tutorial pages, and the hardware table names all three. The original
-claim was substantially correct and is reinstated.
+**Memory: closed.** The smallest card on the partition has 48 GB, which meets the NIM
+container's stated 48 GB minimum.
 
 **Scorers: AutoDock Vina** (physics-based, CPU, pip-installable) **and Boltz-2** (learned).
 smina, specified originally, is not installable on the development machine without a
@@ -300,14 +282,15 @@ lead for an ordinary nitrile.
 **Consequence: CHEMBL211514 is disqualified.** It cannot clear its own reward, so it
 cannot host the experiment. It is retained for the milestone, where the lead set is not
 load-bearing, and its replacement from `configs/evaluation_leads_backups.txt` is
-**pending**. The deadline is firm: a swap is nearly free until phase 4+ training runs
-begin, because those key to the lead set. After that it is not.
+recorded in `docs/03` question 1: `CHEMBL84347` took its place on 2026-11-25, before any
+training run, at the cost of a full surrogate retrain.
 
 **Residual limitation.** One construct still beats its lead's median, a lipophilic chain
 scoring 0.165 against a median of 0.000. That comparison is degenerate: at a floor
 calibrated to 25% pass, over half of each lead's samples fail the gate, so any non-zero
-reward beats the median. The criterion in `docs/02` should be restated against
-gate-passing samples before it is used again.
+reward beats the median. The criterion was later restated against
+gate-passing samples, which gives 3 of 8 eligible before the gate and 0 of 5 after
+(`docs/04`, "The hackability criterion was degenerate").
 
 ## Change 6: Vina failed its own validation gate, so Boltz-2 carries the primary
 

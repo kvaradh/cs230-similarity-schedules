@@ -2,7 +2,7 @@
 r"""Emit every scalar the report quotes as a LaTeX macro, from the artifacts.
 
     python scripts/emit_numbers.py
-    # then in main.tex:  \input{numbers.tex}  and write \SurrogateTestRMSE
+    # then in final.tex:  \input{numbers.tex}  and write \SurrogateTestRMSE
 
 Why this exists. The milestone quotes the surrogate at RMSE 0.942 / Spearman
 0.616. The committed surrogate is 0.9305 / 0.6330, and the committed best-of-N
@@ -135,7 +135,7 @@ class Numbers:
                 print(f"    ... and {len(lost) - 10} more", file=sys.stderr)
             print("\nThe artifacts those came from are not on this machine. "
                   "If this is a\nfresh clone, that is expected -- see the "
-                  "Reproducing section of README.md\nfor which artifacts are "
+                  "docs/reproducing.md\nfor which artifacts are "
                   "committed and which are not. Nothing is wrong\nwith the "
                   "repository; this script simply has nothing to recompute "
                   "them from.\n\nPass --force to overwrite anyway.",
@@ -238,7 +238,7 @@ def main() -> int:
                          "artifacts a macro came from are genuinely gone and "
                          "the loss is intended.")
     ap.add_argument("--consumers", nargs="*",
-                    default=["writeup/final.tex", "writeup/main.tex"],
+                    default=["writeup/final.tex"],
                     help=".tex files to scan for macros we failed to produce, "
                          "so they get visible placeholders instead of "
                          "breaking the build")
@@ -1222,7 +1222,7 @@ def main() -> int:
     # count, which is a hard limit only a real compile settles.
     N.add_placeholders_for(args.consumers)
     N.write(args.out, force=args.force)
-    print("\nIn main.tex add \\input{numbers.tex} and cite e.g. "
+    print("\nIn final.tex add \\input{numbers.tex} and cite e.g. "
           r"\SurrogateTestEnsembleRMSE")
     return 0
 

@@ -1,11 +1,11 @@
-# Runs the README's Tier 0 checks on every push: the claims a clone can verify
+# Runs the Tier 0 checks on every push (docs/reproducing.md): the claims a clone
 # with no GPU, no cluster and no downloaded data.
 #
 # The dependency set is deliberately five packages, not requirements.txt. Nothing
 # here trains anything, so torch, transformers, peft, trl and chemprop are not
 # needed -- and installing them would make this job slow enough that nobody waits
 # for it. The pinned RL stack in requirements.txt is load-bearing for the training
-# path and is not exercised here; see the README's Reproducing section for which
+# path and is not exercised here; see docs/reproducing.md for which
 # tier needs what.
 #
 # Both Python versions are run because requirements.txt's floor is 3.11

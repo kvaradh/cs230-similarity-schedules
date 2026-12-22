@@ -1,6 +1,6 @@
 # Cluster submission scripts
 
-These ran the experiment on a Slurm cluster. They are included because the paper's
+These ran the experiment on a Slurm cluster. They are included because the report's
 numbers came out of them and a reader should be able to see exactly what was submitted —
 not because they will run unmodified anywhere else.
 
@@ -30,21 +30,34 @@ of each run's fingerprint and will tell you if a cell is not a controlled compar
 
 ## The order things ran in
 
-```
-run_arms.sbatch           # 800 training runs: 8 configs x 10 seeds x 10 leads
-run_graphga.sbatch        # 100 Graph-GA runs, the non-RL baseline (CPU)
-sample_candidates.sbatch  # trained adapters -> scored candidate molecules
-score_vina.sbatch         # offline oracle 1 (CPU, ~47 s/molecule)
-score_boltz.sbatch        # offline oracle 2 (GPU, ~23 s/complex)
-finish_endpoint.sbatch    # the pre-registered endpoints
-contrasts.sbatch          # the mechanism contrasts
-```
+Every script here produced a committed artifact, or the inputs to one.
 
-`topup_*.sbatch` re-score molecules a previous shard missed; `heal_oracles.sh` and
-`finish_pipeline.sh` are unattended drivers that chain the above and were written to
-survive a dropped laptop connection. `preflight_probe.sh` is a read-only survey of
-what a cluster's documentation does not publish — walltimes, real GRES strings, actual
-per-user caps — and is the script to run first on a new site.
+| Step | Script | Produces |
+|---|---|---|
+| 1 | `run_arms.sbatch` | 800 training runs: 8 configs x 10 seeds x 10 leads |
+| 2 | `sample_candidates.sbatch` | trained adapters -> candidate molecules (CPU) |
+| 3 | `python scripts/verify_arms.py`, then `python scripts/bestofn_candidates.py` | the 100/100 control check, and the best-of-N candidates the scorers need |
+| 4 | `score_boltz.sbatch`, `score_vina.sbatch` | first oracle pass (GPU ~23 s/complex; CPU ~47 s/molecule) |
+| 5 | `topup_and_endpoint.sh`, which submits `topup_boltz.sbatch` and `topup_vina.sbatch` | second oracle pass, on the corrected molecule key |
+| 6 | `finish_endpoint.sbatch` | `results/endpoint_primary`, the pre-registered primary |
+| 7 | `contrasts.sbatch`, `endpoint_checkpoints.sbatch`, `trajectory.sbatch` | the three mechanism contrasts and the per-checkpoint endpoints |
+| 8 | `run_graphga.sbatch` | 100 Graph-GA runs, the non-RL baseline (CPU) |
+| 9 | `graphga_and_endpoint.sh`, which submits `score_ga_boltz.sbatch` and `score_ga_vina.sbatch` | third oracle pass, Graph-GA's molecules only |
+| 10 | `finish_baseline_endpoint.sbatch` | `results/endpoint_with_baseline` |
+
+**Why three oracle passes.** The first scored the policy's raw output rather than the
+standardized molecule the reward acts on, which is a different species for 8.6% of
+rows. The second pass rescored only what that affected. The third exists because
+Graph-GA's candidates did not exist when the second was submitted. `docs/04`, "The oracle
+was scoring the wrong species", has the full account.
+
+**Why steps 5 and 9 overlap steps 6 and 10.** The two `.sh` drivers polled the queue from
+a login node and were killed there after submitting their arrays. The `.sbatch` files
+are their last steps, run as jobs instead. The drivers stay because the snapshot and
+target-list steps exist only in them.
+
+The four MM-GBSA gate runs have no script here; their exact commands are in the
+docstring of `scripts/mmgbsa_gate.py`.
 
 ## Cost, so nothing here looks cheaper than it was
 

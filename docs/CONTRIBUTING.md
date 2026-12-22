@@ -1,7 +1,6 @@
 # Working conventions
 
-Solo project, but the repo is a portfolio artifact, so history should read as
-deliberate rather than as a dump.
+Solo project. These are the conventions it was built under.
 
 ## Branches
 
@@ -27,10 +26,11 @@ Numbers live in `results/<run_id>/` with the config that produced them. Do not c
 large outputs or checkpoints. Commit the config and the summary table.
 
 When a run produces a number that goes into a writeup, note the `run_id` beside it in
-the draft so it can be traced later.
+the draft so it can be traced later. In the final report this is automatic:
+`scripts/emit_numbers.py` writes the source run beside every number.
 
 ## Decisions go in docs/
 
 When an item in `docs/03-open-questions.md` is settled, fill in its Decision, Date, and
-Reasoning fields and commit that change on its own. Future-you and the final report both
-need the reasoning, not just the value.
+Reasoning fields and commit that change on its own. The report needs the reasoning, not
+just the value.
