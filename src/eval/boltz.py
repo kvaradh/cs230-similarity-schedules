@@ -5,7 +5,7 @@ replicate-noise measurement and the eventual candidate scoring all drive
 Boltz through the same code. The gate's numbers only transfer to the
 candidates if the candidates are scored the same way.
 
-Four things about this interface are load-bearing.
+Four things about this interface matter for getting correct scores:
 
 **The MSA is computed once and reused.** Boltz will otherwise run an MSA
 server per complex, which needs outbound internet -- and the compute nodes

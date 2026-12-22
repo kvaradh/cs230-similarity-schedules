@@ -1,13 +1,12 @@
 # Cluster submission scripts
 
-These ran the experiment on a Slurm cluster. They are included because the report's
-numbers came out of them and a reader should be able to see exactly what was submitted —
-not because they will run unmodified anywhere else.
+These are the Slurm scripts that ran the experiment. I included them so you can see
+exactly what produced the report's numbers; they will not run unmodified on another
+cluster.
 
-Nothing identifying the cluster is recorded here. That is deliberate and it is the only
-reason any of these files are vague: every site-specific value is externalised into
-`slurm/env.sh`, which is gitignored. Copy [`env.sh.example`](env.sh.example) to
-`env.sh` and edit it.
+Cluster-specific settings live in `slurm/env.sh`, which is not committed. Copy
+[`env.sh.example`](env.sh.example) to `env.sh` and fill it in. Nothing identifying the
+cluster is recorded here, which is the only reason any of these files are vague.
 
 ## What you have to change for your own cluster
 

@@ -70,7 +70,6 @@ wandb/
 .scaffold.tar.gz
 .venv/
 venv/
-Claude outputs/
 writeup/ProjectMilestoneKavin.pdf
 
 # writeup/final.pdf is deliberately NOT ignored: it is the report itself, and a
@@ -146,11 +145,8 @@ results/timing_g16/
 results/bestofn_notautomer/
 results/weights_notautomer/
 
-# Claude Code's own instruction file. Kept locally, deliberately untracked: it
-# held the project's design rules *and* several hundred lines of session state
-# (current phase, handover notes, workflow), and the second kind is no use to a
-# reader. The rules it carried are stated where they belong -- docs/00 for the
-# design, docs/01 for what changed and why, results/README.md for which
-# artifacts may be quoted -- and the code comments that used to cite this file
-# now cite those instead.
+# Coding-assistant scratch. The design rules it held are stated where they
+# belong: docs/00 for the design, docs/01 for what changed and why,
+# results/README.md for which artifacts may be quoted.
 CLAUDE.md
+.claude/

@@ -5,10 +5,9 @@ settings produced this number" is answerable from the directory alone. Bulk
 outputs (checkpoints, per-molecule CSVs, adapters) are gitignored; the summary
 tables and config copies are committed.
 
-That has one consequence worth stating plainly, because it will otherwise look
-like a mistake: **superseded runs are committed too, and their config copies
-disagree with `configs/`.** That is the point of a config copy. The table below
-says which generation is which.
+I kept superseded runs too, so some config copies do not match `configs/`. That
+is the point of a config copy rather than a mistake. The table below says which
+runs are current.
 
 ## Lineage
 

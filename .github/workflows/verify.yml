@@ -4,9 +4,9 @@
 # The dependency set is deliberately five packages, not requirements.txt. Nothing
 # here trains anything, so torch, transformers, peft, trl and chemprop are not
 # needed -- and installing them would make this job slow enough that nobody waits
-# for it. The pinned RL stack in requirements.txt is load-bearing for the training
-# path and is not exercised here; see docs/reproducing.md for which
-# tier needs what.
+# for it. The training path needs the pinned RL packages in requirements.txt;
+# this job doesn't run training, so it skips them. See docs/reproducing.md for
+# which tier needs what.
 #
 # Both Python versions are run because requirements.txt's floor is 3.11
 # (peft 0.22 requires it) and a claim about the floor should be tested, not stated.
