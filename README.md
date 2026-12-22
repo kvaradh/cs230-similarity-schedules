@@ -14,7 +14,7 @@ each push.
 the short version.
 
 **Built with** Python · PyTorch · TRL · PEFT (LoRA) · Chemprop · RDKit · Boltz-2 ·
-AutoDock Vina · Slurm
+AutoDock Vina · Slurm · Claude Code
 
 ## In short
 
