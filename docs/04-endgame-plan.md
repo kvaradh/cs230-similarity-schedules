@@ -935,8 +935,8 @@ Measured throughput: 8 runs in 42 min, ~5.25 min/run effective, so ~70 h for 800
 Switching to the apparently-idle RTX PRO 6000 cards was considered and **rejected on
 data**: pending demand is 129 jobs for `nvidia_rtx_pro_6000` against 44 for
 `nvidia_l40s`, so the idle snapshot was a transient window, and this array already holds
-the highest priority of any real pending job in the partition (16305 against the next
-user's 14197). It is first in line for L40S slots as they free.
+the highest priority of any real pending job in the partition. It is first in line for
+L40S slots as they free.
 
 If contention ever does force a split, the only correct way is **by seed**: all 8
 configurations of cell `k` sit at array indices `k, 100+k, ..., 700+k`, so sending even
