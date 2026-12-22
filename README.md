@@ -123,7 +123,7 @@ method, using the authors' implementation with the operators unmodified.
 |---|---|
 | **RL post-training of a language model**, GRPO + LoRA (r=16) on an 87M transformer, 800 runs | [`src/policy/grpo.py`](src/policy/grpo.py), [`scripts/run_arm.py`](scripts/run_arm.py) |
 | **Reward modelling**, a 5-member D-MPNN ensemble with weights *derived* from measured variance shares rather than chosen, and an uncertainty term calibrated then withdrawn when the data did not support it | [`src/reward/`](src/reward), [`scripts/derive_weights.py`](scripts/derive_weights.py) |
-| **Reward hacking, found and closed**: 20 hand-built molecules attacked the reward and 3 of 8 eligible beat it, all Michael acceptors; a targeted filter rejecting 2.6% of samples closed it, against 15.9% for the off-the-shelf catalog, after which 0 of 5 survive | [`results/reward_fix/summary.md`](results/reward_fix/summary.md) |
+| **Reward hacking, found and closed**: 20 hand-built molecules attacked the reward and 3 of 8 eligible beat it, all Michael acceptors; the adopted filter rejects 2.6% of samples against 15.9% for the off-the-shelf catalog, and after it 0 of 5 eligible hacks beat the gate-passing median | [`docs/01`, change 5](docs/01-design-decisions.md) and [`results/bestofn_final2/verdict.json`](results/bestofn_final2/verdict.json); per-variant costs in [`results/reward_fix/summary.md`](results/reward_fix/summary.md) |
 | **Experimental design**, a pre-registered endpoint, a matched control, a negative-control arm, and a power analysis that says what the design cannot see | [`docs/01-design-decisions.md`](docs/01-design-decisions.md) |
 | **Verification in code rather than discipline**: one command proves all 100 comparison cells differ only in the schedule, from committed per-run fingerprints | [`scripts/verify_arms.py`](scripts/verify_arms.py) |
 | **Reproducibility engineering**, every reported number generated from a committed artifact, with CI asserting the regenerated file matches byte for byte | [`scripts/emit_numbers.py`](scripts/emit_numbers.py), [`.github/workflows/verify.yml`](.github/workflows/verify.yml) |
@@ -154,7 +154,9 @@ comparison was fair. Four things here are checkable rather than asserted.
 
 ## Check it yourself
 
-From a clone, in minutes, with no GPU and no data download:
+From a clone, in minutes, with no GPU and no data download. Use **Python 3.11 or 3.12**:
+`peft==0.22.0` needs 3.11 or newer, and `boltz==2.2.1` declares `<3.13`, so on 3.13 pip
+reports only boltz versions up to 2.0.3 and the install fails.
 
 ```bash
 pip install -r requirements.txt

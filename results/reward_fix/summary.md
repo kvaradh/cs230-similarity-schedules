@@ -14,3 +14,12 @@ A fix has to be cheap as well as effective, so the deciding numbers are how much
 | pains+reactive |                      3 |                 49 |            1000 |                  4.9 |                1 |                  0.176 |                 0.046 |
 
 **No variant both kills every hack and spares every lead.**
+
+**Note added 2026-12-21.** That conclusion is about this variant sweep, not about the
+configuration that shipped, and two things reconcile them. The lead this table counts as
+rejected is CHEMBL211514, which was disqualified for exactly that reason and replaced by
+CHEMBL84347 on 2026-11-25 (`docs/03` question 1), so the adopted `reactive` set
+disqualifies none of the current ten leads. The `hacks_beating_median` column counts
+hacks before gate eligibility is recomputed; against the deployed gate, 0 of 5 eligible
+hacks beat the gate-passing median (`results/bestofn_final2/verdict.json`, and `docs/01`
+change 5 for the full account). Nothing in the table above has been altered.

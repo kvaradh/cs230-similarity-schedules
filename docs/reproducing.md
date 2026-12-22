@@ -31,8 +31,11 @@ it is the cheapest, and it is the claim everything else depends on.
 
 ## Tier 0 — from a clone, in minutes, no GPU and no data
 
-**Python 3.11 or newer** — `peft==0.22.0` requires it, and on 3.10 pip fails with a
-resolver error about peft rather than about the Python version.
+**Python 3.11 or 3.12.** `peft==0.22.0` requires 3.11 or newer, and on 3.10 pip fails
+with a resolver error about peft rather than about the Python version. `boltz==2.2.1`
+declares `<3.13`, so on 3.13 or newer pip offers only boltz up to 2.0.3 and the install
+fails with what looks like a missing version rather than a Python ceiling. CI runs 3.11
+and 3.12, so it exercises the supported range but cannot catch a break above it.
 
 ```bash
 pip install -r requirements.txt          # or: uv pip install -r requirements.txt
@@ -63,8 +66,10 @@ python scripts/emit_numbers.py        # -> writeup/numbers.tex
 python scripts/emit_tables.py         # -> writeup/tables_refloor.tex
 ```
 
-Both commands are checked against a fresh clone: `emit_numbers.py` reproduces the
-committed `writeup/numbers.tex` **byte for byte**, with no placeholders. Each
+Both emit commands are checked against a fresh clone, on every push: `emit_numbers.py`
+reproduces the committed `writeup/numbers.tex` **byte for byte**, with no placeholders.
+The install step above is not covered by that check, because CI installs five packages
+directly rather than `requirements.txt`. Each
 macro carries the artifact it came from in a comment beside it, so "which run produced
 this number" is answerable by grep. No number in the report is typed by hand — that
 discipline exists because an earlier draft quoted a surrogate RMSE that three upstream
