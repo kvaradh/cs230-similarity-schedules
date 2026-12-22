@@ -885,8 +885,8 @@ differences become indistinguishable from the floor schedule, which is the entir
 
 Measured throughput: 8 runs in 42 min, ~5.25 min/run effective, so ~70 h for 800.
 Switching to another GPU type that looked idle was considered and **rejected on data**:
-more jobs were already waiting for it, so the idle snapshot was a transient window, and
-this array is first in line for its own type as cards free.
+more jobs were already waiting for it, so the idle snapshot was a transient window. This
+array is already first in line for its own type.
 
 If contention ever does force a split, the only correct way is **by seed**: all 8
 configurations of cell `k` sit at array indices `k, 100+k, ..., 700+k`, so sending even
