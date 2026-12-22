@@ -1,0 +1,55 @@
+# Runs the README's Tier 0 checks on every push: the claims a clone can verify
+# with no GPU, no cluster and no downloaded data.
+#
+# The dependency set is deliberately five packages, not requirements.txt. Nothing
+# here trains anything, so torch, transformers, peft, trl and chemprop are not
+# needed -- and installing them would make this job slow enough that nobody waits
+# for it. The pinned RL stack in requirements.txt is load-bearing for the training
+# path and is not exercised here; see the README's Reproducing section for which
+# tier needs what.
+#
+# Both Python versions are run because requirements.txt's floor is 3.11
+# (peft 0.22 requires it) and a claim about the floor should be tested, not stated.
+name: verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install the analysis dependencies
+        run: pip install numpy pandas scipy pyyaml rdkit
+
+      # The headline control: that fixed and curriculum differ only in the floor
+      # schedule, read from the 800 committed per-run fingerprints.
+      - name: The arms were controlled comparisons
+        run: python scripts/verify_arms.py --expect-seeds 10
+
+      # src/policy/schedules.py is the contribution and the array cannot be re-run
+      # to check it, so these are the standing check.
+      - name: Unit tests over the pure functions
+        run: python -m unittest discover -s tests
+
+      # No number in the report is typed by hand. If emit_numbers.py and the
+      # committed numbers.tex ever disagree, one of them is stale -- fail loudly
+      # rather than let a reader quote the wrong one.
+      - name: Every reported number regenerates from the artifacts
+        run: |
+          python scripts/emit_numbers.py
+          python scripts/emit_tables.py
+          git diff --exit-code writeup/numbers.tex
