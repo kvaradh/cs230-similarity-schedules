@@ -77,8 +77,8 @@ export BOLTZ_CACHE=/scratch/user/$USER/.boltz_cache
 # `--array=3` alone would set SLURM_ARRAY_TASK_COUNT=1, make n_shards 1, and
 # then `i % 1 == 3` matches nothing: the job prints "0 molecules", exits 0 and
 # writes no CSV, which looks exactly like the failure it was sent to repair.
-# heal_oracles.sh therefore passes N_SHARDS_FIXED, which wins over the
-# array-derived value.
+# Pass N_SHARDS_FIXED on such a resubmit; it wins over the array-derived
+# value.
 N_SHARDS="${N_SHARDS_FIXED:-${SLURM_ARRAY_TASK_COUNT:-16}}"
 echo "node $(hostname)  shard ${SLURM_ARRAY_TASK_ID}/${N_SHARDS}  $(date)"
 nvidia-smi --query-gpu=name --format=csv,noheader | head -1

@@ -108,7 +108,7 @@ to prevent.
 | `boltz_gate40` | Boltz-2 through the pre-registered scorer gate, 40 held-out molecules of known activity | the gate Boltz **passed**, ρ = −0.4380 (p = 0.0047) |
 | `boltz_replicates` | 8 repeats over 5 molecules, to size the oracle's own run-to-run noise | the oracle SNR, and the noise band on the gate statistic |
 | `vina_gate_p5.0` | Vina through the identical gate in the wide box | the second of Vina's two failures (+0.1221, p = 0.453) |
-| `rg_prot_*`, `rg_neut_*` (20 dirs) | the 1OIR redocking control as a 5 seeds x {protonated, neutral} x {2.5, 5.0 Å padding} grid | **every redocking number**: median core RMSD 0.24 Å at `rg_prot_p2.5_s4*`, the box-size table in the root README, and that box size dominates |
+| `rg_prot_*`, `rg_neut_*` (20 dirs) | the 1OIR redocking control as a 5 seeds x {protonated, neutral} x {2.5, 5.0 Å padding} grid | **every redocking number**: median core RMSD 0.24 Å at `rg_prot_p2.5_s4*`, the box-size table in `docs/results-in-depth.md`, and that box size dominates |
 | `probe_phase3`, `probe_phase3b` | the bindingness probe --- 22 distinct cores, 2,000 samples each | floor usability per core, and the 5-of-22 no-gradient finding |
 | `probe_refloor` | re-probe after the floor became a per-lead quantile | that the committed floors realize their target pass rate |
 | `probe_84347` | the probe for the replacement lead | that `CHEMBL84347` has a usable floor |
@@ -127,11 +127,11 @@ worth demonstrating.
 
 ### One inconsistency a reader will hit
 
-`phase3_combined/summary.md` reports **23** core configurations where the root README
-reports **22**. The root README is right: that probe frame has 23 rows but **22 distinct
+`phase3_combined/summary.md` reports **23** core configurations where every other document
+reports **22**. 22 is right: that probe frame has 23 rows but **22 distinct
 `core_smiles`**, because a core re-probed in a later run is given a fresh label for the
 same physical core, and label-based dedup double-counts it. The fix landed in
-`figure_phase3`, `emit_tables`, `choose_cores` and `combine_probe`. This one summary was
+`emit_tables`, `choose_cores` and `combine_probe`. This one summary was
 generated before the fix and is **left as written rather than regenerated**, because it
 is the record of what that run produced --- the same reason superseded config copies are
 left alone.
@@ -239,10 +239,12 @@ never saw the stereocentre in the first place.
 
 ## Reproducing a generation-3 number
 
-The committed config copy is the input; the entry point is in `README.md`'s
-Reproducing section. Bulk artifacts are not in git — the frozen surrogate
-ensemble (`members/*.pt`) and the per-molecule score tables live on the
-cluster, so a figure that depends on them is rerun rather than read back.
+The committed config copy is the input; the entry point is in
+[`docs/reproducing.md`](../docs/reproducing.md). Bulk artifacts are not in git, and no longer exist anywhere: the frozen
+surrogate ensemble (`members/*.pt`) and the per-molecule score tables were on
+the cluster scratch released on 2026-11-29 (see the section below). A figure
+that depends on them cannot be read back, and retraining the surrogate does not
+reproduce it exactly — `docs/reproducing.md`, "Known limitations".
 
 ## What `fingerprint.json`'s `git_commit` is, and is not
 
@@ -282,7 +284,7 @@ tree the array ran. `source_sha256` is the check that remains, and
 `scripts/run_arm.py` recomputes it, so a clone can confirm whether its own
 `src/` matches what ran.
 
-It does not. The current tree hashes to `20cdb204574d` over the same 17 files,
+It does not. The current tree hashes to `df105d88b0bf` over the same 17 files,
 against `7333a4c86eca` for the array — the file *set* is unchanged and the
 contents are not. Work on the training path continued after the array
 finished, `scripts/run_arm.py`'s default `--surrogate-run` among it, and

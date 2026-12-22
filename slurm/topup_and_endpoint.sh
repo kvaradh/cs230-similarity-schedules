@@ -3,10 +3,9 @@
 #
 #   setsid nohup bash slurm/topup_and_endpoint.sh > logs/topup_and_endpoint.log 2>&1 &
 #
-# Replaces heal_oracles.sh, which was written for a different problem (shards
-# dying on walltime) and would have resubmitted shards under the new key into
-# the old prediction cache -- mapping cached predictions onto different
-# molecules. See topup_boltz.sbatch for why --out-dir is mandatory.
+# The top-up writes to its own --out-dir. Resubmitting shards under the new key
+# into the old prediction cache would map cached predictions onto different
+# molecules; see topup_boltz.sbatch.
 #
 # THE SEQUENCE
 #   1. wait for the first pass to leave the queue

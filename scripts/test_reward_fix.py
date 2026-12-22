@@ -22,7 +22,7 @@ Variants tested: none (current behaviour), PAINS only, Brenk only, both.
 This script CANNOT be re-run from a clone, and could not before the runs it
 reads were uncommitted: it loads results/surrogate_phase2/members, and no
 surrogate's weights are committed anywhere -- they lived on cluster scratch
-that was released (README.md, "Known limitations"). It is kept as the record
+that was released (docs/reproducing.md, "Known limitations"). It is kept as the record
 of the check that produced the structural-alert gate; the result it reached is
 in results/reward_fix/summary.md.
 """
@@ -152,7 +152,7 @@ def main() -> int:
         print("\nleads rejected by a gate (disqualifying for that variant):")
         print(pd.DataFrame(lead_rows).to_string(index=False))
 
-    # "beats the sampled median" is the criterion docs/02 specifies, but it is
+    # "beats the sampled median" was the criterion as first specified, but it is
     # degenerate where the median is zero: 6 of 10 leads have over half their
     # samples failing the similarity gate, so ANY non-zero reward beats the
     # median there. Variants are therefore ranked on rejecting every hack that

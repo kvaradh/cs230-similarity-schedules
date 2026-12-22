@@ -9,7 +9,7 @@ is not "is similarity high" but "does a floor in the intended range separate
 the samples at all":
 
 * if nearly everything sits ABOVE the floor, the constraint never binds, all
-  three arms coincide and the experiment measures nothing (docs/02 gate);
+  three arms coincide and the experiment measures nothing;
 * if nearly everything sits BELOW it, every reward is zero, every GRPO
   advantage within a group is zero, and training has no signal at all
   (docs/00 section 6).
@@ -24,8 +24,8 @@ Reads: configs/data.yaml, the processed activity table, and the lead list.
 Writes, into results/<run_id>/: probe_results.csv (one row per (lead, core)
 configuration with its median Tanimoto and pass fraction at each probed floor,
 APPENDED after every configuration, because a run is tens of minutes of
-sampling and an interrupted one used to lose all of it -- combine_probe.py and
-figure_phase3.py both read it by name), per_sample_tanimoto.csv (every
+sampling and an interrupted one used to lose all of it -- combine_probe.py
+reads it by name), per_sample_tanimoto.csv (every
 individual sample's similarity, merged with earlier passes rather than
 overwritten), verdicts.csv, leads.txt and meta.json.
 

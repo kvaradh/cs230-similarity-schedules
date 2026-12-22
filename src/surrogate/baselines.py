@@ -3,7 +3,7 @@
 These exist to stop a single D-MPNN number being mistaken for a result. On a
 few thousand molecules a fingerprint plus a classical regressor is often
 competitive, and docs/00 says that should be verified rather than assumed. If
-the random forest wins, that is a finding and gets reported (docs/02).
+the random forest wins, that is a finding and gets reported.
 """
 from __future__ import annotations
 

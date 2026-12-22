@@ -1,159 +1,35 @@
-# Endgame plan
+# Engineering log
 
-> **THE OPERATIVE PLAN, and the project's run log.** Written 2026-11-17 and appended
-> since, newest material last. The planning sections near the top have expired -- several
-> items they cut were later reinstated, and the arm count they assume (90) became 800.
-> The value is below them: what each measurement actually showed, including the ones that
-> refuted the reason they were run. Figures attributed to `bestofn_final` or other
-> generation-2 runs are superseded; `results/README.md` says which generation may be
-> quoted.
+What each measurement actually showed, in the order it happened, including the ones
+that refuted the reason they were run. [`docs/01`](01-design-decisions.md) records the
+design changes that followed; this is the evidence underneath them.
 
-Written 2026-11-17. **17 days to the final report (Dec 4), 22 to the poster (Dec 9).**
+Two things to know before quoting anything here:
 
-This supersedes the scope in `docs/02` "After the milestone" for anything that competes
-for time. That section was written when compute stopped being the constraint but before
-the clock became one. **Implementation time, not compute, is now the binding
-constraint.**
+- Entries are left as written on their date, so early ones cite runs that were later
+  replaced. [`results/README.md`](../results/README.md) says which generation of runs
+  may be quoted.
+- This file began as the plan for the final report, which is why it is named
+  `04-endgame-plan.md` and why code comments cite it as `docs/04`. The schedule, scope
+  cuts and submission logistics have been removed now that they are spent. The full
+  original is at the `final-2026-12-04` tag.
 
-## The deliverable
+## Rules the runs had to meet
 
-Final report: **5 pages** excluding references, contributions and appendix. Sections
-fixed by the template: Introduction, Related work, Dataset, Methods, Experiments and
-Results, Conclusion/Future Work/Code, Contributions, Appendix.
+- **Everything except the floor schedule identical across arms.** Same seeds, same
+  budget, same reward, same leads. Asserted in code (`scripts/verify_arms.py`), not
+  trusted to configuration discipline.
+- **A vertical slice before any width:** one lead, a small group, the real reward, one
+  number out the other end. It existed to answer three unknowns: whether TRL's
+  `GRPOTrainer` would accept `safe-gpt`, whether the reward was fast enough for the
+  loop, and whether a trained policy would stay on the committed core. All three are
+  answered below.
+- **The redocking control before any other docking.** If the setup cannot reproduce a
+  crystal pose, it is not measuring binding and nothing downstream means anything.
 
-Two things the milestone did not have to satisfy:
+## Getting the loop to train (2026-11-25)
 
-- **A GitHub link is required** in the report. The repo is private; decide by Dec 1
-  whether to make it public or share with graders.
-- **The appendix does not count toward the page limit.** Full hyperparameter tables,
-  per-lead results and extra figures go there, which takes pressure off the 5 pages.
-  Confirmed against the course project page on 2026-12-04: "at most 5 pages long,
-  excluding references, contributions, and the appendix". **But the same page adds
-  that TAs may not read the appendices, so all important information must be in the
-  main report.** So the appendix is free space for protocol, tables and provenance,
-  and no body claim may depend on it to be understood or believed. Checked on
-  2026-12-04: all eleven appendix pointers in `final.tex` state the number or the
-  conclusion inline and send only the protocol onward.
-- **The code goes to Gradescope as well as GitHub.** The course page requires both a
-  link in the report and a code submission on Gradescope, which was not recorded here
-  before. The Gradescope copy is what graders actually open, so a private repo does
-  not block the grade -- it only makes the link in the report dead for other readers.
-
-## What the grade actually needs
-
-The template asks: compare methods on the same held-out data, analyse where the method
-succeeds or fails and why, discuss unexpected findings and limitations.
-
-**The curriculum does not have to win.** A clean, matched comparison that comes back
-null, analysed honestly, scores well against that rubric. A messy comparison that
-happens to favour the curriculum does not. Every scoping decision below follows from
-that.
-
-## Critical path
-
-Everything else is optional. In order, each step gating the next:
-
-1. GRPO loop runs end to end on one lead
-2. Arms run across leads and seeds
-3. A held-out scorer exists to judge the output
-4. Paired analysis across leads
-5. Five pages written
-
-## Cut from the `docs/02` plan
-
-Keep these on the Future Work list in the report rather than attempting them:
-
-**Three of these were later REINSTATED** -- Graph-GA, 10 seeds and full oracle
-coverage all shipped, because cluster access removed the compute constraint this table
-was written under. The table is the record of what was triaged on 2026-11-17, not a
-description of the final experiment; the arm count below (90) is likewise superseded by
-the 800-run array.
-
-| Item | Why cut | Outcome |
-|---|---|---|
-| Graph-GA baseline | New implementation and integration; answers a question adjacent to the claim, not the claim | **REINSTATED 2026-11-28** -- 100 runs, median 19,678 of 20,000 distinct evaluations |
-| Five-shape schedule ablation | Each shape multiplies run and analysis time; three arms already answer the question | Cut; three shapes (linear/cosine/step) shipped |
-| 20-30 leads | Each added lead needs a core probe and commit; the probe leaks memory and wants one process per lead | Cut; stayed at 10 |
-| 10+ seeds | Start at 3. Scale up only if a run turns out to be cheap | **REINSTATED** -- 10 seeds, 800 runs |
-| Oracle scoring beyond top-k | Only if the oracle lands early | **REINSTATED** -- every eval-filter survivor (`docs/01` change 7) |
-
-**Kept, because it costs a config and not code:** the loosening arm. Without it, a
-curriculum arm beating a fixed arm shows that moving the floor helps, not that
-tightening does, and that is the claim.
-
-## Decision needed now: the primary endpoint — DECIDED 2026-11-25
-
-The endpoint in `docs/01` is **agreement-conditioned** rank improvement: a candidate
-counts only when **both** Boltz-2 **and** docking rank it above the lead. Neither
-scorer exists yet. `src/eval/` is empty, smina is not installed, and there is no
-prepared receptor.
-
-If only one scorer lands, **the primary endpoint as defined cannot be computed.**
-
-Options, in order of preference:
-
-- **(a) Docking first, Boltz-2 as a stretch.** Get smina working and validated, then
-  add Boltz-2 if Phase 2 finishes early. If Boltz-2 does not land, restate the endpoint
-  as single-scorer rank improvement and say plainly that the agreement condition was
-  not achieved. Defensible when stated.
-- **(b) Both, in parallel with the runs.** Higher risk; Boltz-2 is unvalidated here.
-- **(c) Redefine to single-scorer now** and record the change in `docs/01`.
-
-**Recommended: (a).** Decide by Nov 18, because it determines what `src/eval/` has to
-contain.
-
-**Decided 2026-11-25: none of the above -- the endpoint stands as originally written,
-with Boltz-2 kept in.** Option (a) was recommended on 17 Nov because Boltz-2 was a
-stretch on memory and time. Both reasons went away: the smallest card available meets
-the container's stated minimum, and the cost is immaterial against a cluster with no
-per-user allocation. So the primary stays **agreement-conditioned** rather than
-degrading to a single scorer.
-
-Two changes to the endpoint as written, both recorded in `docs/01` change 1:
-
-- **Scorers are Vina and Boltz-2.** smina needs a source build on this machine; Vina is
-  what smina forked from and the physics-against-learned contrast is unaffected. Rosetta
-  rejected as a redundant third physics scorer.
-- **top-k raised 10 -> 25.** Agreement-conditioning takes an intersection, so at top-10
-  the primary would have carried roughly 0.6 events per lead and almost no power -- an
-  uninterpretable null by a different route than the one change 1 was written to avoid.
-
-Plus pre-registered secondaries, controls and a fallback, fixed before any arm runs. The
-one thing that must happen first in `src/eval/` is the **Vina redocking control**: a
-setup that cannot reproduce a known crystal pose is not measuring binding. Then the
-40-molecule oracle validation, since both scorers should be shown competent on molecules
-whose activity is measured before either adjudicates molecules whose activity is not.
-
-Still open and now the only blocker: **which CDK2 structure and how the box is defined**
-(`docs/03` question 4).
-
----
-
-# Schedule
-
-## Phase 0 — Unblock (Nov 17-18, 2 days)
-
-Nothing here is hard; all of it blocks something later.
-
-- [x] `pip install trl peft` into the venv. **Done 2026-11-25** (see Phase 0 results).
-- [x] Replace CHEMBL211514. **Done 2026-11-25:** CHEMBL84347, probed, cored, floor
-      0.5132, splits rerun, `eval_lead = 10`, and the surrogate retrained because every
-      backup sat in `train`. All nine retained leads' cores are byte-identical.
-- [x] Fix `best_of_n.py` sampling: **done 2026-11-25**, new `--gen-batch` (default
-      `--n // 4`). The re-run is still outstanding.
-- [x] Decide the endpoint question above. **RESOLVED.** Decided 2026-11-25 (the
-  endpoint stands as written, line ~80), then *revised* 2026-11-27 before any arm ran:
-  the primary is per-lead mean rank change and the agreement-conditioned fraction is
-  confirmatory. See `docs/01` change 1. This checkbox contradicted line ~80 for three
-  days.
-- [x] Derive reward weights. **Done 2026-11-25:** `(2.75, 1, 1.75)` -- **later
-  superseded by `(3.25, 1, 2.0)`** when the surrogate was retrained (2026-11-27);
-  `configs/reward.yaml` is authoritative. The premise in
-      this line was false -- nothing sits near 0.9. See Phase 0 results.
-
-## Phase 0 results (2026-11-25)
-
-### Risk #1 is retired: TRL drives `safe-gpt`
+### TRL drives `safe-gpt`
 
 `GRPOTrainer` trains `SAFEDoubleHeadsModel` end to end. One optimizer step completed
 with a trivial reward: loss 0.0119, grad_norm 0.102, KL 0.296. Two things were needed,
@@ -207,7 +83,7 @@ prompt construction and `prompt + completion -> SMILES` decoding, which
 `SAFEDesign.scaffold_decoration` bundles into one call that GRPO cannot use.
 `Policy.assert_prompt_clean()` runs at load and fails loudly rather than silently.
 
-**Generalize the lesson for Phase 1:** the vertical slice's reward must be the real
+**The lesson for the vertical slice:** its reward must be the real
 reward, not a stand-in. A stand-in reward tests the trainer; only the real one tests the
 system. Unknown 3 below ("does generation stay inside the core?") is the same class of
 question and needs the same treatment -- note that *valid* is not *core-retaining*, since
@@ -219,12 +95,12 @@ slice must check `HasSubstructMatch` against the core query, as `best_of_n.py` d
 `frac_reward_zero_std` appears in TRL's own training logs. A group whose rewards have
 zero standard deviation is exactly a dead group: every advantage zero, no gradient. The
 `(1-p)^G` mechanism this project is built on is therefore **instrumented out of the box**
-and needs no custom logging. Log it per step and the dead-group trace in Phase 3 is free.
+and needs no custom logging. Log it per step and the dead-group trace is free.
 
 ### Throughput, measured
 
 **30.5 s/step on CPU** at G=4 and 24 completion tokens. At ~1,250 updates that is ~10
-hours per run, so 90 runs are not feasible on CPU and the cluster's GPUs are
+hours per run, so the array is not feasible on CPU and GPUs are
 required, not merely preferred. Measure again on the GPU before fixing the budget.
 
 Also: `completions/clipped_ratio` was 1.0 at `max_completion_length=24`, meaning every
@@ -350,7 +226,7 @@ were sound. That is now measured rather than argued.
 
 Target is 0.25. The spread collapses by a factor of seven and the mean lands within 0.014
 of target. **No floor was changed to achieve this** -- only the sampling. The calibration
-was right all along and the prediction in the handover note is confirmed.
+was right all along and the prediction is confirmed.
 
 Core retention is 100% (200/200 on every lead), and `n_gen_rounds` is now 8-12 where it
 was effectively 1.
@@ -382,7 +258,7 @@ falls on candidates more often than on the lead they are measured against. It le
 headroom for training to occupy, and it should be stated in the report rather than left
 for a reader to notice.
 
-Two consequences for Phase 2. At the planned **G=8 roughly one update in nine carries
+Two consequences for the array. At the planned **G=8 roughly one update in nine carries
 no gradient at all**, and one in six for the hardest lead -- the quantitative case for the
 curriculum survives the bug fix intact. And **G is confirmed as the cheapest lever**:
 going to G=16 cuts the mean dead-group rate from 10.9% to 1.3%, and G=32 effectively
@@ -460,163 +336,49 @@ improvement on a minority of leads, so there is real headroom for training to oc
 the baseline is not a strawman. Every reward median is 0.000, as a 24.7% pass rate
 requires.
 
-### Replacing CHEMBL211514: the screen is done, the choice is not
+## Pre-flight checks
 
-All 22 backups in `configs/evaluation_leads_backups.txt` were scored through the adopted
-`reactive` gate. **20 are clean.** Two are disqualified for the same reason as the lead
-they would replace: `CHEMBL233554` and `CHEMBL4777844`, both `michael_acceptor`.
+Run in order before an array is submitted. Steps 1, 2 and 6 catch failures that are
+otherwise silent.
 
-`select_leads.py` sorts candidates and labels the first ten as leads and the remainder as
-backups, so **the backup file is rank-ordered**. The next-ranked clean candidate is
-therefore `CHEMBL84347` (pActivity 6.53). Taking it in rank order is the defensible
-move: picking a different one now, on a criterion chosen after seeing the list, repeats
-the post-hoc selection problem `docs/01` change 5 had to disclose about the SMARTS set.
+1. **Pre-download `safe-gpt`** into a shared Hugging Face cache and set
+   `HF_HUB_OFFLINE=1`, since compute nodes may have no outbound internet.
+2. **Rebuild the environment** with CUDA torch, keeping the pins in `requirements.txt`.
+   `transformers==4.57.6` in particular: upgrading it breaks `safe`. The submission
+   script refuses to start if `torch.cuda.is_available()` is false, because a CPU-only
+   wheel would run every job at 126 s/update.
+3. **Smoke-test `grpo_slice.py`** for about ten updates and confirm `valid_frac` is near
+   1.0. If the tokenizer fix below did not survive the rebuild, rewards are all zero
+   while loss and KL look healthy.
 
-Still required before any arm trains: probe its cores in one process (memory leak),
-commit a core and floor via `choose_cores.py`, rerun `prepare_data.py`, confirm
-`eval_lead = 10`.
-
-## Phase 1 — GRPO vertical slice (Nov 19-22, 4 days) — THE GATE
-
-**This is the single largest risk in the project.** Everything downstream assumes it
-works, and nothing about it has been tested.
-
-Specific unknowns, in order of how likely they are to bite:
-
-1. **Does TRL's `GRPOTrainer` accept `safe-gpt`?** The model is a custom
-   `SAFEDoubleHeadsModel`, not a stock `AutoModelForCausalLM`. If TRL rejects it, the
-   options are a wrapper, a different trainer, or a hand-rolled GRPO step.
-2. **Is the reward fast enough?** Every update scores G molecules through a 5-member
-   Chemprop ensemble plus RDKit. Measure seconds per update before committing to a
-   candidate budget.
-3. **Does generation stay inside the core?** `best_of_n.py` retains 100% of samples,
-   but that is the frozen policy. A trained policy may drift off-core.
-
-Do it as a vertical slice, exactly as the project conventions say: **one lead, small
-group, a few hundred updates, one number out the other end.** Not a general pipeline.
-
-**GO/NO-GO on Nov 22.** If the loop is not training one lead end to end by then, take
-the fallback below rather than spending Phase 2 on it.
-
-## Pre-flight, before submitting 90 jobs (written 2026-11-25)
-
-Compute is **a Slurm cluster's GPU partition**, not the single cloud GPU this project
-was originally scoped to. The hardware is better suited and effectively free at the
-point of use. Access details are deliberately not recorded in this repository.
-
-The general GPU partition is the right one: this is 90 independent single-GPU jobs on an
-87M policy with 590K trainable parameters, not distributed training. Track B belongs on
-a CPU partition instead -- Vina is CPU-bound.
-
-**One design consequence: `--gres=gpu:1` is untyped**, so on a partition that mixes GPU
-models the 90 runs would be spread across them. See "Pin the GPU model" below.
-Submission template in `slurm/run_arms.sbatch`; run `slurm/preflight_probe.sh` on a
-login node first for the site's limits, the GRES type strings and the real scratch path.
+   3a. **Screen the prompts** with `scripts/screen_prompts.py`, which writes
+   `configs/prompts.yaml`. `run_arm.py` refuses to start without it; see "Off-core
+   generation is a prompt property" below.
+4. **Time ten updates** and choose the group size from the measured cost and the
+   dead-group table.
+5. **Run `run_arm.py` end to end** on every arm for one lead and one seed.
+6. **Run `verify_arms.py` on that cell, then open `trace.csv` and confirm the `floor`
+   column moves**: flat for fixed, rising for curriculum, falling for loosening. If it
+   does not move, all the arms are secretly the same experiment, which would produce a
+   perfectly clean null for entirely the wrong reason.
 
 ### Pin the GPU model, or the arms are not controlled
 
-`--gres=gpu:1` requests *a* GPU, not a particular one, and a partition can mix GPU
-models. Submitted untyped, the 90 array tasks are distributed across them by whatever is
-free, which means the `fixed` run for a given (lead, seed) can land on one model while
-its `curriculum` twin lands on another. Different cards run different matmul kernels and
-different reduction orders, so the two trajectories diverge for a reason that is not the
-floor schedule.
+`--gres=gpu:1` requests *a* GPU, not a particular one, and the partition mixes three GPU
+models. Submitted untyped, the `fixed` run for a given (lead, seed) can land on one card
+while its `curriculum` twin lands on another. Different cards run different matmul
+kernels and different reduction orders, so the two trajectories diverge for a reason
+that is not the floor schedule.
 
 This is the one confound in the design that is created by the cluster rather than by the
-code, and it is invisible after the fact unless the device is recorded. The design's rule
-is that everything except the floor schedule must be identical between `fixed-GRPO` and
-`curriculum-GRPO`; a mixed-hardware array breaks it quietly.
+code, and it is invisible after the fact unless the device is recorded. Two mitigations,
+both applied:
 
-Two mitigations, both cheap, and both applied:
-
-1. **Constrain the type** so every run uses the same card. The exact GRES type string is
-   whatever `sinfo` prints, so `slurm/run_arms.sbatch` carries the line commented out
-   with the probe's output as the thing that settles it. **Uncomment it before
-   submitting.**
+1. **Constrain the type** so every run uses the same card (the typed `--gres` line in
+   `slurm/run_arms.sbatch`).
 2. **Record and check it.** `run_arm.py` writes `device_name` into `summary.json`, and
-   `verify_arms.py` fails a cell whose arms report different devices. Belt and braces: if
-   the constraint is forgotten, or Slurm satisfies it in some way not anticipated, the
-   verifier refuses the comparison instead of letting it into a table.
-
-Note this is a different question from how many GPUs to ask for. One per task is right;
-the policy is 87M parameters with a 590K-parameter adapter, and requesting more GPUs
-does not make an application use them.
-
-Run these in order. Steps 1 and 6 are the ones that fail silently and expensively.
-
-0. **Get on the cluster and survey it.** The access steps are deliberately not recorded
-   in this repository.
-
-0a. **Run `bash slurm/preflight_probe.sh | tee preflight_$(date +%F).txt`.** Read-only.
-   It reports the site's walltime, array and per-user limits, the GRES type strings and
-   the scratch path, which set `--time`, `--array`, `--gres` and where the repo lives.
-   Do it first; the rest of the list is sized by its output.
-
-1. **Pre-download `safe-gpt` into a shared HF cache from a login node**, then set
-   `HF_HOME` and `HF_HUB_OFFLINE=1`. Compute nodes usually have no outbound internet;
-   without this, all 90 tasks die identically at model load.
-2. **Rebuild the environment** for x86_64 Linux with CUDA torch in an interactive job
-   (`salloc --partition=gpu --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=02:00:00`).
-   Keep the pins in `requirements.txt`, especially `transformers==4.57.6` -- upgrading it
-   breaks `safe`. Two cluster specifics:
-   - **Not in `$HOME`.** Home directories are usually small; the macOS `.venv` here is
-     already 1.3 GB and a CUDA build is several times that before the HF cache. Clone
-     the repo onto scratch and put `HF_HOME` under it. Scratch is not backed up and is
-     cleared periodically, so push results to git as they land.
-   - **The Python environment** may be a module plus a conda env, not a `.venv`, so write
-     `slurm/env.sh` to load and activate it; `run_arms.sbatch` sources that in preference
-     to `.venv` and needs no edit.
-   - **Outbound access needs checking.** The probe's step 6a settles it. If the login
-     node cannot reach `huggingface.co`, the HF cache has to be built on the laptop and
-     moved in, which is slower than it sounds and should be discovered now rather than
-     on Dec 2.
-   The sbatch now refuses to start if `torch.cuda.is_available()` is false, because a
-   CPU-only wheel would silently run all 90 jobs at the measured 126 s/update.
-3. **Smoke `grpo_slice.py` on the GPU**, ~10 updates. Confirm `valid_frac` is ~1.0. If
-   validity has collapsed, the tokenizer post-processor fix did not survive the rebuild,
-   and that failure is silent: rewards all zero, loss and KL both healthy-looking. Do
-   **not** expect `core_frac` to be 1.0 here -- that needs step 3a.
-
-3a. **Screen the prompts: `python scripts/screen_prompts.py`.** Writes
-   `configs/prompts.yaml`, and `run_arm.py` refuses to start without it. Cheap on a GPU,
-   slow on CPU, and it recovers real signal rather than tidying up -- see "Off-core
-   generation is a prompt property" below. Expect roughly 75-80% of encodings to
-   survive.
-4. **Time ten updates.** This is the measurement that collapses the 45-90 GPU-hour
-   estimate and decides G. The dead-group table above says G=16 cuts mean dead groups
-   from 10.9% to 1.3%, and the cluster can afford it, so G=16 is the likely answer.
-5. **End-to-end `run_arm.py`**: all three arms, one lead, one seed, tiny
-   (`--updates 6 --group-size 4`). **Passed locally 2026-11-25** -- identical
-   fingerprints across all three arms, floors flat/rising/falling as designed, all three
-   adapters written, `core_frac` 1.0 with screened prompts. Repeat it on the GPU anyway,
-   since nothing has run on CUDA.
-6. **`verify_arms.py` on those three.** Must report `1/1 cells are controlled
-   comparisons` and exit 0. **Then open `trace.csv` and confirm the `floor` column
-   actually moves**: flat for fixed, rising for curriculum, falling for loosening. If it
-   does not move, the callback is not advancing the schedule and all three arms are
-   secretly the same experiment -- which would produce a perfectly clean null result for
-   entirely the wrong reason.
-6a. **Reckon with queue time, which is now the schedule risk rather than compute.** The
-   partition is shared, in the week before the deadline, with fair share actively
-   deprioritising us as the array consumes. Three consequences:
-   - **Submit early.** The array draining slowly is survivable; starting it on Dec 2 is
-     not. This is the argument for finishing pre-flight before the holiday.
-   - **Ask whether a higher priority is available.** It is one email and the largest
-     single lever on queue time.
-   - **G=16 doubles generation cost per update.** The dead-group table makes G=16 look
-     free; under queue pressure it is not, and G=8 with the full update budget may be
-     the better trade. Decide after timing ten updates, not before.
-
-7. **Submit the array** with `--time` set generously. A job killed at the walltime loses
-   everything.
-
-Still missing after this, in priority order:
-
-- **Candidate sampling from the three checkpoints.** `run_arm.py` saves
-  `adapter_initial/middle/final`; turning those into scored candidate sets for the oracle
-  is a separate thin script and does not exist yet.
-- **`src/eval/` is empty.** Vina is decided (open question 4), but the receptor
-  preparation and the redocking control are unwritten. Track B below.
+   `verify_arms.py` fails a cell whose arms report different devices. If the constraint
+   is forgotten, the verifier refuses the comparison instead of letting it into a table.
 
 ### Off-core generation is a prompt property, not chance
 
@@ -653,102 +415,15 @@ and diluted the effect being measured.
 ### Slice timing, measured
 
 126 s/update at G=8 against 59.5 s at G=4, so roughly linear in G. That is ~44 hours for
-one 1,250-update run on CPU, confirming 90 runs is strictly a GPU job. Reward scoring is
-1.7 s of 3,780 s, **0.045% of wall time**: risk 2 in the table below is closed.
+one 1,250-update run on CPU, confirming the array is strictly a GPU job. Reward scoring is
+1.7 s of 3,780 s, **0.045% of wall time**, so the reward is fast enough for the loop.
 
 Reward mean rose from 0.0617 to 0.1063 across the run and core retention drifted up
 0.821 -> 0.875. At n=30 that is not a result, but the loop moves in the right direction
 rather than collapsing. Gate pass rate came in at 0.196 against this lead's 0.195 in
 `bestofn_final`, so the frozen-policy floor calibration holds under training.
 
-## Phase 2 — Runs and oracle, in parallel (Nov 23-27, 5 days)
-
-Two tracks that do not depend on each other. Run both.
-
-**Track A, training.** Three arms (fixed, curriculum, loosening) x 3 seeds x 10 leads =
-90 runs. Budget from `docs/02`: ~1,250 updates per run at G=8. Parallelise across the
-cluster; the whole set should be hours, not days, once one run works.
-
-- Adopt published hyperparameters rather than discovering them: lr 1e-6 to 1e-5, KL
-  beta 0.02-0.1, clip epsilon 0.2.
-- Prefer a larger G than 8 if throughput allows. The dead-group rate is `(1-p)^G`, so G
-  is the cheapest lever on it.
-- Everything except the floor schedule identical across arms. Same seeds, same budget,
-  same reward, same leads. Assert this in code, do not trust configuration discipline.
-- Checkpoint at initial, middle and final so the oracle can score all three.
-
-**Track B, oracle.** Build `src/eval/` from nothing:
-
-- Install Vina (`vina==1.2.7`; smina is superseded -- see "Scorers are Vina and
-  Boltz-2" above). Prepare the CDK2 receptor (a PDB structure with a bound ligand,
-  protonated, with a box defined around the ligand).
-- **Redocking control before anything else:** redock the crystal ligand and report RMSD
-  to the crystal pose. If that fails, the oracle is not measuring binding and nothing
-  downstream means anything.
-- Score the starting leads first. That is the reference every candidate is compared to.
-
-## Phase 3 — Score and analyse (Nov 28 - Dec 1, 4 days)
-
-- Score top-k candidates from each arm at each checkpoint.
-- Compute the primary endpoint per lead, paired across leads, with bootstrap intervals.
-- **Run the logP-only control.** If a trivial descriptor reproduces most of the
-  cross-scorer agreement, the endpoint is measuring the wrong thing and you need to know
-  before writing, not after.
-- Produce the figures: the arm comparison, and a dead-group or pass-rate trace over
-  training if the loop logs it.
-
-## Phase 4 — Write (Dec 2-4, 3 days)
-
-Three days is not generous for 5 pages. Start Dec 2 regardless of how the analysis
-looks.
-
-Reuse from the milestone, which was written as an early draft of this: Introduction,
-Dataset, most of Methods, and the feasibility and reward-hacking results. The new
-writing is Related work (new section), Experiments and Results, and Conclusion.
-
-Compile locally with `tectonic -X compile main.tex`. The page limit is hard and only a
-real compile settles it; the milestone ran a full page over on the first compile.
-
-## Phase 5 — Poster (Dec 5-9)
-
-Same content, one visual. The feasibility figure and the arm comparison.
-
----
-
-# Fallback if the GRPO loop does not land by Nov 22
-
-Do not spend the remaining time fighting it. The report becomes an honest account of a
-reward model and an experimental design that were built and stress-tested, with the
-training loop as future work.
-
-What that report has: a trained surrogate with held-out metrics and competitive
-baselines; a feasibility probe that found the opposite failure from the one anticipated
-and changed the design; a reward that was exploitable, fixed and verified; a quantified
-argument for why the constraint schedule should matter at all; and best-of-N as a real
-no-training baseline.
-
-That is a weaker report than one with arms, and it is still a complete one against the
-rubric's asks for analysis, unexpected findings and limitations. It is much better than
-a half-finished training run described as if it worked.
-
-**Decide on Nov 22. Do not let it slide.**
-
----
-
-# Risks, ranked
-
-| Risk | Mitigation |
-|---|---|
-| TRL will not drive `safe-gpt` | Find out Nov 19, first thing. Wrapper, alternative trainer, or hand-rolled GRPO step |
-| Reward too slow for the loop | Measure seconds per update in Phase 1. Cache ensemble inference; reduce members if forced, and record the change |
-| No working oracle, so nothing can judge the arms | Track B starts Nov 23 in parallel, not after. Redocking control first |
-| Surrogate non-reproducibility muddies arm comparison | Already known: sub-0.05 RMSE is noise. The arms share one frozen surrogate, so this affects absolute scores, not the comparison |
-| Trained policy drifts off-core | Check core retention in Phase 1, not after 90 runs |
-| Five pages, three days | Reuse the milestone text. Appendix is free |
-
----
-
-## Phase 2 results: the evaluation harness (2026-11-27)
+## The evaluation harness (2026-11-27)
 
 Written the day the 800-run array was submitted, as the oracle side was built. Numbers
 here are measured, not projected.
@@ -878,24 +553,19 @@ unchanged), the branch re-raises, and submission scripts do not filter logs.
 
 ### Throughput, and why the array stays on one GPU type
 
-All 800 tasks request `--gres=gpu:nvidia_l40s:1`. This is deliberate: `fixed` and
-`curriculum` for the same (lead, seed) must share a card model, or kernel and reduction
-differences become indistinguishable from the floor schedule, which is the entire claim.
-`verify_arms.py` checks `device_name` agreement within each cell mechanically.
+All 800 tasks request one GPU model. This is deliberate: `fixed` and `curriculum` for the
+same (lead, seed) must share a card model, or kernel and reduction differences become
+indistinguishable from the floor schedule, which is the entire claim. `verify_arms.py`
+checks `device_name` agreement within each cell mechanically.
 
-Measured throughput: 8 runs in 42 min, ~5.25 min/run effective, so ~70 h for 800.
-Switching to another GPU type that looked idle was considered and **rejected on data**:
-more jobs were already waiting for it, so the idle snapshot was a transient window. This
-array is already first in line for its own type.
-
-If contention ever does force a split, the only correct way is **by seed**: all 8
+If contention ever forced a split, the only correct way is **by seed**: all 8
 configurations of cell `k` sit at array indices `k, 100+k, ..., 700+k`, so sending even
 seeds to one card type and odd seeds to the other keeps every cell internally uniform
 while every lead still appears on both. Splitting by index block would cut cells apart;
 splitting by lead would confound card type with lead.
 
-The real schedule unlock is not throughput: **evaluation does not wait for the array.**
-`sample_candidates.py` operates per run, so the oracle processes runs as they land.
+Evaluation does not wait for the array. `sample_candidates.py` operates per run, so the
+oracle can process runs as they land.
 
 ### The Vina gate failed (2026-11-27). What that costs, and what it does not.
 
@@ -1120,8 +790,8 @@ passed at all while the evaluation code was under development.
 ### Every pipeline path has now run on real data (2026-11-27)
 
 Boltz-2 scored real candidates for the first time -- previously it had only seen the 40
-validation molecules. One complete cell (CHEMBL3655762, seed 0), all eight arms, a
-random 25 per (lead, arm): 71 of 72 molecules scored in 18.6 min on one GPU, then
+validation molecules. One complete cell (CHEMBL3655762, seed 0), all eight arms, a random
+25 per (lead, arm): 71 of 72 molecules scored in 18.6 min on one GPU, then
 `compute_endpoint.py` produced per-arm numbers. Nothing in the chain is untested now.
 
 **The numbers are not evidence.** One lead, one seed, 43-50 distinct molecules per arm,
@@ -1149,21 +819,6 @@ the mode-collapse and selection-bias fixes were made to prevent.
 Two smaller observations: 1 of 72 molecules failed to score (1.4%), and `top_mol_share`
 here is 0.15-0.33 against 0.69 measured on CHEMBL101801 -- mode collapse varies
 substantially by lead, which the diversity secondary will capture.
-
-### A per-user GPU cap of 8 governs the schedule
-
-The array's pending reason is the per-user GPU limit, not `(Resources)`. Training and
-oracle scoring draw on the same 8 GPUs, whatever their type.
-
-Consequences:
-
-- the array cannot exceed 8 concurrent regardless of cluster load, so its floor is
-  800 x 9.75 min / 8 = **about 16 hours**
-- **GPU evaluation competes directly with training.** The ~23 GPU-hour production Boltz
-  run would cost a quarter to a third of training throughput if overlapped, so it waits
-  until the array drains
-- the CPU steps -- candidate sampling and Vina docking -- do not compete at all, so
-  those are the ones that overlap training
 
 ## Coverage upgrade and the best-of-N gap (2026-11-27, array at 151/800)
 
@@ -1274,8 +929,8 @@ place. It costs nothing and it checks something the fingerprint cannot.
 ## Change 7's budget, re-measured at 252 runs (2026-11-27, 23:40)
 
 Change 7 projected the full-coverage Boltz budget from the first **151** runs.
-At **252** runs the projection is confirmed and can be tightened, so no future
-session needs to re-derive it. The production command was rehearsed on the
+At **252** runs the projection is confirmed and can be tightened, so it does
+not need re-deriving. The production command was rehearsed on the
 cluster with `--count-only`, which exercises the real selection, dedup and
 shard path without touching a GPU:
 
@@ -1664,78 +1319,3 @@ schedule effect is a result *about GRPO at this budget and action space*, not
 a result about molecular optimization, because an off-the-shelf GA given the
 same reward and a looser structural constraint finds better-scoring molecules
 than any arm. Reporting that is the point of having built the control.
-
-## Deferred to after the endpoint lands (2026-11-28)
-
-Four independent reviews of the repo, read as a potential employer would. The
-high-severity findings are fixed (see the commits of 2026-11-28); these are the
-ones deliberately held, with the reason. **Nothing here affects a reported
-number** — every item is about a stranger's ability to rerun the work, or about
-internal structure.
-
-### Reproducibility, in the order a stranger hits it
-
-1. **Pin the ChEMBL release and record the raw dump's checksum.** The deepest
-   hole: `src/data/fetch.py` hits the live REST API and `configs/data.yaml`
-   names only the target, so a re-fetch today will not return 4,902 records and
-   every downstream number — curated split, frozen surrogate, derived weights,
-   calibrated floors — shifts. Add `chembl_release:` to the config and have
-   `prepare_data.py` write the dump's SHA-256 and row count into `summary.md`.
-   Cheap, and the single highest-value item on this list.
-2. **The README's `choose_cores.py` step names five probe directories that are
-   not in the repo**, and `configs/cores.yaml` `_provenance.runs` names the same
-   five. The floors are already committed, so the step is provenance only — say
-   so, and give the clean-clone path.
-3. **`--surrogate-run` defaults are pre-swap** in `run_arm.py`, `grpo_slice.py`
-   and `best_of_n.py` (`surrogate_relead84347`). The 800 runs are unaffected:
-   `run_arms.sbatch` passes `surrogate_notautomer` explicitly and all 800
-   fingerprints record it. But a stranger following the README trains
-   `surrogate_notautomer` and then dies in `dmpnn.py`. Change the defaults after
-   the array is fully drained, not before — they are inside the fingerprint.
-4. **Nothing builds the Boltz MSA cache.** `src/eval/boltz.py` hard-fails
-   without `results/boltz_msa/`, and `find_msa()` says to build it on a login
-   node without giving the command. `src/eval/assets/cdk2_1oir.yaml` is the
-   input; a six-line `scripts/build_msa.py` closes it.
-5. **The README documents roughly half the pipeline.** The evaluation chain —
-   `sample_candidates.py` → `score_candidates.py` → `compute_endpoint.py`, plus
-   `run_graphga.py`, `bestofn_candidates.py`, and the three oracle gates — is
-   absent. Better written once the chain has run end to end, which is why this
-   waits.
-6. **Accelerator defaults are `cpu` everywhere** and the README never says to
-   pass `--accelerator gpu`. At the measured 60 s/update that is a ~21-hour run
-   for one of 800, silently.
-7. **A lock file.** The RL set is pinned hard and justified; `torch`,
-   `chemprop`, `numpy`, `rdkit`, `scipy` float, and the surrogate is already
-   non-bit-reproducible to ±0.04 RMSE. A committed `pip freeze` is the cheapest
-   thing that would let someone reproduce the surrogate numbers.
-8. **`slurm/` hard-codes this cluster** four ways (scratch path, the module
-   collection it loads, typed `--gres`, partition names). A
-   `slurm/README.md` naming the four lines to edit, plus `env.sh.example`,
-   since `env.sh` is gitignored but sourced unconditionally by six scripts
-   under `set -uo pipefail` *without* `-e`, so a failed source proceeds with
-   whatever `python` is on `PATH`.
-
-### Structure and verification
-
-9. **Unify the molecule key.** One concept, two implementations with opposite
-   null handling. Measured: 0 unparseable rows in 15,879
-   sampled, so it does not fire — but it is the same stage pair where the
-   raw-vs-standardized error cost a day. One function, drop-vs-fallback as an
-   explicit argument. **Held because the endpoint is computing through both
-   functions right now.**
-10. **Test the pure functions.** There are none. `schedules.pass_fraction` *is*
-    the contribution and is unverified; `compose.weighted_geometric_mean`'s
-    zero-collapse property is the reward design's whole premise;
-    `floor_for_pass_fraction`'s clamping is what stops a fabricated floor. All
-    pure, all deterministic, all ten minutes of work.
-11. **Move the primary endpoint into `src/eval/metrics.py`.** 624 lines of
-    entry point, `main()` alone 231, so the headline statistic is neither
-    importable nor testable — and the repository layout already claims the module
-    exists.
-12. **Validate the shard index.** `score_candidates.py` does not check
-    `0 <= shard < n_shards`; a bad pair prints "0 molecules", exits 0 and writes
-    no CSV. The hazard is documented in the sbatch comments and enforced by
-    every caller remembering `N_SHARDS_FIXED` rather than by the code.
-13. **Recompute the dead-group table** from `bestofn_final2` and replace the
-    superseded one in `docs/01` (the range widens), and make `README.md` a
-    consumer of `emit_numbers.py` so its quantitative claims cannot drift again.

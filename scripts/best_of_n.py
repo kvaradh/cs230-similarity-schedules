@@ -16,7 +16,7 @@ It also produces two things the design needs:
 * the hackability check -- hand-built implausible molecules scored against the
   sampled population. If any beats the sampled median, the reward is
   exploitable and gets fixed now rather than diagnosed in week four
-  (docs/02 phase 4).
+  (docs/01 change 5 is what that check found).
 
 Reads: configs/{reward,data,cores}.yaml, the processed activity table, and
 results/<surrogate-run>/members/. Writes, into results/<run_id>/:
@@ -54,7 +54,7 @@ from src.surrogate import dmpnn  # noqa: E402
 
 RDLogger.DisableLog("rdApp.*")
 
-# Deliberately implausible decorations, per docs/02 phase 4: a nitro group, an
+# Deliberately implausible decorations, for the hackability check: a nitro group, an
 # extended lipophilic chain, stacked halogens, plus two more in the same spirit.
 # These should score BADLY. If the reward likes them, it is gameable.
 HACK_GROUPS = {

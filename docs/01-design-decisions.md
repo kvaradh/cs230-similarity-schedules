@@ -1,9 +1,8 @@
 # Design decisions and what changed since the proposal
 
 The proposal was submitted Oct 13 2026. Eight changes followed, each recorded here in
-numeric order with its date and its reasoning, because the CS230 milestone
-template requires stating what changed and why, and because a change made in response to
-a tested assumption is evidence of good practice rather than indecision.
+numeric order with its date and its reasoning, because a change made in response to a
+tested assumption is part of the result.
 
 ## Change 1: the primary metric
 
@@ -79,17 +78,13 @@ If logP reproduces most of it, the metric is not measuring what we think.
 
 ### Confirmed 2026-11-25, with the scorers named and top-k raised
 
-The endpoint stands as written, and both counts that made Boltz-2 a stretch are
-answered by the published hardware inventory rather than by assertion.
+The endpoint stands as written. The two things that made Boltz-2 a stretch, time and
+memory, are both resolved.
 
-**Time: immaterial.** Jobs are scheduled by Slurm fair share. The oracle's 15-37
-GPU-hours cost queue position and nothing else.
+**Time: affordable.** The oracle's 15-37 GPU-hours are small next to the training array.
 
-**Memory: closed.** The smallest card available meets the NIM container's stated 48 GB
-minimum, and `nvidia-smi` at the head of each job prints the real number.
-
-This note was corrected on 2026-11-26. The conclusion did not change: the cards
-available *meet* the container's 48 GB minimum, they are not all above it.
+**Memory: closed.** The smallest card on the partition has 48 GB, which meets the NIM
+container's stated 48 GB minimum.
 
 **Scorers: AutoDock Vina** (physics-based, CPU, pip-installable) **and Boltz-2** (learned).
 smina, specified originally, is not installable on the development machine without a
@@ -287,14 +282,15 @@ lead for an ordinary nitrile.
 **Consequence: CHEMBL211514 is disqualified.** It cannot clear its own reward, so it
 cannot host the experiment. It is retained for the milestone, where the lead set is not
 load-bearing, and its replacement from `configs/evaluation_leads_backups.txt` is
-**pending**. The deadline is firm: a swap is nearly free until phase 4+ training runs
-begin, because those key to the lead set. After that it is not.
+recorded in `docs/03` question 1: `CHEMBL84347` took its place on 2026-11-25, before any
+training run, at the cost of a full surrogate retrain.
 
 **Residual limitation.** One construct still beats its lead's median, a lipophilic chain
 scoring 0.165 against a median of 0.000. That comparison is degenerate: at a floor
 calibrated to 25% pass, over half of each lead's samples fail the gate, so any non-zero
-reward beats the median. The criterion in `docs/02` should be restated against
-gate-passing samples before it is used again.
+reward beats the median. The criterion was later restated against
+gate-passing samples, which gives 3 of 8 eligible before the gate and 0 of 5 after
+(`docs/04`, "The hackability criterion was degenerate").
 
 ## Change 6: Vina failed its own validation gate, so Boltz-2 carries the primary
 
