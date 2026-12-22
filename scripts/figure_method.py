@@ -1,20 +1,18 @@
-"""Draw what was trained, and which way information flows.
+"""Draw the method: the training loop, the frozen reward model, the held-out judge.
 
-Adapted from `fig_schematic` in the poster's `make_figures.py`, which is not
-committed; this is the version the repository can regenerate on its own. Every
-number on the figure is read from `writeup/numbers.tex` rather than typed, so it
-cannot drift from the report, and the core is read from `configs/cores.yaml`.
+    python scripts/figure_method.py            # -> assets/method.png
 
-    python scripts/figure_method.py             # -> assets/method.png
+Counts and settings are read from `writeup/numbers.tex` and the core from
+`configs/cores.yaml`. The one literal is safe-gpt's 87M parameters, which is a
+property of the pretrained checkpoint.
 
-The core is drawn with stereochemistry stripped on purpose. The Morgan
-fingerprint behind the similarity gate is built with `includeChirality=False`,
-so the floor cannot see stereochemistry; drawing wedge bonds here would claim a
-constraint the experiment does not enforce. CHEMBL102926's core has no
-stereocentres to begin with, which is why it is the one drawn.
+Boltz-2 is drawn outside the loop because it only scores molecules offline and
+is never a reward term. The core is drawn without stereochemistry because the
+similarity floor cannot see it: its fingerprint uses `includeChirality=False`.
 
-matplotlib and rdkit are pinned in requirements.txt but are not in the CI
-dependency set, so this script is not exercised by CI.
+The script refuses to write the image if any text comes too close to a box edge
+or a connector. matplotlib and rdkit are pinned in requirements.txt but are not
+installed in CI, so CI does not run this.
 """
 
 from __future__ import annotations
@@ -32,9 +30,6 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 
-# Stanford identity colours, as the course's own poster template defines them.
-# Red and green never carry the same distinction here: about 8% of men cannot
-# separate them.
 CARDINAL = "#8C1515"
 COOLGREY = "#4D4F53"
 INK = "#1A1A1A"
@@ -50,15 +45,24 @@ matplotlib.rcParams.update(
     }
 )
 
+# One canvas unit is 0.1 inch in both directions. Boxes are (x0, x1, y0, y1).
+WIDTH, HEIGHT = 114, 63
+LOOP = (1, 78, 1, 62)
+CORE = (3, 21, 28, 53)
+POLICY = (29, 49, 28, 53)
+GATE = (59, 75, 34, 50)
+ZERO = (41, 51, 10, 19)
+REWARD = (56, 75, 8, 21)
+JUDGE = (88, 113, 43, 62)
+MODEL = (88, 113, 5, 32)
+
+CLEARANCE = 0.6  # smallest allowed gap between text and any line, in units
+
 
 def read_numbers_tex() -> dict[str, str]:
     path = REPO / "writeup" / "numbers.tex"
     pat = re.compile(r"\\newcommand\{\\([A-Za-z]+)\}\{([^}]*)\}")
-    out = {}
-    for line in path.read_text().splitlines():
-        m = pat.match(line.strip())
-        if m:
-            out[m.group(1)] = m.group(2)
+    out = dict(m.groups() for m in map(pat.match, path.read_text().splitlines()) if m)
     if not out:
         raise SystemExit(f"no macros parsed from {path}")
     return out
@@ -72,10 +76,7 @@ def core_image():
     leads = yaml.safe_load((REPO / "configs" / "cores.yaml").read_text())["leads"]
     mol = Chem.MolFromSmiles(leads["CHEMBL102926"]["core_smiles"])
     Chem.RemoveStereochemistry(mol)
-    assert not Chem.FindMolChiralCenters(
-        mol, includeUnassigned=True
-    ), "the drawn core must be stereochemistry-free: the floor is stereo-blind"
-    drawer = rdMolDraw2D.MolDraw2DCairo(1100, 680)
+    drawer = rdMolDraw2D.MolDraw2DCairo(1000, 800)
     drawer.drawOptions().bondLineWidth = 5
     drawer.drawOptions().clearBackground = False
     rdMolDraw2D.PrepareAndDrawMolecule(drawer, mol)
@@ -83,144 +84,157 @@ def core_image():
     return plt.imread(BytesIO(drawer.GetDrawingText()), format="png")
 
 
-def draw(macros: dict[str, str], out: Path) -> None:
-    core_img = core_image()
-
-    fig = plt.figure(figsize=(8.6, 3.05))
+def draw(m: dict[str, str], out: Path) -> None:
+    fig = plt.figure(figsize=(WIDTH / 10, HEIGHT / 10))
     ax = fig.add_axes([0, 0, 1, 1])
-    ax.set_xlim(0, 100)
-    ax.set_ylim(0, 100)
+    ax.set_xlim(0, WIDTH)
+    ax.set_ylim(0, HEIGHT)
     ax.axis("off")
 
-    def box(x0, x1, y0, y1, edge, lw=2.6):
+    boxes, texts, segments = [LOOP], [], []
+
+    def box(rect, edge=RULE, lw=2.2):
+        x0, x1, y0, y1 = rect
         ax.add_patch(
             FancyBboxPatch(
-                (x0, y0),
-                x1 - x0,
-                y1 - y0,
-                boxstyle="round,pad=0,rounding_size=2.2",
-                linewidth=lw,
-                edgecolor=edge,
-                facecolor="white",
-                zorder=2,
+                (x0, y0), x1 - x0, y1 - y0,
+                boxstyle="round,pad=0,rounding_size=1.5",
+                linewidth=lw, edgecolor=edge, facecolor="white", zorder=1,
             )
         )
+        if rect not in boxes:
+            boxes.append(rect)
 
-    def badge(x0, x1, y, text, colour):
-        """A pill whose text is measured and shrunk until it actually fits.
+    def text(x, y, s, size=12.5, colour=INK, weight="normal", ha="center"):
+        t = ax.text(x, y, s, fontsize=size, color=colour, fontweight=weight,
+                    ha=ha, va="center", linespacing=1.2, zorder=4)
+        texts.append(t)
 
-        Overflowing text is clipped silently by the pill, so eyeballing a size
-        is how the first attempts at this went wrong.
-        """
+    def badge(rect, s):
+        x0, x1, _, y1 = rect
+        pill = (x0 + 1.2, x1 - 1.2, y1 - 4.7, y1 - 1.2)
         ax.add_patch(
             FancyBboxPatch(
-                (x0, y - 4.8),
-                x1 - x0,
-                9.6,
-                boxstyle="round,pad=0,rounding_size=2.0",
-                linewidth=0,
-                facecolor=colour,
-                zorder=3,
+                (pill[0], pill[2]), pill[1] - pill[0], pill[3] - pill[2],
+                boxstyle="round,pad=0,rounding_size=1.0",
+                linewidth=0, facecolor=CARDINAL, zorder=2,
             )
         )
-        t = ax.text(
-            (x0 + x1) / 2, y, text, color="white", fontsize=13,
-            fontweight="bold", ha="center", va="center", zorder=4,
-        )
-        renderer = fig.canvas.get_renderer()
-        room = (x1 - x0 - 2.2) / 100 * fig.get_size_inches()[0] * fig.dpi
-        while t.get_fontsize() > 8:
-            if t.get_window_extent(renderer=renderer).width <= room:
-                break
-            t.set_fontsize(t.get_fontsize() - 0.25)
-        else:
-            raise SystemExit(f"badge text will not fit its pill: {text!r}")
+        boxes.append(pill)
+        text((x0 + x1) / 2, y1 - 3.0, s, 9.6, "white", "bold")
 
-    # The boxes stop at y=42 so the return arrow has a clear channel beneath
-    # them: routed through the boxes it read as decoration, not as feedback.
-    TOP, BOT = 100, 42
-    CORE = (0.5, 24.0)
-    POL = (33.0, 61.5)
-    REW = (71.0, 99.5)
-
-    box(*CORE, BOT, TOP, RULE, lw=2.2)
-    ax.text(sum(CORE) / 2, TOP - 5.5, "lead core", fontsize=16,
-            fontweight="bold", color=COOLGREY, ha="center", va="center")
-    im = fig.add_axes([0.020, 0.545, 0.203, 0.325])
-    im.axis("off")
-    im.imshow(core_img, interpolation="bilinear")
-    # At 13.5pt and BOT + 4.6 this line ran into the box border below it and
-    # the molecule above it: a 3.05 in figure gives each unit of this 0-100
-    # canvas about 2.2 pt, so the glyphs are ~6 units tall and the clearances
-    # have to be read in those units, not guessed.
-    ax.text(sum(CORE) / 2, BOT + 5.5, "fixed input, never trained",
-            fontsize=12.5, color=COOLGREY, ha="center", va="center")
-
-    for (x0, x1), title, lines, tag in (
-        (
-            POL,
-            "policy",
-            [
-                r"$\mathtt{safe}$-$\mathtt{gpt}$, LoRA rank " + macros["TrainLoraRank"],
-                macros["TrainUpdates"] + " GRPO updates,",
-                "group size " + macros["TrainGroupSize"],
-            ],
-            "TRAINED HERE  (RL)",
-        ),
-        (
-            REW,
-            "reward model",
-            [
-                macros["SurrogateEnsembleSize"] + r"$\times$ Chemprop D-MPNN",
-                macros["SurrogateEpochs"] + " epochs,",
-                "scaffold-disjoint split",
-            ],
-            "TRAINED HERE, THEN FROZEN",
-        ),
-    ):
-        box(x0, x1, BOT, TOP, CARDINAL)
-        badge(x0 + 1.6, x1 - 1.6, TOP - 6.6, tag, CARDINAL)
-        ax.text((x0 + x1) / 2, TOP - 19.5, title, fontsize=19.5,
-                fontweight="bold", color=INK, ha="center", va="center")
+    def stack(rect, title, lines, top, gap=3.1):
+        cx = (rect[0] + rect[1]) / 2
+        text(cx, top, title, 16, INK, "bold")
         for k, line in enumerate(lines):
-            ax.text((x0 + x1) / 2, TOP - 31.0 - 8.4 * k, line, fontsize=14.5,
-                    color=INK, ha="center", va="center")
+            text(cx, top - 4.0 - gap * k, line)
 
-    def feed(xa, xb, y, label):
-        ax.add_patch(
-            FancyArrowPatch((xa, y), (xb, y), arrowstyle="-|>",
-                            mutation_scale=26, linewidth=2.8,
-                            color=COOLGREY, zorder=5)
-        )
-        ax.text((xa + xb) / 2, y + 9.5, label, fontsize=12, color=COOLGREY,
-                ha="center", va="center", linespacing=1.15)
+    def link(*pts, colour=COOLGREY, lw=2.6, dashed=False, head=True):
+        style = (0, (4, 2.5)) if dashed else "-"
+        segments.extend(zip(pts, pts[1:]))
+        (xa, ya), (xb, yb) = pts[-2:]
+        tip = (xb + 2.5 * ((xa > xb) - (xa < xb)), yb + 2.5 * ((ya > yb) - (ya < yb)))
+        ax.plot(*zip(*(pts[:-1] + (tip,) if head else pts)), color=colour, lw=lw,
+                linestyle=style, solid_capstyle="round",
+                solid_joinstyle="round", zorder=3)
+        if head:
+            ax.add_patch(
+                FancyArrowPatch(tip, pts[-1], arrowstyle="-|>",
+                                mutation_scale=20, linewidth=lw, color=colour,
+                                shrinkA=0, shrinkB=1.5, zorder=3)
+            )
 
-    feed(CORE[1] + 1.0, POL[0] - 1.0, 62, "SAFE\nstring")
-    feed(POL[1] + 1.0, REW[0] - 1.0, 62, "decorated\nmolecule")
+    box(LOOP, CARDINAL, 2.6)
+    text(3.5, 58, f"GRPO training loop, {m['TrainRuns']} runs", 15, CARDINAL,
+         "bold", ha="left")
 
-    # The one feedback path. It leaves the reward model and ends at the policy;
-    # no arrow runs the other way, which is the whole point.
-    ax.plot([85.5, 85.5, 48.5], [BOT - 1.5, 17, 17], color=CARDINAL, lw=4.0,
-            solid_capstyle="round", solid_joinstyle="round", zorder=5)
-    ax.add_patch(
-        FancyArrowPatch((48.5, 17), (48.5, BOT - 2.2), arrowstyle="-|>",
-                        mutation_scale=30, linewidth=4.0, color=CARDINAL, zorder=5)
-    )
-    ax.text(67, 10.5, "GRPO advantage", fontsize=14.5, fontweight="bold",
-            color=CARDINAL, ha="center", va="top")
-    ax.text(21, 17, "the policy is the only thing\nthe loop changes",
-            fontsize=13.5, color=CARDINAL, ha="center", va="center",
-            linespacing=1.2)
+    box(CORE)
+    text(12, 50, "lead core", 16, COOLGREY, "bold")
+    im = fig.add_axes([4 / WIDTH, 34.5 / HEIGHT, 16 / WIDTH, 13 / HEIGHT])
+    im.axis("off")
+    im.imshow(core_image(), interpolation="bilinear")
+    text(12, 31.6, "fixed input,\nnever trained", 12, COOLGREY)
 
+    box(POLICY, CARDINAL, 2.8)
+    badge(POLICY, "TRAINED HERE (RL)")
+    stack(POLICY, "policy",
+          ["safe-gpt, 87M", f"LoRA rank {m['TrainLoraRank']}",
+           f"{int(m['TrainUpdates']):,} updates",
+           f"group size {m['TrainGroupSize']}"], top=45)
+
+    box(GATE)
+    text(67, 44.5, "similarity\nfloor", 14.5, INK, "bold")
+    text(67, 38, "+ alert filter")
+
+    box(ZERO)
+    text(46, 14.5, "zero", 14.5, INK, "bold")
+
+    box(REWARD)
+    stack(REWARD, "reward", ["activity × QED × SA"], top=16.6)
+
+    box(MODEL, CARDINAL, 2.8)
+    badge(MODEL, "TRAINED HERE, THEN FROZEN")
+    stack(MODEL, "reward model",
+          [f"{m['SurrogateEnsembleSize']}× Chemprop D-MPNN",
+           f"{m['SurrogateEpochs']} epochs", "scaffold-disjoint split"],
+          top=22.5, gap=3.6)
+
+    box(JUDGE, COOLGREY, 2.6)
+    stack(JUDGE, "held-out judge",
+          ["Boltz-2 co-folding", "never in the reward"], top=56.5, gap=3.6)
+
+    link((21, 42), (29, 42))
+    text(25, 46, "SAFE\nstring", 11, COOLGREY)
+    link((49, 42), (59, 42))
+    text(54, 37.8, "decorated\nmolecule", 11, COOLGREY)
+    link((54, 42), (54, 54.5), (88, 54.5))
+
+    link((69, 34), (69, 21))
+    text(70.4, 27.5, "passes", 11, COOLGREY, ha="left")
+    link((62, 34), (62, 25), (46, 25), (46, 19))
+    text(56, 27.5, "fails", 11, COOLGREY)
+    link((88, 14.5), (75, 14.5), dashed=True)
+    text(83, 18.6, "predicts\nactivity", 11, COOLGREY)
+
+    # Passing and failing molecules both count toward the group's advantage.
+    link((41, 14.5), (35, 14.5), colour=CARDINAL, lw=3.4, head=False)
+    link((65.5, 8), (65.5, 4.5), (35, 4.5), (35, 28), colour=CARDINAL, lw=3.4)
+    text(18.5, 17.5, "GRPO advantage", 15, CARDINAL, "bold")
+    text(18.5, 12, "the policy is the only\nthing the loop changes", 12, CARDINAL)
+
+    check_clear(fig, ax, texts, boxes, segments)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=200)
     plt.close(fig)
-    print(f"wrote {out.relative_to(REPO)}")
-    print(
-        f"  LoRA rank {macros['TrainLoraRank']}, {macros['TrainUpdates']} updates, "
-        f"group size {macros['TrainGroupSize']}, "
-        f"{macros['SurrogateEnsembleSize']}x D-MPNN, {macros['SurrogateEpochs']} epochs"
-    )
+    print(f"wrote {out}")
+
+
+def check_clear(fig, ax, texts, boxes, segments) -> None:
+    """Exit if any text is within CLEARANCE of a box edge, connector or text."""
+    fig.canvas.draw()
+    to_units = ax.transData.inverted()
+    found = []
+    for t in texts:
+        bb = t.get_window_extent().transformed(to_units)
+        found.append((t.get_text().replace("\n", " "), bb.x0, bb.x1, bb.y0, bb.y1))
+
+    lines = [(f"box {b}", s) for b in boxes for s in (
+        (b[0], b[1], b[2], b[2]), (b[0], b[1], b[3], b[3]),
+        (b[0], b[0], b[2], b[3]), (b[1], b[1], b[2], b[3]))]
+    lines += [(f"connector {p}-{q}", (min(p[0], q[0]), max(p[0], q[0]),
+                                      min(p[1], q[1]), max(p[1], q[1])))
+              for p, q in segments]
+
+    problems = []
+    for i, (name, *a) in enumerate(found):
+        others = lines + [(f"text {n!r}", tuple(b)) for n, *b in found[i + 1:]]
+        for what, b in others:
+            pad = 0 if what.startswith("text") else CLEARANCE
+            if (a[0] - pad < b[1] and a[1] + pad > b[0]
+                    and a[2] - pad < b[3] and a[3] + pad > b[2]):
+                problems.append(f"{name!r} is too close to {what}")
+    if problems:
+        raise SystemExit("\n".join(problems))
 
 
 def main() -> None:

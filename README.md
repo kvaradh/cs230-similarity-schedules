@@ -42,23 +42,13 @@ undermines a premise the design was built on.
 
 ## How it works
 
-![Method: a fixed lead core feeds the policy (safe-gpt, LoRA rank 16, 1250 GRPO updates, group size 16), whose decorated molecules are scored by a frozen 5-member Chemprop D-MPNN reward model, with the GRPO advantage returning to the policy alone](assets/method.png)
+![Method: a fixed lead core feeds the policy (safe-gpt with LoRA). Its molecules go through a similarity floor and alert filter: those that fail score zero, those that pass are rewarded on activity, QED and SA, with activity predicted by a frozen Chemprop D-MPNN ensemble. The GRPO advantage updates only the policy. Boltz-2 judges the molecules from outside the training loop.](assets/method.png)
 
-*What is trained, and which way information flows. Drawn by
-[`scripts/figure_method.py`](scripts/figure_method.py), which reads its numbers from
-`writeup/numbers.tex` and the core from `configs/cores.yaml`.*
+*Boltz-2 sits outside the training loop and never contributes to the reward. Drawn by
+[`scripts/figure_method.py`](scripts/figure_method.py).*
 
 A graph neural network scores what the policy produces, a similarity gate decides what
-counts, and scorers held out of training judge the result. The gates and the held-out
-judges are the part the diagram above leaves out, so here is the whole loop:
-
-![The pipeline: a lead core feeds the policy, generated molecules pass a similarity floor and alert filter into a reward scored by a frozen D-MPNN ensemble, the GRPO advantage returns to the policy, and Boltz-2 judges the result outside the loop](assets/pipeline.png)
-
-*The whole pipeline, including the gates and the held-out judge. Boltz-2 sits outside
-the training loop deliberately: an oracle costing minutes per complex cannot run inside
-a loop that makes tens of thousands of reward calls. Drawn by
-[`scripts/figure_pipeline.py`](scripts/figure_pipeline.py), which reads its counts from
-`writeup/numbers.tex`.*
+counts, and scorers held out of training judge the result.
 
 The floor schedule is the only thing that differs between arms. `fixed` holds it at the
 final value, `curriculum` raises it to that value over training, and `loosening` lowers
