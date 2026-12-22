@@ -10,6 +10,25 @@ Four tiers, cheapest first. [Tier 0](#tier-0--from-a-clone-in-minutes-no-gpu-and
 is the one worth running: it re-checks the experiment's controls and regenerates every
 reported number, from a clone, in minutes.
 
+## Where to start, by claim
+
+Every headline number traces to one file. If you check one thing, check the first row:
+it is the cheapest, and it is the claim everything else depends on.
+
+| To check | Open or run |
+|---|---|
+| **the arms were actually controlled** | `python scripts/verify_arms.py --expect-seeds 10` → `100/100` |
+| the primary endpoint (the null) | [`results/endpoint_primary/endpoint.json`](../results/endpoint_primary/endpoint.json), per-lead rows in `rank_change.csv` |
+| the Graph-GA control, and the limit it puts on the claim | [`results/graphga_contrast/summary.md`](../results/graphga_contrast/summary.md) |
+| the mechanism (dead GRPO groups) | `dead_group_frac` per run in [`results/arms/summaries.jsonl`](../results/arms/summaries.jsonl); contrasts in `results/contrast_{level,direction,movement}/` |
+| that the floor really moved, per arm | the `floor` column printed by `verify_arms.py`, and `trace.csv` on a run you do yourself |
+| the reward model and its honest comparison to ECFP4 | [`results/surrogate_notautomer/summary.md`](../results/surrogate_notautomer/summary.md) |
+| which judge earned the job | [`results/boltz_gate40/boltz_gate.json`](../results/boltz_gate40/boltz_gate.json) (passed) against [`results/vina_gate_p2.5/vina_gate.json`](../results/vina_gate_p2.5/vina_gate.json) (failed) |
+| the docking setup is sane | `rmsd_core_top_pose` in `results/rg_prot_p2.5_s4*/redock_control.json`, 0.24 Å median; the full box x charge grid is the other fifteen `results/rg_*` |
+| the no-training baseline | [`results/bestofn_final2/verdict.json`](../results/bestofn_final2/verdict.json) |
+| that the weights were derived, not chosen | [`results/weights_final2/weight_shares.json`](../results/weights_final2/weight_shares.json) |
+| **which generation of artifacts may be quoted** | [`results/README.md`](../results/README.md), since superseded runs are committed too and their config copies disagree with `configs/` |
+
 ## Tier 0 — from a clone, in minutes, no GPU and no data
 
 **Python 3.11 or newer** — `peft==0.22.0` requires it, and on 3.10 pip fails with a
