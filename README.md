@@ -5,6 +5,12 @@ improving.
 
 **Kavin Varadharajulu** · Stanford CS230 (Deep Learning) final project · Fall 2026
 
+[![verify](https://github.com/kvaradh/cs230-similarity-schedules/actions/workflows/verify.yml/badge.svg)](https://github.com/kvaradh/cs230-similarity-schedules/actions/workflows/verify.yml)
+
+That badge is the project's own controls, not a build: on every push it re-checks that
+the 800 runs were controlled comparisons, that the schedule functions behave, and that
+every reported number still regenerates from the committed artifacts.
+
 I post-trained **SAFE-GPT**, an 87M-parameter transformer that generates molecules, with reinforcement learning (**GRPO + LoRA** in PyTorch) to improve starting drug molecules ("leads") against CDK2, a cancer target. The question was whether a similarity constraint that **tightens during training** produces better molecules than the same constraint **held fixed**. I answered it with **800 controlled training runs** on a GPU cluster (8 setups × 10 random seeds × 10 leads).
 
 ### What I built
@@ -587,6 +593,9 @@ are computed from, so each one is traceable to a file.
 
 ### Tier 0 — from a clone, in minutes, no GPU and no data
 
+**Python 3.11 or newer** — `peft==0.22.0` requires it, and on 3.10 pip fails with a
+resolver error about peft rather than about the Python version.
+
 ```bash
 pip install -r requirements.txt          # or: uv pip install -r requirements.txt
 # requirements.lock pins all 121 transitive packages if you want the exact
@@ -737,9 +746,12 @@ information) are not committed.
 - **`results/boltz_msa/` has no build script.** `src/eval/boltz.py` hard-fails without it
   and tells you to build it on a login node. The input (`src/eval/assets/cdk2_1oir.yaml`)
   is committed; the six-line wrapper is not yet written.
-- **No test suite.** There is no `tests/` and no CI. Correctness rests on
-  `verify_arms.py`, `check_frozen.py`, the redocking control, and the two oracle gates —
-  which are real checks, but they are not unit tests.
+- **The tests cover the pure functions only.** `tests/` holds 25 unit tests over the
+  schedule functions and the reward composition — the code the contribution rests on and
+  the code that cannot be re-run to check. Nothing exercises the training loop, the
+  oracles or the data pipeline: those rest on `verify_arms.py`, `check_frozen.py`, the
+  redocking control and the oracle gates, which are real checks but are not unit tests.
+  CI runs only what a clone can run without a GPU or a network.
 - **`check_frozen.py` reports that frozen inputs have changed, and that is expected.**
   It hashes the files that feed each run's fingerprint, so that a change to the reward or
   the data pipeline mid-array cannot go unnoticed. Several of those files have since been
