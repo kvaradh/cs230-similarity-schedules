@@ -181,8 +181,10 @@ information) are not committed.
   scratch is not possible.
 - **Boltz-2's validation is an optimistic ceiling.** It passed its gate at Spearman
   −0.4380 (p = 0.0047) on 40 held-out molecules — but all 40 are measured compounds,
-  hence in ChEMBL, hence in Boltz-2's own training corpus. For novel generated molecules
-  −0.44 is a best case, not an estimate.
+  hence in ChEMBL, which makes overlap with Boltz-2's own training corpus likely. No
+  molecule-level membership check was run against that corpus, so the overlap is possible
+  rather than established. For novel generated molecules −0.44 is a best case, not an
+  estimate.
 - **Vina failed its gate and is not an independent judge.** +0.0702 (p = 0.667) — wrong
   sign, nowhere near significance. It is retained for pose generation and as a
   size-confound detector (it tracks heavy-atom count at ρ = −0.4079, p = 0.0090). The

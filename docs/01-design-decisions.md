@@ -363,10 +363,12 @@ reason is published here with the numbers.
 **What it costs, stated plainly.** The specificity that made the agreement endpoint
 attractive in the first place is gone, and the study now rests on a single working
 oracle whose own limitations are documented in Change 3 -- including that all 40
-validation molecules are measured compounds, hence in ChEMBL, hence in Boltz-2's
-training corpus, which makes -0.4380 an optimistic ceiling for novel generated
-molecules. The honest summary is that this project can report a per-lead rank change
-under one validated scorer with a known leakage caveat, not a two-scorer consensus.
+validation molecules are measured compounds, hence in ChEMBL, which makes overlap with
+Boltz-2's training corpus likely and -0.4380 an optimistic ceiling for novel generated
+molecules. No molecule-level membership check was run against that corpus, so the
+overlap is possible rather than established. The honest summary is that this project can
+report a per-lead rank change under one validated scorer with a suspected leakage
+caveat, not a two-scorer consensus.
 
 ## Change 7: Boltz-2 scores every survivor, not a 25-molecule subset
 
@@ -457,9 +459,11 @@ reported whichever way it fell. It fell against us.
 reproducing the crystal pose to 0.24 A median core RMSD. Good poses with a useless score
 is the situation rescoring exists for, and the poses were already paid for. It also
 mattered that MM-GBSA is physics: `vina_gate.py` already notes that the 40 gate
-molecules are measured compounds, hence in ChEMBL, hence in Boltz-2's training corpus,
-which makes Boltz's -0.4380 an optimistic ceiling. The leg that was supposed to be
-leakage-free was the one that failed, and a physics rescorer would have restored it.
+molecules are measured compounds, hence in ChEMBL, which makes overlap with Boltz-2's
+training corpus likely and Boltz's -0.4380 an optimistic ceiling. No molecule-level
+membership check was run against that corpus, so the overlap is possible rather than
+established. The leg that was supposed to be free of that risk was the one that failed,
+and a physics rescorer would have restored it.
 
 **The measurement.** Single-trajectory MM-GBSA on Vina's own top pose: dG = G_complex -
 G_receptor - G_ligand, all three evaluated at one minimised complex geometry so that

@@ -1,8 +1,9 @@
 # Similarity Schedules for RL Lead Optimization
 
-I fine-tuned SAFE-GPT with GRPO and LoRA and ran 800 controlled experiments to test
-whether tightening a molecular similarity constraint improves CDK2 lead optimization.
-It didn't measurably beat a fixed constraint.
+I fine-tuned SAFE-GPT with GRPO and LoRA and ran 800 training runs, forming 100
+controlled comparison cells of 10 leads by 10 seeds, to test whether tightening a
+molecular similarity constraint improves CDK2 lead optimization. It didn't measurably
+beat a fixed constraint.
 
 **Kavin Varadharajulu** · Stanford CS230 (Deep Learning) final project · Fall 2026
 

@@ -392,9 +392,11 @@ model, and reports how many (lead, seed) cells are controlled comparisons.
   passes** (`scripts/boltz_gate.py`): Spearman -0.4380 (p=0.0047). The subset split is *not* informative -- leads
   -0.2857 (p=0.42) against near-leads -0.4692 (p=0.0089) differ by z=0.50, p=0.62, so
   the two are indistinguishable and no claim is made that Boltz is better where it is
-  used. One honest caveat: all 40 are measured compounds, hence in ChEMBL, hence in
-  Boltz-2's training corpus, so -0.44 is an optimistic ceiling for novel generated
-  molecules. Vina, which has no such leakage, went through the identical gate in
+  used. One honest caveat: all 40 are measured compounds, hence in ChEMBL, which makes
+  overlap with Boltz-2's training corpus likely. No molecule-level membership check was
+  run against that corpus, so the overlap is possible rather than established, and -0.44
+  is best read as an optimistic ceiling for novel generated
+  molecules. Vina, which carries no such risk, went through the identical gate in
   `scripts/vina_gate.py` **and failed it** (+0.0702, p = 0.667), which is why the
   primary rests on Boltz-2 alone.
 - **Redocking control.** The docking setup is validated against PDB 1OIR, chosen because
