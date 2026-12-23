@@ -1,7 +1,8 @@
 # Similarity Schedules for RL Lead Optimization
 
-Reinforcement learning that improves a drug molecule without losing what made it worth
-improving, and an honest measurement of whether the idea works.
+I fine-tuned SAFE-GPT with GRPO and LoRA and ran 800 controlled experiments to test
+whether tightening a molecular similarity constraint improves CDK2 lead optimization.
+It didn't measurably beat a fixed constraint.
 
 **Kavin Varadharajulu** · Stanford CS230 (Deep Learning) final project · Fall 2026
 
@@ -80,10 +81,14 @@ be needed for 80% power at this effect size. More leads are *blocked* rather tha
 expensive: every remaining qualifying molecule already sits in the reward model's
 training split, so adding one would void the held-out guarantee.
 
-**2. Read the column, not the difference: no arm beat its own starting molecule.** Every
-rank change above is negative, so the +0.0133 headline is a difference between two
-negatives. best-of-N trained on nothing and is negative too, so training here is shown
-neither to help nor to hurt.
+**2. Read the column, not the difference: no arm beat its starting molecule on the
+Boltz-2 percentile rank.** Every rank change above is negative, so the +0.0133 headline is
+a difference between two negatives. That is a statement about where an arm's molecules sit
+in the Boltz-2 affinity ranking, not about measured activity, and not about every molecule
+an arm produced: nothing here was assayed, and under Vina, the judge that failed its
+validation gate, every arm's mean rank change is positive instead (+0.0555 to +0.1258).
+best-of-N trained on nothing and is negative too, so training here is shown neither to
+help nor to hurt.
 
 **3. The mechanism is real, and scheduling is not what buys it.** A GRPO group is *dead*
 when every sample in it fails the gate, so every within-group advantage is zero and the
@@ -94,11 +99,16 @@ signal with no schedule at all.
 
 **4. The sharpest result undercuts the premise.** Graph-GA, a standard genetic algorithm
 optimizing the identical reward at the identical floor, beats every RL arm on that reward
-(-0.1772, p = 0.0020, 0 of 10 leads). More importantly, its best molecules **abandon the
-lead's core structure in 92 of 100 runs**, where the RL arms keep it in **100 of 100**, at
-*matched* similarity to the lead (0.517 against 0.522). A molecule can clear a similarity
-floor while discarding the scaffold that floor exists to protect. The constraint this
-study treats as its instrument is doing less work than the design assumed.
+(curriculum minus Graph-GA: -0.1772, p = 0.0020, 0 of 10 leads, so the sign says Graph-GA
+is ahead). The two searches are not symmetric. My policy decorates a committed lead core
+and so holds that core fixed by construction, while Graph-GA may rewrite the whole
+molecule. Set that next to what the molecules look like: Graph-GA's best molecules
+**abandon the lead's core in 92 of 100 (lead, seed) cells**, where the RL arms keep it in
+**100 of 100**, at *matched* similarity to the lead (0.517 against 0.522). So the gap is
+not evidence that RL searches better. It is evidence that a molecule can clear a
+similarity floor while discarding the scaffold that floor exists to protect. The
+constraint this study treats as its instrument is doing less work than the design
+assumed.
 
 Losing to a genetic algorithm is the expected outcome rather than an embarrassment: that
 is [the GA criterion](https://arxiv.org/abs/2310.09267) applied honestly to my own
@@ -166,7 +176,10 @@ what cannot be re-run.
   2026-11-29. Reported numbers are unaffected and every result artifact is committed, but
   no new molecule can be scored against the exact reward the 800 runs used.
 - **Boltz-2's validation is an optimistic ceiling.** All 40 gate molecules have measured
-  activity, so they are in ChEMBL, so they are in Boltz-2's training corpus.
+  activity and so are in ChEMBL, which makes overlap with Boltz-2's training data likely.
+  No molecule-level membership check was run against that corpus, so the overlap is
+  possible rather than established, and rho = -0.4380 is best read as a ceiling for novel
+  generated molecules rather than as a proven leak.
 - **One working judge, not two.** Vina and MM-GBSA failed their gates, so the
   agreement-conditioned endpoint is compromised rather than corroborating.
 - **The tests cover the pure functions only**, 25 unit tests over the schedules and the
